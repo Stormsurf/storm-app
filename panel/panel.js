@@ -864,12 +864,12 @@
   // Plata del Verano (Isidora 30-11): está aparte de la cuenta de Storm (Mercado Pago de Isidora y efectivo). Solo para no olvidarla.
   let cajaEdit = false;
   // Cobrado por adelantado (Isidora 30-11): ya está en el banco, pero Finanzas lo suma el mes de la clase.
-  // Anual del mes que viene (lo que ya pagaron) + clases particulares de meses que vienen.
+  // Anual del mes que viene (lo que ya pagaron) + clases particulares de meses que vienen + gift cards sin usar.
   function adelantos(){
     const L = [], pr = ULT && ULT.proximo;
     if(pr && pr.recaudado) L.push({que: 'Academia Anual ' + pr.mes.split(' ')[0], sub: pr.alumnos + (pr.alumnos === 1 ? ' alumno' : ' alumnos'), monto: pr.recaudado});
     const MES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
-    (ADEL || []).forEach(g => L.push({que: g.nombre, sub: g.clases + (g.clases === 1 ? ' clase' : ' clases') + ' · ' + (g.desde === g.hasta ? corta(g.desde) : corta(g.desde) + ' al ' + corta(g.hasta)), monto: g.monto}));
+    (ADEL || []).forEach(g => L.push({que: g.nombre, sub: g.gift ? 'Gift card ' + g.gift + ' · sin usar · vale hasta el ' + corta(g.vence) : g.clases + (g.clases === 1 ? ' clase' : ' clases') + ' · ' + (g.desde === g.hasta ? corta(g.desde) : corta(g.desde) + ' al ' + corta(g.hasta)), monto: g.monto}));
     return {L, total: L.reduce((t, x) => t + x.monto, 0), listo: ADEL !== null};
   }
   function cajaH(){

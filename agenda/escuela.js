@@ -479,13 +479,16 @@
   const precioPack = p => { const k = PK(), v = Number(((E.ajustes || {}).precios || {})[Math.min(5, Math.max(1, Math.floor(+p || 1)))]) || 0; return Math.round(v * k.clases * (100 - k.descuento) / 100 / 100) * 100; };
   const packDe = c => { if (!c) return null; const t = wa(c.telefono), n = String(c.nombre || '').trim().toLowerCase(); return (E.packs || []).find(k => k.quedan > 0 && !k.vencido && (k.nombre.trim().toLowerCase() === n || (t && wa(k.telefono) === t))) || null; };
   const packsDeCliente = c => { const t = wa(c.telefono), n = String(c.nombre || '').trim().toLowerCase(); return (E.packs || []).filter(k => k.nombre.trim().toLowerCase() === n || (t && wa(k.telefono) === t)); };
-  const packTxt = k => (k.quedan === 1 ? 'Queda 1' : 'Quedan ' + k.quedan) + ' de ' + k.clases + ' clases';
+  // Gift card (Isidora 30-11): pack de 1 clase con código GC-...; su clase cuenta en Finanzas el día que se usa.
+  const esGift = k => /^GC-/.test(String((k && typeof k === 'object' ? k.id : k) || ''));
+  const packTxt = k => esGift(k) ? 'Gift card ' + k.id + (k.quedan > 0 ? '' : ' · usada') : (k.quedan === 1 ? 'Queda 1' : 'Quedan ' + k.quedan) + ' de ' + k.clases + ' clases';
   const packDeClase = r => r.pack ? (E.packs || []).find(k => k.id === r.pack) : null;
   function estadoDe(r) {
     if (r.estado === 'cancelada') return { c: 'gris', i: '×', t: 'Cancelada' };
     if (r.estado === 'pendiente') return { c: 'pend', i: '$', t: r.linkPago && r.nota && /mano/.test(r.nota) ? 'Esperando pago' : 'Pagando ahora' };
     if (r.estado === 'revisar') return { c: 'mal', i: '!', t: 'Revisar: ' + (r.nota || '') };
     if (r.medio === 'Pack') { const k = packDeClase(r), n = k ? (k.refs || []).indexOf(r.ref) + 1 : 0; return { c: 'ok', i: '$', t: 'Pack' + (n ? ' · clase ' + n + ' de ' + k.clases : '') }; }
+    if (r.medio === 'Gift card') return { c: 'ok', i: '$', t: 'Gift card' + (r.pack ? ' ' + r.pack : '') };
     if (faltaCobrar(r) && r.medio !== 'Por pagar') return { c: 'pend', i: '$', t: 'Falta cobrar ' + clp(faltaCobrar(r)) };
     if (r.medio === 'Por pagar') return { c: 'pend', i: '$', t: 'No ha pagado' };
     if (r.medio) return { c: 'ok', i: '$', t: 'Pagada · ' + medioTxt(r.medio) };
@@ -559,7 +562,7 @@
     ]);
     if (admin) {
       const kp = packDeClase(r);
-      let pago = r.medio === 'Pack' ? fila('$', 'Pagada con pack' + (kp && (kp.refs || []).includes(r.ref) ? ' · clase ' + ((kp.refs || []).indexOf(r.ref) + 1) + ' de ' + kp.clases : ''), kp ? esc(packTxt(kp)) : '', kp ? { tag: 'button', at: `data-cliv='${esc(r.nombre)}'`, ic: 'ok' } : { ic: 'ok' }) : fila('$', esc(E0.t), clp(r.total), { ic: E0.c });
+      let pago = r.medio === 'Gift card' ? fila('$', 'Pagada con gift card ' + esc(r.pack || ''), clp(r.total) + ' · cuenta en Finanzas el día de la clase', kp ? { tag: 'button', at: `data-cliv='${esc(r.nombre)}'`, ic: 'ok' } : { ic: 'ok' }) : r.medio === 'Pack' ? fila('$', 'Pagada con pack' + (kp && (kp.refs || []).includes(r.ref) ? ' · clase ' + ((kp.refs || []).indexOf(r.ref) + 1) + ' de ' + kp.clases : ''), kp ? esc(packTxt(kp)) : '', kp ? { tag: 'button', at: `data-cliv='${esc(r.nombre)}'`, ic: 'ok' } : { ic: 'ok' }) : fila('$', esc(E0.t), clp(r.total), { ic: E0.c });
       // Diferencias (sumaron personas a una clase ya pagada): cada una con su forma de pago
       const botones = (at) => MEDIOS.filter(m => !['Por pagar', 'Mercado Pago'].includes(m[0])).map(([v, t]) => `<button ${at} data-m='${v}'>${t}</button>`).join('');
       if (r.saldos && r.saldos.length) {
@@ -621,7 +624,7 @@
   function paginaCliente(nombre) {
     const c = (E.clientes || []).find(x => x.nombre === nombre) || { nombre, telefono: '', correo: '', clases: 0 }, cl = clasesDe(c);
     let h = `<div class='es-pg'>${cabeza('Cliente')}<div class='es-pgb'>`;
-    h += `<div class='es-hero'>${avatar(c.nombre, 'xl')}<div><b>${esc(c.nombre)}</b><small>${c.clases ? `${c.clases} clase${c.clases === 1 ? '' : 's'} con Storm` : 'Cliente de AgendaPro'}</small></div></div>`;
+    h += `<div class='es-hero'>${avatar(c.nombre, 'xl')}<div><b>${esc(c.nombre)}</b><small>${c.clases ? `${c.clases} clase${c.clases === 1 ? '' : 's'} con Storm` : packsDeCliente(c).some(esGift) ? 'Gift card' : 'Cliente de AgendaPro'}</small></div></div>`;
     h += botonesContacto(c.telefono, c.correo);
     h += grupo('Datos', [c.telefono ? fila(ICO_S.tel, esc(c.telefono), 'Teléfono') : '', c.correo ? fila(ICO_S.mail, esc(c.correo), 'Correo') : '', !c.telefono && !c.correo ? fila(ICO_S.persona, 'Sin teléfono ni correo', '') : '']);
     h += grupo('', [cobroFila(c.nombre, c.telefono)]);
@@ -634,17 +637,18 @@
   // Pack en la página del cliente: cuántas le quedan, si pagó, y vender uno nuevo
   let packVender = false;
   function packGrupo(c) {
-    const l = packsDeCliente(c), act = l.filter(k => k.quedan > 0 && !k.vencido), k = PK();
+    const l = packsDeCliente(c), act = l.filter(k => !esGift(k) && k.quedan > 0 && !k.vencido), k = PK();
     let h = '';
     l.forEach(p => {
       const pagado = p.medio !== 'Por pagar';
-      h += grupo(l.length > 1 ? 'Pack del ' + esc(fcorta(p.creada.slice(0, 10))) : 'Pack de clases', [
-        `<div class='es-row'><i class='es-ri ${p.quedan > 0 ? 'ok' : 'gris'}'>${p.clases}</i><span class='es-rx'><b>${esc(packTxt(p))}</b><small>${p.personas} persona${p.personas === 1 ? '' : 's'} · ${clp(p.total)} · ${pagado ? 'pagado con ' + esc(p.medio) : 'no ha pagado'}${p.vence ? `<br><span style='color:${p.vencido ? '#b5662b' : '#0f6e74'}'>${p.vencido ? 'Venció' : 'Vence'} el ${esc(fcorta(p.vence))}</span>` : ''}</small></span></div>
-         <div class='es-pkb'>${Array.from({ length: p.clases }, (_, i) => `<i class='${i < p.usadas ? 'us' : ''}'></i>`).join('')}</div>`,
+      const gc = esGift(p);
+      h += grupo(gc ? 'Gift card' : l.length > 1 ? 'Pack del ' + esc(fcorta(p.creada.slice(0, 10))) : 'Pack de clases', [
+        `<div class='es-row'><i class='es-ri ${p.quedan > 0 ? 'ok' : 'gris'}'>${p.clases}</i><span class='es-rx'><b>${esc(packTxt(p))}</b><small>${gc ? '1 clase · ' : ''}${p.personas} persona${p.personas === 1 ? '' : 's'} · ${clp(p.total)} · ${pagado ? 'pagado con ' + esc(p.medio) : 'no ha pagado'}${gc && /^Gift card de /.test(p.nota || '') ? '<br>Regalo ' + esc(p.nota.replace(/^Gift card (de [^·]+).*$/, '$1').trim()) : ''}${p.vence ? `<br><span style='color:${p.vencido ? '#b5662b' : '#0f6e74'}'>${p.vencido ? 'Venció' : 'Vence'} el ${esc(fcorta(p.vence))}</span>` : ''}</small></span></div>
+         ${gc ? '' : `<div class='es-pkb'>${Array.from({ length: p.clases }, (_, i) => `<i class='${i < p.usadas ? 'us' : ''}'></i>`).join('')}</div>`}`,
         !pagado ? `<div class='es-rpago'><span>¿Ya pagó el pack? Toca cómo:</span>${MEDIOS.filter(m => !['Por pagar', 'Mercado Pago'].includes(m[0])).map(([v, t]) => `<button data-pkpago='${esc(p.id)}' data-m='${v}'>${t}</button>`).join('')}</div>` : '',
-        p.quedan > 0 && !p.vencido && p.link && wa(p.telefono) ? fila(ICO_S.wa, 'Mandarle su link del pack', 'Con ese link agenda solo sus próximas clases', { tag: 'a', at: `target='_blank' rel='noopener' href='https://wa.me/${wa(p.telefono)}?text=${encodeURIComponent('Hola ' + p.nombre.split(' ')[0] + ', con este link agendas tus próximas clases de tu pack Storm (te ' + (p.quedan === 1 ? 'queda 1' : 'quedan ' + p.quedan) + '): ' + p.link)}'`, ic: 'ok' }) : '',
-        p.quedan > 0 && !p.vencido && p.link ? fila(ICO_S.link, 'Copiar link del pack', '', { tag: 'button', at: `data-lf='${esc(p.link)}'` }) : '',
-        p.usadas === 0 ? fila(ICO_S.borrar, 'Anular pack', 'Si fue un error', { tag: 'button', at: `data-pkanular='${esc(p.id)}'`, ic: 'mal', cl: 'rojo' }) : ''
+        !gc && p.quedan > 0 && !p.vencido && p.link && wa(p.telefono) ? fila(ICO_S.wa, 'Mandarle su link del pack', 'Con ese link agenda solo sus próximas clases', { tag: 'a', at: `target='_blank' rel='noopener' href='https://wa.me/${wa(p.telefono)}?text=${encodeURIComponent('Hola ' + p.nombre.split(' ')[0] + ', con este link agendas tus próximas clases de tu pack Storm (te ' + (p.quedan === 1 ? 'queda 1' : 'quedan ' + p.quedan) + '): ' + p.link)}'`, ic: 'ok' }) : '',
+        !gc && p.quedan > 0 && !p.vencido && p.link ? fila(ICO_S.link, 'Copiar link del pack', '', { tag: 'button', at: `data-lf='${esc(p.link)}'` }) : '',
+        p.usadas === 0 ? fila(ICO_S.borrar, gc ? 'Anular gift card' : 'Anular pack', 'Si fue un error', { tag: 'button', at: `data-pkanular='${esc(p.id)}'`, ic: 'mal', cl: 'rojo' }) : ''
       ]);
     });
     if (!act.length) {
@@ -659,6 +663,26 @@
     return h;
   }
 
+  // Vender gift card (Isidora 30-11): para quién, de quién, precio, cómo pagó, código (GC-iniciales+día) y hasta cuándo vale (2 meses).
+  let giftVender = false;
+  const GIFT_ICO = "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><rect x='3' y='8' width='18' height='4' rx='1'/><path d='M12 8v13M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7M7.5 8a2.5 2.5 0 0 1 0-5C10 3 12 8 12 8s2-5 4.5-5a2.5 2.5 0 0 1 0 5'/></svg>";
+  const giftCodigo = n => 'GC-' + String(n || '').trim().split(/\s+/).filter(Boolean).map(x => x.normalize('NFD').replace(/[^A-Za-z]/g, '')[0] || '').join('').toUpperCase().slice(0, 3) + E.hoy.slice(5, 7) + E.hoy.slice(8, 10);
+  const enMeses = (f, m) => { const [a, b, c] = f.split('-').map(Number); return new Date(Date.UTC(a, b - 1 + m, c)).toISOString().slice(0, 10); };
+  function giftForm() {
+    const pr = n => Number(((E.ajustes || {}).precios || {})[n]) || '';
+    return `<p class='es-gt'>Vender gift card</p><div class='es-caja es-ed es-gcv'>
+      <p class='es-edp'>Vale por 1 clase particular. Queda como cobrado por adelantado y entra a Finanzas (clase exenta) el día que se usa.</p>
+      <div class='es-2'><label><span class='es-lb'>Para</span><input class='es-in' name='nombre' placeholder='Quién la usa' list='es-clientes'></label>
+        <label><span class='es-lb'>De (opcional)</span><input class='es-in' name='de' placeholder='Quién la regala'></label></div>
+      <div class='es-2'><label><span class='es-lb'>Teléfono (opcional)</span><input class='es-in' name='telefono' inputmode='tel'></label>
+        <label><span class='es-lb'>Personas</span><select class='es-in' name='personas'>${[1, 2, 3].map(n => `<option value='${n}'>${n}</option>`).join('')}</select></label></div>
+      <div class='es-2'><label><span class='es-lb'>Precio</span><input class='es-in' name='total' inputmode='numeric' value='${pr(1)}' data-auto='1'></label>
+        <label><span class='es-lb'>Válida hasta</span><input class='es-in' type='date' name='vence' value='${enMeses(E.hoy, 2)}'></label></div>
+      <div class='es-2'><label><span class='es-lb'>Código</span><input class='es-in' name='codigo' value='GC-' data-auto='1' style='text-transform:uppercase'></label>
+        <label><span class='es-lb'>¿Cómo paga?</span><select class='es-in' name='medio'>${MEDIOS.filter(m => m[0] !== 'Mercado Pago').map(([v, t]) => `<option value='${v}'${v === 'Por pagar' ? ' selected' : ''}>${v === 'Por pagar' ? 'Aún no paga' : 'Ya pagó con ' + t}</option>`).join('')}</select></label></div>
+      <p class='es-err vivo'></p><button class='es-big' data-gcgo>Vender gift card</button><button class='es-no' data-gcno>Cancelar</button></div>`;
+  }
+
   // Packs vendidos (Isidora 27-11): seguimiento simple. Tocar abre la ficha del cliente.
   function packsVista() {
     const L = E.packs || [];
@@ -670,10 +694,11 @@
       const partes = [hechas ? pl(hechas, 'hecha', 'hechas') : '', ag ? pl(ag, 'agendada', 'agendadas') : '', libres ? `<span style='color:#b26a00'>${pl(libres, 'sin agendar', 'sin agendar')}</span>` : ''].filter(Boolean);
       const dots = Array.from({ length: k.clases }, (_, i) => `<i class='${i < hechas ? 'h' : i < hechas + ag ? 'a' : ''}'></i>`).join('');
       return `<button class='es-row' data-cliv='${esc(k.nombre)}'>${avatar(k.nombre)}<span class='es-rx'><b>${esc(k.nombre)}</b>
-        <small>${partes.join(' · ') || 'Sin clases'}</small><span class='es-pkd'>${dots}</span>
+        <small>${esGift(k) ? 'Gift card ' + esc(k.id) + ' · ' : ''}${partes.join(' · ') || 'Sin clases'}</small><span class='es-pkd'>${dots}</span>
         <small>${pr.length ? 'Próxima: ' + esc(fcorta(pr[0].fecha)) + ' ' + esc(pr[0].hora) + ' · ' : ''}${k.vencido ? 'venció ' : 'vence '}${esc(fcorta(k.vence))} · ${clp(k.total)} · ${k.medio === 'Por pagar' ? '<span style="color:#b26a00">no ha pagado</span>' : 'pagado'}</small></span><span class='es-rc'>›</span></button>`; };
     let h = `<div class='pn-stats'><div class='pn-stat'><small>Packs en uso</small><b>${vivos.length}</b><em>${pl(vivos.reduce((t, k) => t + (k.vencido ? 0 : k.quedan), 0), 'clase', 'clases')} sin agendar</em></div>
       <div class='pn-stat'><small>Sin pagar</small><b>${sinPagar.length}</b><em>${sinPagar.length ? clp(sinPagar.reduce((t, k) => t + (k.total || 0), 0)) + ' por cobrar' : 'todo pagado'}</em></div></div>`;
+    h += giftVender ? giftForm() : grupo('', [`<button class='es-row' data-gcv><i class='es-ri ok'>${GIFT_ICO}</i><span class='es-rx'><b>Vender gift card</b><small>Vale por una clase particular. Entra a Finanzas el día que se usa.</small></span><span class='es-rc'>›</span></button>`]);
     h += grupo('En uso', vivos.map(fila)) || `<p class='es-nota'>No hay packs en uso. Para vender uno: Nueva clase › Vender pack.</p>`;
     h += grupo('Terminados o vencidos', listos.map(fila));
     return h;
@@ -732,7 +757,7 @@
     };
     pg._precioMix = precioMix;
     z.innerHTML = tiene
-      ? `<label class='es-pkz'><span class='es-rx'><b>Usar su pack</b><small>${esc(packTxt(tiene))} · vence el ${esc(fcorta(tiene.vence))}${tiene.medio === 'Por pagar' ? ' · el pack no está pagado' : ''}</small></span><span class='es-sw'><input type='checkbox' data-pku='${esc(tiene.id)}' checked><span class='es-tg'></span></span></label>`
+      ? `<label class='es-pkz'><span class='es-rx'><b>${esGift(tiene) ? 'Usar su gift card' : 'Usar su pack'}</b><small>${esc(packTxt(tiene))} · vence el ${esc(fcorta(tiene.vence))}${tiene.medio === 'Por pagar' ? (esGift(tiene) ? ' · la gift card no está pagada' : ' · el pack no está pagado') : ''}</small></span><span class='es-sw'><input type='checkbox' data-pku='${esc(tiene.id)}' checked><span class='es-tg'></span></span></label>`
       : `<label class='es-pkz'><span class='es-rx'><b>Vender pack de ${k.clases} clases</b><small>${k.descuento}% de descuento · se usa en ${k.meses === 1 ? '1 mes' : k.meses + ' meses'} · esta es su 1ª clase</small></span><span class='es-sw'><input type='checkbox' data-pkn><span class='es-tg'></span></span></label>`;
     const aplicar = () => {
       const n0 = z.querySelector('[data-pkn]'), grande = +pg.querySelector('[name=personas]').value >= 4; // pack solo de 1 a 3 personas (Isidora 21-11)
@@ -1098,6 +1123,14 @@
     $$('[data-pago]').forEach(b => b.onclick = () => { const r = E.reservas.find(x => x.ref === b.dataset.pago); accion({ accion: 'datos', ref: b.dataset.pago, medio: b.dataset.m, pagada: true }, b).then(ok => { if (ok) { msg = (r ? r.nombre + ': ' : '') + 'pagada con ' + b.textContent + '.'; pintar(); } }); });
     $$('[data-pkv]').forEach(b => b.onclick = () => { packVender = true; pintar(); const f = pane.querySelector('.es-pkv'); if (f) f.scrollIntoView({ block: 'center', behavior: 'smooth' }); });
     $$('[data-pkno]').forEach(b => b.onclick = () => { packVender = false; pintar(); });
+    $$('[data-gcv]').forEach(b => b.onclick = () => { giftVender = true; pintar(); const f = pane.querySelector('.es-gcv'); if (f) { f.scrollIntoView({ block: 'center', behavior: 'smooth' }); f.querySelector('[name=nombre]').focus(); } });
+    $$('[data-gcno]').forEach(b => b.onclick = () => { giftVender = false; pintar(); });
+    const gcv = $('.es-gcv'); if (gcv) { const g = n => gcv.querySelector(`[name=${n}]`), nom = g('nombre'), cod = g('codigo'), per = g('personas'), tot = g('total');
+      nom.oninput = () => { if (cod.dataset.auto) cod.value = giftCodigo(nom.value); const c = (E.clientes || []).find(x => x.nombre.toLowerCase() === nom.value.trim().toLowerCase()); if (c && !g('telefono').value) g('telefono').value = c.telefono || ''; };
+      cod.oninput = () => { delete cod.dataset.auto; }; tot.oninput = () => { delete tot.dataset.auto; };
+      per.onchange = () => { if (tot.dataset.auto) tot.value = Number(((E.ajustes || {}).precios || {})[per.value]) || ''; }; }
+    $$('[data-gcgo]').forEach(b => b.onclick = () => { const f = b.closest('.es-gcv'), v = { accion: 'pack', vender: 1, gift: 1 }; f.querySelectorAll('[name]').forEach(i => v[i.name] = i.value.trim());
+      accion(v, b).then(ok => { if (ok) { giftVender = false; msg = 'Gift card ' + v.codigo.toUpperCase() + ' vendida a ' + v.nombre + '.'; pintar(); } }); });
     const pkv = $('.es-pkv'); if (pkv) { const per = pkv.querySelector('[name=personas]'), t = pkv.querySelector('[name=total]'); per.oninput = () => { if (t.dataset.auto) t.value = precioPack(per.value); }; t.oninput = () => { delete t.dataset.auto; }; }
     $$('[data-pkgo]').forEach(b => b.onclick = () => { const f = b.closest('.es-pkv'), v = { accion: 'pack', vender: 1, nombre: b.dataset.pkgo, telefono: b.dataset.tel, correo: b.dataset.mail }; f.querySelectorAll('[name]').forEach(i => v[i.name] = i.value.trim());
       accion(v, b).then(ok => { if (ok) { packVender = false; msg = 'Pack vendido a ' + v.nombre + '.'; pintar(); } }); });

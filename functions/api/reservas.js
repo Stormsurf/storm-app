@@ -401,7 +401,7 @@ async function reservar(env, d, ctx) {
   await limpiarRetenciones(db);
   const ref = nuevaRef(), t = ahoraChile();
   const base = { ref, creada: t.fecha + ' ' + t.hora, creada_ms: Date.now(), estado: conPack ? 'pagada' : 'pendiente', fecha, hora, personas, menores: c.menores, ninos: c.ninos, nombre, telefono, correo, comentario,
-    total: conPack ? 0 : c.precio, pago_instructor: c.pagoInstructor, medio: conPack ? 'Pack' : 'Mercado Pago', nivel: c.nivel, ...(d.idioma === 'en' ? { nota: NOTA_EN } : {}) };
+    total: conPack ? clasePack(conPack).total : c.precio, pago_instructor: c.pagoInstructor, medio: conPack ? clasePack(conPack).medio : 'Mercado Pago', nivel: c.nivel, ...(d.idioma === 'en' ? { nota: NOTA_EN } : {}) };
   if (conPack) base.pack = conPack.id;
   if (comprar) { // compra el pack: paga el pack completo y esta es su 1ª clase
     const k = a.pack || AJUSTES_BASE.pack;
@@ -667,7 +667,7 @@ function correoReservadaEN(r, a) {
 }
 async function avisarReserva(env, r, a) {
   const ins = parseLista(r.instructores);
-  if (r.pack) try { const p = (await packsLista(env.DB)).find(x => x.id === r.pack); if (p) r = Object.assign({}, r, { packInfo: { vence: p.vence, clases: p.clases, quedan: p.quedan, n: Math.max(1, p.refs.indexOf(r.ref) + 1), link: p.link } }); } catch (x) { console.error(x); }
+  if (r.pack && !esGift(r.pack)) try { const p = (await packsLista(env.DB)).find(x => x.id === r.pack); if (p) r = Object.assign({}, r, { packInfo: { vence: p.vence, clases: p.clases, quedan: p.quedan, n: Math.max(1, p.refs.indexOf(r.ref) + 1), link: p.link } }); } catch (x) { console.error(x); }
   const cuando = fechaLarga(r.fecha) + ', ' + r.hora + ' hrs';
   const html = enIngles(r) ? correoReservadaEN(r, a) : correoReservada(r, a, ins);
   const p = [enIngles(r) ? enviarCorreo(env, { to: r.correo, bcc: CORREO_STORM, subject: 'Your surf lesson is booked! · ' + dateLong(r.fecha) + ', ' + r.hora, html,
@@ -950,6 +950,11 @@ async function packTabla(db) {
 }
 /** Vence: 1 mes (ajuste pack.meses) desde que se pagó (o desde que se anotó, si aún no paga). Las clases deben ser hasta ese día. */
 const venceDe = (p, meses) => p.vence || sumarMeses(p.fecha_pago || String(p.creada || '').slice(0, 10), meses || 1); // p.vence: fecha a mano (ej. alargar un pack, Isidora 27-11)
+/** Gift card (Isidora 30-11): un pack de 1 clase cuyo id es el código de la tarjeta (GC-...). Se paga al venderla, pero la venta
+ *  entra a Finanzas el día de la clase (clase exenta) o, si vence sin usarse, el mes en que vence. Mientras tanto es "cobrado por adelantado". */
+const esGift = p => /^GC-/.test(String((p && typeof p === 'object' ? p.id : p) || ''));
+/** Clase agendada con un pack: los packs van en $0 (su venta cuenta al pagarse); la gift card lleva su valor (cuenta el día de la clase). */
+const clasePack = p => esGift(p) ? { total: Math.round((p.total || 0) / (p.clases || 1)), medio: 'Gift card' } : { total: 0, medio: 'Pack' };
 const packMeses = async db => { const v = await db.prepare("SELECT valor FROM ajustes WHERE clave = 'pack'").first(); try { return Math.max(1, Number(JSON.parse(v.valor).meses) || 1); } catch (_) { return 1; } };
 /** Link personal del pack: con él, el cliente agenda sus próximas clases en /reservar sin pagar. */
 const linkPack = p => PAGINA + '?pack=' + encodeURIComponent(p.id) + '&k=' + encodeURIComponent(p.clave || '');
@@ -966,7 +971,10 @@ async function packsLista(db) {
 }
 async function packsDelMes(db, mes) {
   await packTabla(db);
-  return (await db.prepare("SELECT * FROM packs WHERE estado = 'activo' AND medio != 'Por pagar' AND substr(fecha_pago,1,7) = ? AND fecha_pago >= ?").bind(mes, TUU_DESDE).all()).results;
+  // Packs: el mes en que se pagan. Gift cards: solo las que vencieron sin usarse, el mes en que vencen (las usadas cuentan en su clase).
+  return (await db.prepare("SELECT p.* FROM packs p WHERE p.estado = 'activo' AND p.medio != 'Por pagar' AND ((p.id NOT LIKE 'GC-%' AND substr(p.fecha_pago,1,7) = ? AND p.fecha_pago >= ?)"
+    + " OR (p.id LIKE 'GC-%' AND p.vence != '' AND substr(p.vence,1,7) = ? AND p.vence < ? AND NOT EXISTS (SELECT 1 FROM reservas x WHERE x.pack = p.id AND x.estado IN ('pagada', 'pendiente', 'revisar'))))")
+    .bind(mes, TUU_DESDE, mes, ahoraChile().fecha).all()).results;
 }
 const packsVendidos = async (db, mes) => (await packsDelMes(db, mes)).reduce((t, k) => t + (k.total || 0), 0);
 /** Precio de un pack: clases × precio de la tabla para esas personas, menos el descuento (redondeado a $100). */
@@ -974,11 +982,12 @@ const precioPack = (a, personas) => { const k = a.pack || AJUSTES_BASE.pack, p =
 async function crearPack(db, a, q, d) {
   await packTabla(db);
   const t = ahoraChile(), k = a.pack || AJUSTES_BASE.pack, medio = d.web ? 'Por pagar' : MEDIOS.includes(d.medio) && d.medio !== 'Mercado Pago' ? d.medio : 'Por pagar';
-  const p = { id: 'PK-' + t.fecha.slice(2).replace(/-/g, '') + '-' + Math.floor(Math.random() * 90000 + 10000), nombre: d.nombre, telefono: d.telefono || '', correo: d.correo || '', personas: d.personas || 1, menores: d.menores || 0, clases: k.clases, total: d.total, medio, clave: nuevaClave() };
+  const p = { id: d.gift ? d.gift.codigo : 'PK-' + t.fecha.slice(2).replace(/-/g, '') + '-' + Math.floor(Math.random() * 90000 + 10000), nombre: d.nombre, telefono: d.telefono || '', correo: d.correo || '', personas: d.personas || 1, menores: d.menores || 0, clases: d.gift ? 1 : k.clases, total: d.total, medio, clave: nuevaClave() };
   // Comprado en la web: queda 'pendiente' hasta que llegue el pago (ahí pasa a 'activo').
   await db.prepare('INSERT INTO packs (id, creada, creada_ms, nombre, telefono, correo, personas, clases, total, medio, fecha_pago, nota, clave, menores, estado, nivel) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
     .bind(p.id, t.fecha + ' ' + t.hora, Date.now(), p.nombre, p.telefono, p.correo, p.personas, p.clases, p.total, medio, medio === 'Por pagar' ? '' : t.fecha, d.web ? 'Comprado en la web' : 'Vendido por ' + q.email, p.clave, p.menores, d.web ? 'pendiente' : 'activo', d.nivel === 'intermedio' ? 'intermedio' : '').run();
-  if (q) await anotar(db, q, 'pack ' + p.id + ' ' + p.nombre + ' ' + p.total);
+  if (d.gift) await db.prepare('UPDATE packs SET vence = ?, nota = ? WHERE id = ?').bind(d.gift.vence, 'Gift card' + (d.gift.de ? ' de ' + d.gift.de : '') + ' · vendida por ' + q.email, p.id).run();
+  if (q) await anotar(db, q, (d.gift ? 'gift card ' : 'pack ') + p.id + ' ' + p.nombre + ' ' + p.total);
   return p;
 }
 /** Pack del cliente (link personal): para agendar con su pack en /reservar. */
@@ -1006,7 +1015,17 @@ async function activarPack(db, r) {
 async function packAccion(env, q, d) {
   const db = env.DB, a = await ajustes(db);
   await packTabla(db);
-  if (d.vender) {
+  if (d.vender && d.gift) { // Gift card: para quién, de quién, cuántas personas, precio, cómo pagó, código y hasta cuándo vale
+    const nombre = nombrePropio(d.nombre); if (nombre.length < 2) throw err('¿Para quién es la gift card?');
+    const personas = Math.floor(Number(d.personas) || 0); if (!(personas >= 1 && personas <= 3)) throw err('La gift card es para 1 a 3 personas.');
+    const total = Math.round(Number(String(d.total || '').replace(/\D/g, '')) || 0); if (!(total > 0)) throw err('Escribe el precio de la gift card.');
+    const codigo = String(d.codigo || '').trim().toUpperCase().replace(/\s+/g, ''); if (!/^GC-[A-Z0-9-]{3,16}$/.test(codigo)) throw err('El código debe empezar con GC- (ej: GC-JA1128).');
+    if (await db.prepare('SELECT id FROM packs WHERE id = ?').bind(codigo).first()) throw err('Ya existe una gift card con el código ' + codigo + '.');
+    const vence = String(d.vence || ''); if (!esFecha(vence) || vence <= ahoraChile().fecha) throw err('Elige hasta cuándo vale la gift card.');
+    const de = nombrePropio(d.de || '').slice(0, 80), telefono = String(d.telefono || '').trim();
+    await crearPack(db, a, q, { nombre, telefono, correo: norm(d.correo), personas, total, medio: d.medio, gift: { codigo, vence, de } });
+    await guardarCliente(db, nombre, telefono, 'gift card', ahoraChile().fecha);
+  } else if (d.vender) {
     const nombre = nombrePropio(d.nombre); if (nombre.length < 2) throw err('Elige el cliente.');
     const personas = Math.max(1, Math.min(3, Math.floor(Number(d.personas) || 1))); // pack: 1 a 3 personas
     const total = d.total === '' || d.total == null ? precioPack(a, personas) : Math.round(Number(String(d.total).replace(/\D/g, '')) || 0);
@@ -1517,6 +1536,9 @@ async function cajaAccion(env, q, d) {
     g.clases++; g.monto += m; if (x.fecha < g.desde) g.desde = x.fecha; if (x.fecha > g.hasta) g.hasta = x.fecha;
   });
   const adelantos = Object.values(grupos).sort((a, b) => a.desde < b.desde ? -1 : 1);
+  // Gift cards pagadas que aún no se usan (ni vencen): la plata está en el banco y entra a Finanzas el día de la clase.
+  (await packsLista(db)).filter(k => esGift(k) && k.medio !== 'Por pagar' && k.quedan > 0 && !k.vencido)
+    .forEach(k => adelantos.push({ nombre: k.nombre, gift: k.id, vence: k.vence, clases: k.quedan, monto: Math.round((k.total || 0) * k.quedan / (k.clases || 1)) }));
   return { ok: true, verano: v ? Object.assign(v, { fecha: ahoraChile(r.ms).fecha, por: r.por }) : null, adelantos };
 }
 async function tuuRevisar(env, q, d) {
@@ -1645,8 +1667,8 @@ async function datos(env, q, d) {
   const personas = d.personas != null ? Math.floor(Number(d.personas)) : r.personas; if (!(personas >= 1)) throw err('¿Cuántas personas son?');
   const menores = d.menores != null ? Math.max(0, Math.min(personas, Math.floor(Number(d.menores) || 0))) : Math.min(personas, r.menores || 0);
   const num = v => Math.round(Number(String(v).replace(/\D/g, '')) || 0);
-  const total = r.pack ? 0 : d.total != null && d.total !== '' ? num(d.total) : r.total; // clase de un pack: se pagó con el pack
-  const medio = r.pack ? 'Pack' : MEDIOS.includes(d.medio) ? d.medio : r.medio;
+  const total = r.pack ? (esGift(r.pack) ? r.total : 0) : d.total != null && d.total !== '' ? num(d.total) : r.total; // clase de un pack: se pagó con el pack (gift card: mantiene su valor)
+  const medio = r.pack ? clasePack({ id: r.pack }).medio : MEDIOS.includes(d.medio) ? d.medio : r.medio;
   const papel = d.fichasPapel != null ? (d.fichasPapel ? 1 : 0) : (r.fichas_papel || 0);
   const dur = d.duracion != null && [60, 90, 120].includes(Number(d.duracion)) ? (Number(d.duracion) === a.duracion ? 0 : Number(d.duracion)) : (Number(r.duracion) || 0);
   const ins = parseLista(r.instructores);
@@ -1777,7 +1799,7 @@ async function manual(env, q, d, ctx) {
     telefono: String(d.telefono || '').trim(), correo: norm(d.correo), comentario: String(d.comentario || '').trim().slice(0, 500), total, pagoManual, medio, duracion, nota: 'Agregada a mano por ' + q.email };
   if (pack) {
     if (pack.nuevo) pack = await crearPack(db, a, q, { nombre, telefono: r.telefono, correo: r.correo, personas, total, medio });
-    r.pack = pack.id; r.total = 0; r.medio = 'Pack';
+    r.pack = pack.id; Object.assign(r, clasePack(pack));
   }
   // Anotada a mano (con o sin link): el horario queda tomado aunque no hayan pagado; si no vienen, se cancela a mano.
   const desfase = minLocal(t.fecha, t.hora) - Math.floor(Date.now() / 60000);
@@ -2058,7 +2080,7 @@ async function tuuResumen(env, mes, forzar, soloCalces) {
   const [{ results: ventas }, { results: agenda }, est] = await Promise.all([
     db.prepare("SELECT * FROM tuu_ventas WHERE substr(fecha,1,7) = ? AND fecha >= ? AND fecha < ? ORDER BY fecha, hora").bind(mes, TUU_DESDE, PANEL_DESDE).all(),
     db.prepare("SELECT ref, fecha, hora, total, nombre, medio, saldos, creada FROM reservas WHERE fecha >= ? AND fecha <= ? AND estado = 'pagada'").bind(mes + '-01', sumarDias(mes + '-' + String(new Date(Date.UTC(+mes.slice(0, 4), +mes.slice(5, 7), 0)).getUTCDate()).padStart(2, '0'), TUU_DIAS_ANTES)).all().then(x => ({ results: x.results.flatMap(r => partesPago(r).filter(p => ['POS', 'Efectivo'].includes(p.medio)).map(p => ({ ref: r.ref + p.k, fecha: r.fecha, hora: r.hora, nombre: r.nombre + (p.k ? ' (diferencia)' : ''), total: p.monto, medio: p.medio, creada: p.k ? '' : String(r.creada || '') }))) }))
-      .then(async x => { const k = (await packsDelMes(db, mes)).filter(p => p.medio === 'POS' || p.medio === 'Efectivo'); x.results = x.results.concat(k.map(p => ({ ref: p.id, fecha: p.fecha_pago, hora: '', total: p.total, nombre: 'Pack ' + p.nombre, medio: p.medio }))); return x; }),
+      .then(async x => { const k = (await packsDelMes(db, mes)).filter(p => !esGift(p) && (p.medio === 'POS' || p.medio === 'Efectivo')); x.results = x.results.concat(k.map(p => ({ ref: p.id, fecha: p.fecha_pago, hora: '', total: p.total, nombre: 'Pack ' + p.nombre, medio: p.medio }))); return x; }),
     db.prepare('SELECT ms, error FROM tuu_sync WHERE mes = ?').bind(mes).first()
   ]);
   const r = { ok: true, mes, desde: TUU_DESDE, ventas: 0, total: 0, productos: 0, rentas: 0, clases: 0, sinNombre: 0, agenda: 0, academia: 0,
