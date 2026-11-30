@@ -1495,6 +1495,21 @@ async function revisadosDe(db, desde, hasta) {
   return o;
 }
 /** Marca un día como revisado (op 'revisar', con nota y opcionalmente 'con' = el otro día de la misma venta) o lo vuelve a abrir (op 'abrir'). */
+/** Plata aparte (Isidora 30-11): la plata del Verano no está en la cuenta de Storm (Mercado Pago de Isidora y efectivo).
+ *  Solo se anota para no olvidarla: no es ingreso ni gasto y no se suma en Mi año. */
+async function cajaAccion(env, q, d) {
+  const db = env.DB;
+  await db.prepare("CREATE TABLE IF NOT EXISTS caja (clave TEXT PRIMARY KEY, valor TEXT NOT NULL DEFAULT '{}', ms INTEGER NOT NULL DEFAULT 0, por TEXT NOT NULL DEFAULT '')").run();
+  if (d.op === 'guardar') {
+    const num = v => Math.max(0, Math.round(Number(String(v == null ? '' : v).replace(/\D/g, '')) || 0));
+    const v = { mp: num(d.mp), efectivo: num(d.efectivo), nota: String(d.nota || '').trim().slice(0, 300) };
+    await db.prepare('INSERT OR REPLACE INTO caja (clave, valor, ms, por) VALUES (?, ?, ?, ?)').bind('verano', JSON.stringify(v), Date.now(), await quienNombre(env, q.email)).run();
+    await anotar(db, q, 'caja verano ' + v.mp + ' + ' + v.efectivo);
+  }
+  const r = await db.prepare("SELECT * FROM caja WHERE clave = 'verano'").first();
+  let v = null; try { v = r ? JSON.parse(r.valor) : null; } catch (_) {}
+  return { ok: true, verano: v ? Object.assign(v, { fecha: ahoraChile(r.ms).fecha, por: r.por }) : null };
+}
 async function tuuRevisar(env, q, d) {
   const db = env.DB, fecha = String(d.fecha || ''), con = String(d.con || '');
   if (!esFecha(fecha) || (con && !esFecha(con))) throw err('Falta el día.');
@@ -2239,6 +2254,7 @@ export async function onRequest(context) {
     if (q.rol !== 'admin' && !(q.rol === 'recepcion' && ['editar', 'cancelar', 'datos', 'manual', 'saldo', 'pack', 'cobrar-clases'].includes(acc))) throw err('Solo un administrador puede hacer esto.');
     if (acc === 'finanzas-mes') return json(await finanzasMes(env, d));
     if (acc === 'tuu-mes') return json(await tuuMes(env, /^\d{4}-\d{2}$/.test(String(d.mes || '')) ? d.mes : ahoraChile().fecha.slice(0, 7), d.forzar));
+    if (acc === 'caja') return json(await cajaAccion(env, q, d));
     if (acc === 'tuu-revisar') return json(await tuuRevisar(env, q, d));
     if (acc === 'tuu-mover') return json(await tuuMover(env, q, d));
     if (acc === 'tuu-asignar') return json(await tuuAsignar(env, q, d));

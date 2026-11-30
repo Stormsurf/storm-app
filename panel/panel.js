@@ -850,21 +850,51 @@
     });
   }
   // ---------- Mi año: saldo real de partida + balance de cada mes ----------
-  let ANIO = null;
+  let ANIO = null, CAJA = null;
   async function cargarAnio(extra){
     const pane = app.querySelector("[data-pane='anio']"); if(!pane) return;
     if(!ANIO && !extra){ ANIO = cacheLeer('anio'); if(ANIO) pintarAnio(); }
     if(!ANIO) pane.innerHTML = `${SK(1)}${SK(1)}`;
     let listo = false;
     if(!extra) rapidaPrimero('anio', 'anio', () => listo, d => { if(escribiendo(pane)) return; ANIO = d; pintarAnio(); });
+    if(!extra) postTuu({accion:'caja'}).then(d => { CAJA = d.verano; if(ANIO && !escribiendo(pane)) pintarAnio(); }).catch(() => {});
     try{ const d = await post(Object.assign({}, auth, {accion:'anio'}, extra || {})); listo = true; const igual = ANIO && JSON.stringify(ANIO) === JSON.stringify(d); ANIO = d; cacheGuardar('anio', d); if(!igual && (extra || !escribiendo(pane))) pintarAnio(); }
     catch(x){ falloCarga(pane, 'Mi año', () => cargarAnio(extra), x); }
   }
+  // Plata del Verano (Isidora 30-11): está aparte de la cuenta de Storm (Mercado Pago de Isidora y efectivo). Solo para no olvidarla.
+  let cajaEdit = false;
+  function cajaH(){
+    const v = CAJA;
+    if(!v && !cajaEdit) return `<div class='pn-card'><h3>Plata del Verano</h3><p class='pn-sub'>Anota cuánto hay del Verano en Mercado Pago y en efectivo, para no olvidarlo.</p><div class='pn-acts'><span></span><button class='pn-gbtn' data-cajaed>Anotar</button></div></div>`;
+    if(cajaEdit) return `<div class='pn-card pn-fadd'><h3>Plata del Verano</h3>
+      <p class='pn-sub'>Mercado Pago</p><input inputmode='numeric' id='pn-cjmp' value='${v ? v.mp : ''}' placeholder='Ej: 7172903'>
+      <p class='pn-sub'>Efectivo</p><input inputmode='numeric' id='pn-cjef' value='${v ? v.efectivo : ''}' placeholder='Ej: 500000'>
+      <input id='pn-cjnota' maxlength='300' value='${v ? esc(v.nota || '') : ''}' placeholder='Nota (opcional)'>
+      <div class='pn-acts'><span id='pn-cjmsg'></span><button class='pn-gbtn' data-cajano>Volver</button><button class='pn-ntgo' data-cajago>Guardar</button></div></div>`;
+    return `<div class='pn-card'><h3>Plata del Verano<span class='pn-count'>${clp(v.mp + v.efectivo)}</span></h3>
+      <div class='pn-gmov'><div><span>Mercado Pago</span><b>${clp(v.mp)}</b></div><div><span>Efectivo</span><b>${clp(v.efectivo)}</b></div></div>
+      ${v.nota ? `<p class='pn-sub' style='margin-top:8px'>${esc(v.nota)}</p>` : ''}
+      <p class='pn-sub' style='margin-top:8px'>Está aparte: no se suma en la cuenta de Storm. Actualizado el ${esc(corta(v.fecha))} por ${esc(v.por)}.</p>
+      <div class='pn-acts'><span></span><button class='pn-gbtn' data-cajaed>Actualizar</button></div></div>`;
+  }
+  function bindCaja(pane){
+    pane.querySelectorAll('[data-cajaed]').forEach(b => b.onclick = () => { cajaEdit = true; pintarAnio(); const i = pane.querySelector('#pn-cjmp'); if(i) i.focus(); });
+    const no = pane.querySelector('[data-cajano]'); if(no) no.onclick = () => { cajaEdit = false; pintarAnio(); };
+    const go = pane.querySelector('[data-cajago]'); if(go) go.onclick = async () => {
+      const val = id => String(pane.querySelector(id).value).replace(/\D/g, ''), msg = pane.querySelector('#pn-cjmsg');
+      if(!val('#pn-cjmp') && !val('#pn-cjef')){ msg.textContent = 'Escribe al menos un monto.'; return; }
+      go.disabled = true; go.textContent = 'Guardando…';
+      try{ const d = await postTuu({accion:'caja', op:'guardar', mp: val('#pn-cjmp'), efectivo: val('#pn-cjef'), nota: pane.querySelector('#pn-cjnota').value}); CAJA = d.verano; cajaEdit = false; pintarAnio(); }
+      catch(x){ go.disabled = false; go.textContent = 'Guardar'; msg.textContent = x.message; }
+    };
+  }
   function pintarAnio(){
     const pane = app.querySelector("[data-pane='anio']"); if(!pane || !ANIO) return;
-    const a = ANIO, neg = n => (n<0?'−':'') + clp(Math.abs(n));
+    const a = Object.assign({}, ANIO), neg = n => (n<0?'−':'') + clp(Math.abs(n));
+    // Isidora (30-11): el saldo de partida es plata de Storm, no del Verano. El Fondo de Verano parte recién al cerrar febrero.
+    if(a.fondo && !a.fondo.desdeFebrero){ a.fondo = null; a.meses = (a.meses || []).map(m => Object.assign({}, m, {aporte: 0, conFondo: m.balance})); }
     const partida = `<div class='pn-card pn-fadd'><h3>¿Cuánto hay en la cuenta de Storm?</h3>
-      <p class='pn-sub'>Se anota una sola vez (el 1 de enero). Desde ahí se suma solo lo que entra y sale cada mes.</p>
+      <p class='pn-sub'>Se anota una sola vez. Desde ahí se suma solo lo que entra y sale cada mes.</p>
       <input inputmode='numeric' placeholder='Banco, ej: 2195000' id='pn-abanco'>
       <div class='pn-acts'><span></span><button class='pn-ntgo' id='pn-ago'>Guardar saldo</button></div></div>`;
     const grandes = `<div class='pn-card pn-fadd'><h3>Gastos grandes que vienen<span class='pn-count'>${clp(a.porPagar||0)}</span></h3>
@@ -874,7 +904,7 @@
       <input inputmode='numeric' placeholder='Monto, ej: 900000' id='pn-grmonto'>
       <input placeholder='¿Para qué mes? ej: diciembre 2026' id='pn-grmes'>
       <div class='pn-acts'><span></span><button class='pn-ntgo' id='pn-grgo'>Anotar gasto grande</button></div></div>`;
-    if(!a.inicio){ pane.innerHTML = partida + grandes; bindAnio(pane); return; }
+    if(!a.inicio){ pane.innerHTML = cajaH() + partida + grandes; bindAnio(pane); bindCaja(pane); return; }
     const val = m => m.aporte ? m.conFondo : m.balance;
     const max = Math.max(1, ...a.meses.map(m => Math.abs(val(m))));
     pane.innerHTML = `<div class='pn-stats'>
@@ -882,6 +912,7 @@
       <div class='pn-stat${a.libre<0?' pn-fneg':''}'><small>Libre para usar</small><b>${neg(a.libre)}</b><em>después de los gastos grandes</em></div>
       <div class='pn-stat'><small>Te alcanza para</small><b>${String(a.colchon).replace('.',',')} meses</b><em>de gastos fijos (${clp(a.fijosMes)})</em></div>
     </div>
+    ${cajaH()}
     ${a.ganancia ? `<div class='pn-card'><h3>Ganancia real ${esc(a.ganancia.anio)}<span class='pn-count'>${a.ganancia.meses} ${a.ganancia.meses===1?'mes':'meses'}</span></h3>
       <div class='pn-fah' style='font-size:1.6em;margin:4px 0 2px'><b class='${a.ganancia.total<0?'neg':''}'>${neg(a.ganancia.total)}</b></div>
       <p class='pn-sub'>Todo lo que entró (${clp(a.ganancia.ingresos)}) menos todo lo que salió (${clp(a.ganancia.gastos)}): comisiones, instructores, fijos y retiro de socios.</p>
@@ -903,7 +934,7 @@
       ${a.meses.map(m => `<div class='pn-farea'><div class='pn-fah'><b>${esc(cap(m.mes))}</b><span class='${val(m)<0?'neg':''}'>${neg(val(m))}</span></div>
         <div class='pn-fbar'><i class='${val(m)<0?'out':'in'}' style='width:${Math.abs(val(m))/max*100}%'></i></div>
         <small>entró ${clp(m.ingresos)}${m.aporte?' + fondo de verano '+clp(m.aporte):''} · salió ${clp(m.gastos)} · ${m.cuenta ? 'en la cuenta ' + neg(m.saldo) : 'ya está dentro del saldo de partida'}</small></div>`).join('')}
-      <p class='pn-sub' style='margin-top:8px'>Enero y febrero no reciben fondo: son los meses que lo llenan.</p></div>
+      ${a.fondo ? `<p class='pn-sub' style='margin-top:8px'>Enero y febrero no reciben fondo: son los meses que lo llenan.</p>` : ''}</div>
     ${(() => { const u = a.meses[a.meses.length-1]; if(!u) return ''; const falta = Math.max(0, u.ahorroSugerido - u.ahorrado);
       return `<div class='pn-card pn-fadd'><h3>Cuenta de ahorro<span class='pn-count'>${clp(a.ahorroTotal||0)}</span></h3>
       <p class='pn-sub'>A fin de mes pasa a la cuenta de ahorro el ${Math.round((a.ahorroPct||0.1)*100)}% de lo que entró. Es la reserva para trajes, certificaciones y operación renta.</p>
@@ -913,7 +944,7 @@
     <div class='pn-card pn-fadd'><h3>Comparar con el banco</h3>
       <p class='pn-sub'>Una vez al mes mira el banco y escríbelo aquí. No cambia nada, solo te muestra si falta anotar algo.</p>
       <input inputmode='numeric' placeholder='Lo que dice el banco hoy' id='pn-acmp'><p class='pn-sub' id='pn-acmpr'></p></div>`;
-    bindAnio(pane);
+    bindAnio(pane); bindCaja(pane);
   }
   function anioFondo(extra, que){
     enFondo(Object.assign({}, auth, {accion:'anio'}, extra), que,
