@@ -933,7 +933,7 @@
       <div class='pn-gmov' style='margin-top:8px'>${a.ganancia.areas.map(x => `<div><span>${esc(x.area)}</span><b class='${x.balance<0?'':'pn-fin'}'>${x.balance<0?'−':'+'}${clp(Math.abs(x.balance))}</b></div>`).join('')}</div></div>` : ''}
     ${a.fondo && a.fondo.aporte ? `<div class='pn-card'><h3>Fondo de Verano</h3>
       <p class='pn-sub'>${a.fondo.desdeFebrero ? 'Lo que quedó al cerrar el verano' : 'Lo que hay hoy'} (${clp(a.fondo.base)}) se reparte en ${a.fondo.meses} ${a.fondo.meses===1?'mes':'meses'} hasta diciembre: cada mes recibe <b>${clp(a.fondo.aporte)}</b>. Si el mes queda en verde, vas bien aunque sea invierno. Si queda en rojo, ese mes gastaste más de lo que te tocaba.</p></div>` : ''}
-    ${a.utilidades ? (() => { const u = a.utilidades; return `<div class='pn-card'><h3>Utilidades del verano</h3>
+    ${a.utilidades && a.utilidades.listo ? (() => { const u = a.utilidades; return `<div class='pn-card'><h3>Utilidades del verano</h3>
       <p class='pn-sub'>La ganancia de ustedes por el trabajo del verano, aparte del sueldo. Se calcula al cerrar febrero, dejando cubierto el resto del año.</p>
       <div class='pn-gmov' style='margin-top:6px'>
         <div><span>Gastos fijos al mes</span><b>${clp(a.fijosMes)}</b></div>
@@ -949,11 +949,14 @@
         <div class='pn-fbar'><i class='${val(m)<0?'out':'in'}' style='width:${Math.abs(val(m))/max*100}%'></i></div>
         <small>entró ${clp(m.ingresos)}${m.aporte?' + fondo de verano '+clp(m.aporte):''} · salió ${clp(m.gastos)} · ${m.cuenta ? 'en la cuenta ' + neg(m.saldo) : 'ya está dentro del saldo de partida'}</small></div>`).join('')}
       ${a.fondo ? `<p class='pn-sub' style='margin-top:8px'>Enero y febrero no reciben fondo: son los meses que lo llenan.</p>` : ''}</div>
-    ${(() => { const u = a.meses[a.meses.length-1]; if(!u) return ''; const falta = Math.max(0, u.ahorroSugerido - u.ahorrado);
-      return `<div class='pn-card pn-fadd'><h3>Cuenta de ahorro<span class='pn-count'>${clp(a.ahorroTotal||0)}</span></h3>
-      <p class='pn-sub'>A fin de mes pasa a la cuenta de ahorro el ${Math.round((a.ahorroPct||0.1)*100)}% de lo que entró. Es la reserva para trajes, certificaciones y operación renta.</p>
-      <div class='pn-gmov'><div><span>${esc(cap(u.mes))}: entró ${clp(u.ingresos)}</span><b>${clp(u.ahorroSugerido)}</b></div>${u.ahorrado?`<div><span>Ya pasaste</span><b class='pn-fin'>${clp(u.ahorrado)}</b></div>`:''}</div>
-      ${falta ? `<input inputmode='numeric' id='pn-ahmonto' value='${falta}'><div class='pn-acts'><span></span><button class='pn-ntgo' id='pn-ahgo' data-mes='${esc(u.mes)}'>Ya lo pasé a ahorro</button></div>` : `<p class='pn-ok'>✓ Listo este mes.</p>`}</div>`; })()}
+    ${(() => { // fin de mes (desde el 25) el mes que termina; los primeros 7 días, el mes que pasó
+      const dia = new Date().getDate(), u = dia >= 25 ? a.meses[a.meses.length-1] : dia <= 7 ? a.meses[a.meses.length-2] : null;
+      const falta = u ? Math.max(0, u.ahorroSugerido - u.ahorrado) : 0;
+      // Isidora (30-11): "hay varias cosas de pasar a ahorro, no entendí". Aparece solo cuando hay algo que hacer.
+      if(!falta) return a.ahorroTotal ? `<div class='pn-card'><h3>Cuenta de ahorro<span class='pn-count'>${clp(a.ahorroTotal)}</span></h3><p class='pn-sub'>Lo que ya pasaste a la cuenta de ahorro.</p></div>` : '';
+      return `<div class='pn-card pn-fadd'><h3>Pasar a ahorro</h3>
+      <p class='pn-sub'>En ${esc(cap(u.mes).split(' ')[0].toLowerCase())} entraron ${clp(u.ingresos)}. Pasa el ${Math.round((a.ahorroPct||0.1)*100)}% a la cuenta de ahorro y toca el botón.${a.ahorroTotal ? ' Llevas ' + clp(a.ahorroTotal) + ' ahorrados.' : ''}</p>
+      <input inputmode='numeric' id='pn-ahmonto' value='${falta}'><div class='pn-acts'><span></span><button class='pn-ntgo' id='pn-ahgo' data-mes='${esc(u.mes)}'>Ya lo pasé a ahorro</button></div></div>`; })()}
     ${grandes}
     <div class='pn-card pn-fadd'><h3>Comparar con el banco</h3>
       <p class='pn-sub'>Una vez al mes escribe aquí el banco + lo que falta liberar (Transbank, Mercado Pago) + el efectivo de Storm, sin la plata del Verano. No cambia nada, solo te muestra si falta anotar algo.</p>
