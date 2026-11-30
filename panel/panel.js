@@ -927,7 +927,7 @@
         <div><span>Storm según la app (sin adelantos)</span><b>${neg(a.saldo)}</b></div></div>
       <p class='pn-sub' style='margin-top:8px'>Partiste con ${clp(a.inicio.total)} el ${esc(corta(a.inicio.fecha))}.</p></div>` : ''}
     ${cajaH()}
-    ${a.ganancia ? `<div class='pn-card'><h3>Ganancia real ${esc(a.ganancia.anio)}<span class='pn-count'>${a.ganancia.meses} ${a.ganancia.meses===1?'mes':'meses'}</span></h3>
+    ${a.ganancia && +a.ganancia.anio >= 2027 ? `<div class='pn-card'><h3>Ganancia real ${esc(a.ganancia.anio)}<span class='pn-count'>${a.ganancia.meses} ${a.ganancia.meses===1?'mes':'meses'}</span></h3>
       <div class='pn-fah' style='font-size:1.6em;margin:4px 0 2px'><b class='${a.ganancia.total<0?'neg':''}'>${neg(a.ganancia.total)}</b></div>
       <p class='pn-sub'>Todo lo que entró (${clp(a.ganancia.ingresos)}) menos todo lo que salió (${clp(a.ganancia.gastos)}): comisiones, instructores, fijos y retiro de socios.</p>
       <div class='pn-gmov' style='margin-top:8px'>${a.ganancia.areas.map(x => `<div><span>${esc(x.area)}</span><b class='${x.balance<0?'':'pn-fin'}'>${x.balance<0?'−':'+'}${clp(Math.abs(x.balance))}</b></div>`).join('')}</div></div>` : ''}
@@ -951,11 +951,12 @@
       ${a.fondo ? `<p class='pn-sub' style='margin-top:8px'>Enero y febrero no reciben fondo: son los meses que lo llenan.</p>` : ''}</div>
     ${(() => { // fin de mes (desde el 25) el mes que termina; los primeros 7 días, el mes que pasó
       const dia = new Date().getDate(), u = dia >= 25 ? a.meses[a.meses.length-1] : dia <= 7 ? a.meses[a.meses.length-2] : null;
-      const falta = u ? Math.max(0, u.ahorroSugerido - u.ahorrado) : 0;
+      // Isidora (30-11): el ahorro es el 10% de lo que Storm ganó el mes (entró − salió), no de lo que entró. Mes en rojo: no se ahorra.
+      const pct = a.ahorroPct || 0.1, sug = u ? Math.round(Math.max(0, u.balance) * pct / 1000) * 1000 : 0, falta = u ? Math.max(0, sug - u.ahorrado) : 0;
       // Isidora (30-11): "hay varias cosas de pasar a ahorro, no entendí". Aparece solo cuando hay algo que hacer.
       if(!falta) return a.ahorroTotal ? `<div class='pn-card'><h3>Cuenta de ahorro<span class='pn-count'>${clp(a.ahorroTotal)}</span></h3><p class='pn-sub'>Lo que ya pasaste a la cuenta de ahorro.</p></div>` : '';
       return `<div class='pn-card pn-fadd'><h3>Pasar a ahorro</h3>
-      <p class='pn-sub'>En ${esc(cap(u.mes).split(' ')[0].toLowerCase())} entraron ${clp(u.ingresos)}. Pasa el ${Math.round((a.ahorroPct||0.1)*100)}% a la cuenta de ahorro y toca el botón.${a.ahorroTotal ? ' Llevas ' + clp(a.ahorroTotal) + ' ahorrados.' : ''}</p>
+      <p class='pn-sub'>En ${esc(cap(u.mes).split(' ')[0].toLowerCase())} Storm ganó ${clp(u.balance)} (entró ${clp(u.ingresos)}, salió ${clp(u.gastos)}). Pasa el ${Math.round(pct*100)}% de la ganancia a la cuenta de ahorro y toca el botón.${a.ahorroTotal ? ' Llevas ' + clp(a.ahorroTotal) + ' ahorrados.' : ''}</p>
       <input inputmode='numeric' id='pn-ahmonto' value='${falta}'><div class='pn-acts'><span></span><button class='pn-ntgo' id='pn-ahgo' data-mes='${esc(u.mes)}'>Ya lo pasé a ahorro</button></div></div>`; })()}
     ${grandes}
     <div class='pn-card pn-fadd'><h3>Comparar con el banco</h3>
