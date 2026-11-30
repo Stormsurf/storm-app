@@ -222,10 +222,10 @@
         <div class='rn-tx'><b>${esc(x.nombre)}</b><small>${esc(queEs(x))} · ${tiempoT(x.tiempo, diasDe(x))}</small>
           <small>${x.devuelta ? 'Salió ' + esc(x.hora) + ' · volvió ' + esc(x.devueltaHora) : (x.fecha === hoy() ? 'Salió hoy ' + esc(x.hora) + (x.tiempo === 'dia' ? '' : hace(x.fecha, x.hora)) : 'Salió ' + fechaC(x.fecha) + ' ' + esc(x.hora)) + (x.tiempo === 'dia' ? ' · vuelve ' + vuelveT(vuelve(x.fecha, x.hora, x)) : '')}${x.por ? ' · anotó ' + esc(x.por) : ''}</small>
           ${x.nota ? `<small class='rn-nt'>${esc(x.nota)}</small>` : ''}</div>
-        ${t ? `<span class='rn-tag tarde'>No ha vuelto</span>` : debe(x) ? `<span class='rn-tag debe'>${x.pago === 'Link de pago' ? 'Esperando pago' : 'Falta pagar'}</span>` : `<span class='rn-tag'>${esc(pagoT(x.pago))}${x.monto ? ' ' + clp(x.monto) : ''}</span>`}</div>
+        ${t ? `<span class='rn-tag tarde'>No ha vuelto</span>` : debe(x) ? `<span class='rn-tag debe'>${x.pago === 'Link de pago' ? 'Esperando pago' : 'Falta pagar'}</span>` : `<span class='rn-tag'>${esc(pagoT(x.pago))}${x.monto + (x.aparte || 0) ? ' ' + clp(x.monto + (x.aparte || 0)) : ''}</span>`}</div>
       ${x.devuelta ? `<div class='rn-acc'><button class='rn-lk' data-op='deshacer' data-id='${esc(x.id)}'>No ha vuelto (deshacer)</button></div>`
         : `<div class='rn-acc'><button class='rn-vol' data-op='devuelta' data-id='${esc(x.id)}'>${ICO.ok}Volvió</button>${debe(x) ? `<button class='rn-pg' data-pagar='${esc(x.id)}'>Pagó</button>` : ''}${wl ? `<a class='rn-wa' href='https://wa.me/${wl}?text=${msg}' target='_blank' rel='noopener' aria-label='WhatsApp'>${ICO.wa}</a>` : ''}</div>
-          <div class='rn-acc' style='margin-top:4px'>${x.tiempo === 'dia' && x.pago !== 'Link de pago' ? `<button class='rn-lk' data-alargar='${esc(x.id)}'>+ 1 día más</button>` : ''}<button class='rn-lk rojo' data-op='borrar' data-id='${esc(x.id)}'>Borrar (me equivoqué)</button></div>`}
+          <div class='rn-acc' style='margin-top:4px'>${x.pago !== 'Link de pago' ? `<button class='rn-lk' data-editar='${esc(x.id)}'>Editar</button>` : ''}<button class='rn-lk rojo' data-op='borrar' data-id='${esc(x.id)}'>Borrar (me equivoqué)</button></div>`}
     </div>`;
   }
   // Links de pago esperando (y los pagados de hoy)
@@ -282,31 +282,7 @@
       hacer('rentas', { op: b.dataset.op, id: b.dataset.id }, b);
     });
     elR.querySelectorAll('[data-pagar]').forEach(b => b.onclick = () => elegirPago(b.dataset.pagar));
-    elR.querySelectorAll('[data-alargar]').forEach(b => b.onclick = () => alargar(b.dataset.alargar));
-  }
-  // Isidora (30-11): alargar una renta que está afuera. Cada día son 24 h, a precio de día completo por equipo.
-  // Si debía, el total sube y paga al volver. Si ya pagó, se elige cómo paga los días nuevos (ahora o al volver).
-  function alargar(id) {
-    const x = R.rentas.find(y => y.id === id); if (!x) return;
-    const porDia = ['tablas', 'fibras', 'trajes'].reduce((t, k) => t + (x[k] || 0) * (rPR()[k].dia || 0), 0);
-    const w = document.createElement('div'); w.className = 'rn-f'; let mas = 1;
-    const pinta = () => {
-      const v = vuelve(x.fecha, x.hora, Object.assign({}, x, { dias: diasDe(x) + mas })), extra = porDia * mas;
-      w.innerHTML = `<div><button class='rn-x' aria-label='Cerrar'>✕</button><h2>Alargar renta</h2><p class='rn-vu' style='color:#8a8986;margin:0 0 6px'>${esc(x.nombre)} · ${esc(queEs(x))}</p>
-        <div class='rn-st rn-dias'><div class='on'><span>¿Cuántos días más?</span><button data-am aria-label='Menos'>−</button><b>${mas}</b><button data-ap aria-label='Más'>+</button></div></div>
-        <p class='rn-vu'>Ahora vuelve ${vuelveT(v)} · ${diasDe(x) + mas} días en total</p>
-        ${debe(x) ? `<div class='rn-tot'><span>Falta pagar (paga al volver)</span><b>${clp(x.monto + extra)}</b></div><button class='rn-go' data-ok style='margin-top:14px'>${ICO.ok}Agregar ${mas === 1 ? '1 día' : mas + ' días'}</button>`
-          : `<div class='rn-tot'><span>${mas === 1 ? 'Día extra' : mas + ' días extra'}</span><b>${clp(extra)}</b></div><p class='rn-q'>¿Cómo paga ${mas === 1 ? 'el día extra' : 'los días extra'}?</p>
-          <div class='rn-pm chico'>${[['POS', ICO.tarjeta, 'POS'], ['Efectivo', ICO.billete, 'Efectivo'], ['Transferencia', ICO.banco, 'Transferencia'], ['Falta pagar', ICO.reloj, 'Paga al volver']].map(([p, ic, t]) => `<button data-p='${p}'>${ic}<span>${t}</span></button>`).join('')}</div>`}</div>`;
-    };
-    pinta(); document.body.appendChild(w);
-    w.onclick = async e => {
-      if (e.target === w || e.target.closest('.rn-x')) return w.remove();
-      if (e.target.closest('[data-am]')) { mas = Math.max(1, mas - 1); return pinta(); }
-      if (e.target.closest('[data-ap]')) { mas = Math.min(14, mas + 1); return pinta(); }
-      const b = e.target.closest('[data-ok],[data-p]'); if (!b) return;
-      if (await hacer('rentas', { op: 'alargar', id, mas, pago: b.dataset.p || '' }, b)) w.remove();
-    };
+    elR.querySelectorAll('[data-editar]').forEach(b => b.onclick = () => abrirNueva(b.dataset.editar));
   }
   function elegirPago(id) {
     const w = document.createElement('div'); w.className = 'rn-f';
@@ -324,7 +300,7 @@
         <div class='rn-st'>${[['tablas', 'Tabla soft', ICO.tabla], ['fibras', 'Tabla de fibra', ICO.tabla], ['trajes', 'Traje', ICO.traje]].map(([k, t, ic]) => `<div class='${n[k] ? 'on' : ''}'><i>${ic}</i><span>${t}</span><button data-m='${k}' aria-label='Menos'>−</button><b>${n[k]}</b><button data-p='${k}' aria-label='Más'>+</button></div>`).join('')}</div>
         <p class='rn-q'>¿Cuánto tiempo?</p>
         <div class='rn-ch dos'>${[['medio', 'Medio día'], ['dia', 'Día completo']].map(([k, t]) => `<button class='${n.tiempo === k ? 'on' : ''}' data-t='${k}'>${t}</button>`).join('')}</div>
-        ${n.tiempo === 'dia' ? `<div class='rn-st rn-dias'><div class='on'><span>¿Cuántos días?</span><button data-dm aria-label='Menos'>−</button><b>${n.dias}</b><button data-dp aria-label='Más'>+</button></div></div><p class='rn-vu'>Sale hoy ${ahoraH()} · vuelve ${vuelveT(vuelve(hoy(), ahoraH(), n))}</p>` : ''}`;
+        ${n.tiempo === 'dia' ? `<div class='rn-st rn-dias'><div class='on'><span>¿Cuántos días?</span><button data-dm aria-label='Menos'>−</button><b>${n.dias}</b><button data-dp aria-label='Más'>+</button></div></div><p class='rn-vu'>${n.id ? 'Salió ' + (n.fecha === hoy() ? 'hoy' : fechaC(n.fecha)) + ' ' + esc(n.hora) : 'Sale hoy ' + ahoraH()} · vuelve ${vuelveT(n.id ? vuelve(n.fecha, n.hora, n) : vuelve(hoy(), ahoraH(), n))}</p>` : ''}`;
   const rQuien = n => `<p class='rn-q'>¿Quién arrienda?</p>
         <input id='rn-nom' class='rn-in' placeholder='Nombre (busca si ya es cliente)' autocomplete='off' value='${esc(n.nombre)}'>
         <div class='rn-cli' id='rn-cli'></div>
@@ -356,29 +332,34 @@
   }
   // Nueva renta (Isidora 24-11): misma forma que Cobrar. El monto sale solo según lo elegido, los botones de pago son parejos
   // y Guardar está siempre abajo. Si se cierra con algo elegido, pregunta antes de descartar; al guardar, confirma.
-  function abrirNueva() {
-    nueva = rVacia();
-    const hay = () => rHay(nueva), monto = () => rMonto(nueva), que = () => rQue(nueva);
+  // Isidora (30-11): Editar renta usa este mismo formulario, con los datos de la renta. Si ya pagó y el total sube, se elige cómo paga la diferencia.
+  function abrirNueva(id) {
+    const x = typeof id === 'string' && R && R.rentas.find(y => y.id === id); if (typeof id === 'string' && !x) return;
+    const ya = x ? x.monto + (x.aparte || 0) : 0, debia = !x || debe(x);
+    nueva = x ? Object.assign(rVacia(), { id: x.id, fecha: x.fecha, hora: x.hora, tablas: x.tablas, fibras: x.fibras || 0, trajes: x.trajes, tiempo: x.tiempo, dias: diasDe(x), nombre: x.nombre, telefono: x.telefono || '', nota: x.nota || '', pago: debia ? x.pago : '' }) : rVacia();
+    if (x && ya !== rMonto(nueva)) { nueva.monto = String(ya); nueva.montoAMano = true; }
+    const hay = () => rHay(nueva), monto = () => rMonto(nueva), que = () => rQue(nueva), dif = () => debia ? 0 : monto() - ya;
     const w = document.createElement('div'); w.className = 'rn-f'; document.body.appendChild(w);
     let listo = false;
-    const cerrar = () => { rLeer(w, nueva); if (!listo && (hay() || nueva.nombre.trim()) && !confirm('¿Descartar esta renta? No se ha guardado.')) return; w.remove(); };
+    const cerrar = () => { rLeer(w, nueva); if (!x && !listo && (hay() || nueva.nombre.trim()) && !confirm('¿Descartar esta renta? No se ha guardado.')) return; w.remove(); };
     const MED = [['POS', 'POS', ICO.tarjeta], ['Efectivo', 'Efectivo', ICO.billete], ['Transferencia', 'Transferencia', ICO.banco], ['Falta pagar', 'Falta pagar', ICO.reloj, 'Paga al volver']];
-    w.innerHTML = `<div class='rn-cart'><div class='rn-ch2 solo'><h2>Nueva renta</h2><button class='rn-x' aria-label='Cerrar'>✕</button></div><div class='rn-cb'></div><div class='rn-cf'></div></div>`;
+    w.innerHTML = `<div class='rn-cart'><div class='rn-ch2 solo'><h2>${x ? 'Editar renta' : 'Nueva renta'}</h2><button class='rn-x' aria-label='Cerrar'>✕</button></div><div class='rn-cb'></div><div class='rn-cf'></div></div>`;
     const cb = w.querySelector('.rn-cb'), cf = w.querySelector('.rn-cf');
     function cuerpo() {
       const y = cb.scrollTop;
       cb.innerHTML = `${rArriba(nueva)}
-        <p class='rn-q'>¿Cómo paga?</p>
-        <div class='rn-pm chico'>${MED.map(([k, t, ic, sub]) => `<button class='${nueva.pago === k ? 'on' : ''}${sub ? ' ancho' : ''}' data-pg='${k}'>${ic}<span>${t}${sub ? `<small>${sub}</small>` : ''}</span></button>`).join('')}</div>
+        ${debia ? `<p class='rn-q'>¿Cómo paga?</p>` : `<p class='rn-q'>Pago</p><p class='rn-vu' style='color:#8a8986;margin-top:0'>Ya pagó ${clp(ya)} con ${esc(x.pago)}</p>` + (dif() > 0 ? `<p class='rn-q'>¿Cómo paga la diferencia de ${clp(dif())}?</p>` : '')}
+        ${debia || dif() > 0 ? `<div class='rn-pm chico'>${MED.map(([k, t, ic, sub]) => `<button class='${nueva.pago === k ? 'on' : ''}${sub ? ' ancho' : ''}' data-pg='${k}'>${ic}<span>${t}${sub ? `<small>${sub}</small>` : ''}</span></button>`).join('')}</div>` : ''}
         ${rQuien(nueva)}
         <p class='rn-err'></p>`;
       cb.scrollTop = y; rClientes(cb);
-      const mm = cb.querySelector('#rn-monto'); if (mm) mm.oninput = () => { nueva.monto = mm.value.replace(/\D/g, ''); nueva.montoAMano = true; pie(); };
+      const mm = cb.querySelector('#rn-monto'); if (mm) { mm.oninput = () => { nueva.monto = mm.value.replace(/\D/g, ''); nueva.montoAMano = true; pie(); }; if (!debia) mm.onchange = () => { rLeer(w, nueva); cuerpo(); }; }
+      if (!debia && dif() <= 0) nueva.pago = '';
       pie();
     }
     function pie() {
-      const ok = hay() && nueva.tiempo && nueva.pago, m = monto();
-      const sub = !hay() ? 'Toca + en lo que se lleva' : !nueva.tiempo ? 'Elige medio día o día completo' : !nueva.pago ? 'Elige cómo paga' : nueva.pago === 'Falta pagar' ? 'Paga al volver · ' + que() : que();
+      const ok = hay() && nueva.tiempo && (nueva.pago || (!debia && dif() <= 0)), m = monto();
+      const sub = !hay() ? 'Toca + en lo que se lleva' : !nueva.tiempo ? 'Elige medio día o día completo' : !debia && dif() > 0 && !nueva.pago ? 'Elige cómo paga la diferencia' : !debia && dif() <= 0 ? 'Pagado · ' + que() : !nueva.pago ? 'Elige cómo paga' : nueva.pago === 'Falta pagar' ? 'Paga al volver · ' + que() : que();
       cf.innerHTML = `<div class='rn-tt'><small>${esc(sub)}</small><b>${clp(m)}</b></div><button class='rn-go' data-guardar ${ok ? '' : 'disabled'}>Guardar</button>`;
     }
     function hecho() {
@@ -396,11 +377,12 @@
       if (b.dataset.pg) { rLeer(w, nueva); nueva.pago = b.dataset.pg; return cuerpo(); }
       if (b.dataset.guardar !== undefined) {
         rLeer(w, nueva); const er = w.querySelector('.rn-err');
-        if (!monto() && nueva.pago !== 'Falta pagar') { er.textContent = 'Escribe el monto.'; return er.scrollIntoView({ block: 'center' }); }
+        if (!x && !monto() && nueva.pago !== 'Falta pagar') { er.textContent = 'Escribe el monto.'; return er.scrollIntoView({ block: 'center' }); }
         if (nueva.nombre.trim().length < 2) { er.textContent = 'Escribe el nombre de quien arrienda.'; const n = w.querySelector('#rn-nom'); n.scrollIntoView({ block: 'center' }); return n.focus(); }
         er.textContent = ''; b.disabled = true; b.textContent = 'Guardando…';
         try {
-          ponerR(await post(Object.assign({ accion: 'rentas', op: 'nueva' }, nueva, { monto: String(monto()) }))); guardarCache(); pintar(); alCambiar();
+          ponerR(await post(Object.assign({ accion: 'rentas', op: x ? 'editar' : 'nueva' }, nueva, { monto: String(monto()) }))); guardarCache(); pintar(); alCambiar();
+          if (x) { listo = true; return w.remove(); }
           hecho();
         } catch (x) { b.disabled = false; pie(); er.textContent = x.message; er.scrollIntoView({ block: 'center' }); }
       }
