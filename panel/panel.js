@@ -987,8 +987,10 @@
     };
     pane.querySelectorAll('[data-gr]').forEach(b => b.onclick = () => {
       const g = (ANIO.grandes || []).find(x => x.fila === +b.dataset.gr); if(!g || !g.fila) return;
+      // Isidora (30-11): marcarlo pagado lo suma como gasto del mes: se confirma antes (un toque sin querer sumaba $1.398.315).
+      if(!g.pagado && !confirm('¿Ya pagaste ' + g.detalle + ' (' + clp(g.monto) + ')? Se suma como gasto de este mes.')) return;
       g.pagado = g.pagado ? '' : hoyChile(); ANIO.porPagar = (ANIO.porPagar || 0) + (g.pagado ? -g.monto : g.monto);
-      pintarAnio(); anioFondo({grande:'pagar', fila: g.fila}, 'el gasto grande');
+      pintarAnio(); anioFondo({grande:'pagar', fila: g.fila, pagado: !!g.pagado}, 'el gasto grande'); // estado final (no "cambiar"): si se reintenta, no se suma dos veces
     });
     const ahg = pane.querySelector('#pn-ahgo');
     if(ahg) ahg.onclick = async e => { const monto = +String(pane.querySelector('#pn-ahmonto').value).replace(/\D/g, ''); if(!monto) return; e.currentTarget.disabled = true; e.currentTarget.textContent = 'Anotando…'; await cargarAnio({ahorro: 1, monto, mes: e.currentTarget.dataset.mes}); };
