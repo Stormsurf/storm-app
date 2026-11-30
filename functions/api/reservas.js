@@ -1095,6 +1095,27 @@ async function guardarRentasCarro(env, q, d, pago, yo) {
   const ids = []; for (const r of L) ids.push(await crearRenta(env, q, Object.assign({}, r, { pago }), yo));
   return ids;
 }
+/** Isidora (30-11): alargar una renta que está afuera (día completo) por más días. Cada día son 24 h y se cobra a precio de
+ *  día completo por cada equipo. Si debía, el total sube y se cobra al volver. Si ya pagó, el día extra se paga ahora
+ *  (queda como venta de renta) o al volver (lo ya pagado queda anotado como venta y la renta debe solo los días nuevos). */
+async function alargarRenta(db, x, d, t, yo) {
+  if (x.tiempo !== 'dia') throw err('Solo las rentas de día completo se alargan por días.');
+  if (x.devuelta_ms) throw err('Esta renta ya volvió.');
+  if (x.pago === 'Link de pago') throw err('Esta renta está en un link de pago. Anula el link primero.');
+  const mas = Math.max(1, Math.min(14, Math.floor(Number(d.mas) || 1))), dias = Math.max(1, x.dias || 1);
+  const lista = (x.tablas || 0) * PRECIO_RENTA.tablas.dia + (x.fibras || 0) * PRECIO_RENTA.fibras.dia + (x.trajes || 0) * PRECIO_RENTA.trajes.dia;
+  const extra = lista * mas;
+  const detalle = 'Renta · ' + x.nombre + ' · ' + mas + (mas === 1 ? ' día más' : ' días más');
+  if (x.pago === 'Falta pagar') return db.prepare('UPDATE rentas SET dias = ?, monto = monto + ? WHERE id = ?').bind(dias + mas, extra, x.id).run();
+  if (VENTA_PAGOS.includes(d.pago)) return db.batch([
+    db.prepare('UPDATE rentas SET dias = ? WHERE id = ?').bind(dias + mas, x.id),
+    db.prepare("INSERT INTO ventas (id, creada_ms, fecha, hora, detalle, area, monto, pago, por) VALUES (?, ?, ?, ?, ?, 'renta', ?, ?, ?)").bind(nuevoId('V', t), Date.now(), t.fecha, t.hora, detalle, extra, d.pago, yo)]);
+  if (d.pago !== 'Falta pagar') throw err('¿Cómo paga el día extra?');
+  const st = [db.prepare("UPDATE rentas SET dias = ?, pago = 'Falta pagar', monto = ? WHERE id = ?").bind(dias + mas, extra, x.id)];
+  if (x.monto > 0) st.push(db.prepare("INSERT INTO ventas (id, creada_ms, fecha, hora, detalle, area, monto, pago, por) VALUES (?, ?, ?, ?, ?, 'renta', ?, ?, ?)") // lo ya pagado sigue sumando el día en que se pagó
+    .bind(nuevoId('V', t), Date.now(), x.fecha, x.hora, 'Renta · ' + x.nombre + ' · ' + dias + (dias === 1 ? ' día' : ' días'), x.monto, x.pago, x.por || yo));
+  return db.batch(st);
+}
 async function rentasAccion(env, q, d) {
   if (!['admin', 'recepcion'].includes(q.rol)) throw err('Solo la recepción y los administradores ven las rentas.');
   const db = env.DB; await rnTablas(db);
@@ -1112,8 +1133,9 @@ async function rentasAccion(env, q, d) {
       // pagó de otra forma: el link que la tenía ya no se cobra
       await linkTabla(db); for (const L of (await db.prepare("SELECT * FROM links WHERE estado = 'pendiente'").all()).results) if (partesDe(L).some(y => y.id === x.id)) await db.prepare("UPDATE links SET estado = 'anulada' WHERE ref = ?").bind(L.ref).run(); }
     else if (op === 'borrar') await db.prepare("UPDATE rentas SET estado = 'borrada' WHERE id = ?").bind(x.id).run();
+    else if (op === 'alargar') await alargarRenta(db, x, d, t, yo);
     else throw err('Acción desconocida');
-    await anotar(db, q, 'renta ' + x.id + ' ' + op);
+    await anotar(db, q, 'renta ' + x.id + ' ' + op + (op === 'alargar' ? ' +' + d.mas + 'd' : ''));
   }
   const o = Object.assign({ ok: true, hoy: t.fecha, rentas: await rentasLista(env), nuevo }, await tiendaLista(env, q));
   if (op === 'ver' || op === 'nueva') o.clientes = await clientesLista(env); // para buscar a quien arrienda

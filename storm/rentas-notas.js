@@ -225,7 +225,7 @@
         ${t ? `<span class='rn-tag tarde'>No ha vuelto</span>` : debe(x) ? `<span class='rn-tag debe'>${x.pago === 'Link de pago' ? 'Esperando pago' : 'Falta pagar'}</span>` : `<span class='rn-tag'>${esc(pagoT(x.pago))}${x.monto ? ' ' + clp(x.monto) : ''}</span>`}</div>
       ${x.devuelta ? `<div class='rn-acc'><button class='rn-lk' data-op='deshacer' data-id='${esc(x.id)}'>No ha vuelto (deshacer)</button></div>`
         : `<div class='rn-acc'><button class='rn-vol' data-op='devuelta' data-id='${esc(x.id)}'>${ICO.ok}Volvió</button>${debe(x) ? `<button class='rn-pg' data-pagar='${esc(x.id)}'>Pagó</button>` : ''}${wl ? `<a class='rn-wa' href='https://wa.me/${wl}?text=${msg}' target='_blank' rel='noopener' aria-label='WhatsApp'>${ICO.wa}</a>` : ''}</div>
-          <div class='rn-acc' style='margin-top:4px'><button class='rn-lk rojo' data-op='borrar' data-id='${esc(x.id)}'>Borrar (me equivoqué)</button></div>`}
+          <div class='rn-acc' style='margin-top:4px'>${x.tiempo === 'dia' && x.pago !== 'Link de pago' ? `<button class='rn-lk' data-alargar='${esc(x.id)}'>+ 1 día más</button>` : ''}<button class='rn-lk rojo' data-op='borrar' data-id='${esc(x.id)}'>Borrar (me equivoqué)</button></div>`}
     </div>`;
   }
   // Links de pago esperando (y los pagados de hoy)
@@ -282,6 +282,31 @@
       hacer('rentas', { op: b.dataset.op, id: b.dataset.id }, b);
     });
     elR.querySelectorAll('[data-pagar]').forEach(b => b.onclick = () => elegirPago(b.dataset.pagar));
+    elR.querySelectorAll('[data-alargar]').forEach(b => b.onclick = () => alargar(b.dataset.alargar));
+  }
+  // Isidora (30-11): alargar una renta que está afuera. Cada día son 24 h, a precio de día completo por equipo.
+  // Si debía, el total sube y paga al volver. Si ya pagó, se elige cómo paga los días nuevos (ahora o al volver).
+  function alargar(id) {
+    const x = R.rentas.find(y => y.id === id); if (!x) return;
+    const porDia = ['tablas', 'fibras', 'trajes'].reduce((t, k) => t + (x[k] || 0) * (rPR()[k].dia || 0), 0);
+    const w = document.createElement('div'); w.className = 'rn-f'; let mas = 1;
+    const pinta = () => {
+      const v = vuelve(x.fecha, x.hora, Object.assign({}, x, { dias: diasDe(x) + mas })), extra = porDia * mas;
+      w.innerHTML = `<div><button class='rn-x' aria-label='Cerrar'>✕</button><h2>Alargar renta</h2><p class='rn-vu' style='color:#8a8986;margin:0 0 6px'>${esc(x.nombre)} · ${esc(queEs(x))}</p>
+        <div class='rn-st rn-dias'><div class='on'><span>¿Cuántos días más?</span><button data-am aria-label='Menos'>−</button><b>${mas}</b><button data-ap aria-label='Más'>+</button></div></div>
+        <p class='rn-vu'>Ahora vuelve ${vuelveT(v)} · ${diasDe(x) + mas} días en total</p>
+        ${debe(x) ? `<div class='rn-tot'><span>Falta pagar (paga al volver)</span><b>${clp(x.monto + extra)}</b></div><button class='rn-go' data-ok style='margin-top:14px'>${ICO.ok}Agregar ${mas === 1 ? '1 día' : mas + ' días'}</button>`
+          : `<div class='rn-tot'><span>${mas === 1 ? 'Día extra' : mas + ' días extra'}</span><b>${clp(extra)}</b></div><p class='rn-q'>¿Cómo paga ${mas === 1 ? 'el día extra' : 'los días extra'}?</p>
+          <div class='rn-pm chico'>${[['POS', ICO.tarjeta, 'POS'], ['Efectivo', ICO.billete, 'Efectivo'], ['Transferencia', ICO.banco, 'Transferencia'], ['Falta pagar', ICO.reloj, 'Paga al volver']].map(([p, ic, t]) => `<button data-p='${p}'>${ic}<span>${t}</span></button>`).join('')}</div>`}</div>`;
+    };
+    pinta(); document.body.appendChild(w);
+    w.onclick = async e => {
+      if (e.target === w || e.target.closest('.rn-x')) return w.remove();
+      if (e.target.closest('[data-am]')) { mas = Math.max(1, mas - 1); return pinta(); }
+      if (e.target.closest('[data-ap]')) { mas = Math.min(14, mas + 1); return pinta(); }
+      const b = e.target.closest('[data-ok],[data-p]'); if (!b) return;
+      if (await hacer('rentas', { op: 'alargar', id, mas, pago: b.dataset.p || '' }, b)) w.remove();
+    };
   }
   function elegirPago(id) {
     const w = document.createElement('div'); w.className = 'rn-f';
