@@ -850,19 +850,28 @@
     });
   }
   // ---------- Mi año: saldo real de partida + balance de cada mes ----------
-  let ANIO = null, CAJA = null;
+  let ANIO = null, CAJA = null, ADEL = null;
   async function cargarAnio(extra){
     const pane = app.querySelector("[data-pane='anio']"); if(!pane) return;
     if(!ANIO && !extra){ ANIO = cacheLeer('anio'); if(ANIO) pintarAnio(); }
     if(!ANIO) pane.innerHTML = `${SK(1)}${SK(1)}`;
     let listo = false;
     if(!extra) rapidaPrimero('anio', 'anio', () => listo, d => { if(escribiendo(pane)) return; ANIO = d; pintarAnio(); });
-    if(!extra) postTuu({accion:'caja'}).then(d => { CAJA = d.verano; if(ANIO && !escribiendo(pane)) pintarAnio(); }).catch(() => {});
+    if(!extra) postTuu({accion:'caja'}).then(d => { CAJA = d.verano; ADEL = d.adelantos || []; if(ANIO && !escribiendo(pane)) pintarAnio(); }).catch(() => {});
     try{ const d = await post(Object.assign({}, auth, {accion:'anio'}, extra || {})); listo = true; const igual = ANIO && JSON.stringify(ANIO) === JSON.stringify(d); ANIO = d; cacheGuardar('anio', d); if(!igual && (extra || !escribiendo(pane))) pintarAnio(); }
     catch(x){ falloCarga(pane, 'Mi año', () => cargarAnio(extra), x); }
   }
   // Plata del Verano (Isidora 30-11): está aparte de la cuenta de Storm (Mercado Pago de Isidora y efectivo). Solo para no olvidarla.
   let cajaEdit = false;
+  // Cobrado por adelantado (Isidora 30-11): ya está en el banco, pero Finanzas lo suma el mes de la clase.
+  // Anual del mes que viene (lo que ya pagaron) + clases particulares de meses que vienen.
+  function adelantos(){
+    const L = [], pr = ULT && ULT.proximo;
+    if(pr && pr.recaudado) L.push({que: 'Academia Anual ' + pr.mes.split(' ')[0], sub: pr.alumnos + (pr.alumnos === 1 ? ' alumno' : ' alumnos'), monto: pr.recaudado});
+    const MES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+    (ADEL || []).forEach(g => L.push({que: g.nombre, sub: g.clases + (g.clases === 1 ? ' clase' : ' clases') + ' · ' + (g.desde === g.hasta ? corta(g.desde) : corta(g.desde) + ' al ' + corta(g.hasta)), monto: g.monto}));
+    return {L, total: L.reduce((t, x) => t + x.monto, 0), listo: ADEL !== null};
+  }
   function cajaH(){
     const v = CAJA;
     if(!v && !cajaEdit) return `<div class='pn-card'><h3>Plata del Verano</h3><p class='pn-sub'>Anota cuánto hay del Verano en Mercado Pago y en efectivo, para no olvidarlo.</p><div class='pn-acts'><span></span><button class='pn-gbtn' data-cajaed>Anotar</button></div></div>`;
@@ -884,7 +893,7 @@
       const val = id => String(pane.querySelector(id).value).replace(/\D/g, ''), msg = pane.querySelector('#pn-cjmsg');
       if(!val('#pn-cjmp') && !val('#pn-cjef')){ msg.textContent = 'Escribe al menos un monto.'; return; }
       go.disabled = true; go.textContent = 'Guardando…';
-      try{ const d = await postTuu({accion:'caja', op:'guardar', mp: val('#pn-cjmp'), efectivo: val('#pn-cjef'), nota: pane.querySelector('#pn-cjnota').value}); CAJA = d.verano; cajaEdit = false; pintarAnio(); }
+      try{ const d = await postTuu({accion:'caja', op:'guardar', mp: val('#pn-cjmp'), efectivo: val('#pn-cjef'), nota: pane.querySelector('#pn-cjnota').value}); CAJA = d.verano; ADEL = d.adelantos || ADEL; cajaEdit = false; pintarAnio(); }
       catch(x){ go.disabled = false; go.textContent = 'Guardar'; msg.textContent = x.message; }
     };
   }
@@ -905,13 +914,18 @@
       <input placeholder='¿Para qué mes? ej: diciembre 2026' id='pn-grmes'>
       <div class='pn-acts'><span></span><button class='pn-ntgo' id='pn-grgo'>Anotar gasto grande</button></div></div>`;
     if(!a.inicio){ pane.innerHTML = cajaH() + partida + grandes; bindAnio(pane); bindCaja(pane); return; }
-    const val = m => m.aporte ? m.conFondo : m.balance;
+    const val = m => m.aporte ? m.conFondo : m.balance, ad = adelantos();
     const max = Math.max(1, ...a.meses.map(m => Math.abs(val(m))));
     pane.innerHTML = `<div class='pn-stats'>
-      <div class='pn-stat pn-stat--main${a.saldo<0?' pn-fneg':''}'><small>Debería haber hoy</small><b>${neg(a.saldo)}</b><em>partiste con ${clp(a.inicio.total)} el ${esc(corta(a.inicio.fecha))}</em></div>
+      <div class='pn-stat pn-stat--main${a.saldo + ad.total<0?' pn-fneg':''}'><small>Debería haber en el banco</small><b>${neg(a.saldo + ad.total)}</b><em>${ad.total ? `incluye ${clp(ad.total)} cobrados por adelantado` : `partiste con ${clp(a.inicio.total)} el ${esc(corta(a.inicio.fecha))}`}</em></div>
       <div class='pn-stat${a.libre<0?' pn-fneg':''}'><small>Libre para usar</small><b>${neg(a.libre)}</b><em>después de los gastos grandes</em></div>
       <div class='pn-stat'><small>Te alcanza para</small><b>${String(a.colchon).replace('.',',')} meses</b><em>de gastos fijos (${clp(a.fijosMes)})</em></div>
     </div>
+    ${ad.L.length ? `<div class='pn-card'><h3>Cobrado por adelantado<span class='pn-count'>${clp(ad.total)}</span></h3>
+      <p class='pn-sub'>Ya está en el banco, pero es de clases que vienen: se suma como ingreso el mes de la clase.</p>
+      <div class='pn-gmov'>${ad.L.map(x => `<div><span>${esc(x.que)}<br><small>${esc(x.sub)}</small></span><b>${clp(x.monto)}</b></div>`).join('')}
+        <div><span>Storm según la app (sin adelantos)</span><b>${neg(a.saldo)}</b></div></div>
+      <p class='pn-sub' style='margin-top:8px'>Partiste con ${clp(a.inicio.total)} el ${esc(corta(a.inicio.fecha))}.</p></div>` : ''}
     ${cajaH()}
     ${a.ganancia ? `<div class='pn-card'><h3>Ganancia real ${esc(a.ganancia.anio)}<span class='pn-count'>${a.ganancia.meses} ${a.ganancia.meses===1?'mes':'meses'}</span></h3>
       <div class='pn-fah' style='font-size:1.6em;margin:4px 0 2px'><b class='${a.ganancia.total<0?'neg':''}'>${neg(a.ganancia.total)}</b></div>
@@ -942,7 +956,7 @@
       ${falta ? `<input inputmode='numeric' id='pn-ahmonto' value='${falta}'><div class='pn-acts'><span></span><button class='pn-ntgo' id='pn-ahgo' data-mes='${esc(u.mes)}'>Ya lo pasé a ahorro</button></div>` : `<p class='pn-ok'>✓ Listo este mes.</p>`}</div>`; })()}
     ${grandes}
     <div class='pn-card pn-fadd'><h3>Comparar con el banco</h3>
-      <p class='pn-sub'>Una vez al mes mira el banco y escríbelo aquí. No cambia nada, solo te muestra si falta anotar algo.</p>
+      <p class='pn-sub'>Una vez al mes escribe aquí el banco + lo que falta liberar (Transbank, Mercado Pago) + el efectivo de Storm, sin la plata del Verano. No cambia nada, solo te muestra si falta anotar algo.</p>
       <input inputmode='numeric' placeholder='Lo que dice el banco hoy' id='pn-acmp'><p class='pn-sub' id='pn-acmpr'></p></div>`;
     bindAnio(pane); bindCaja(pane);
   }
@@ -979,7 +993,7 @@
     if(cmp) cmp.oninput = () => {
       const v = +String(cmp.value).replace(/\D/g, ''), r = pane.querySelector('#pn-acmpr');
       if(!v){ r.textContent = ''; return; }
-      const dif = v - ANIO.saldo;
+      const dif = v - ANIO.saldo - adelantos().total;
       r.innerHTML = Math.abs(dif) < 1000 ? '✓ Cuadra.' : dif < 0 ? `En el banco hay <b>${clp(-dif)}</b> menos. Falta anotar algún gasto.` : `En el banco hay <b>${clp(dif)}</b> más. Falta anotar algún ingreso.`;
     };
   }

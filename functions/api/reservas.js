@@ -1508,7 +1508,16 @@ async function cajaAccion(env, q, d) {
   }
   const r = await db.prepare("SELECT * FROM caja WHERE clave = 'verano'").first();
   let v = null; try { v = r ? JSON.parse(r.valor) : null; } catch (_) {}
-  return { ok: true, verano: v ? Object.assign(v, { fecha: ahoraChile(r.ms).fecha, por: r.por }) : null };
+  // Cobrado por adelantado (Isidora 30-11): clases particulares ya pagadas que son de un mes que viene. La plata ya está en el banco,
+  // pero Finanzas la suma el mes de la clase. Packs no: esos se suman el mes en que se pagan.
+  const finMes = ahoraChile().fecha.slice(0, 7) + '-31', grupos = {};
+  (await db.prepare("SELECT * FROM reservas WHERE estado = 'pagada' AND fecha > ? AND medio NOT IN ('Por pagar', 'Pack')").bind(finMes).all()).results.forEach(x => {
+    const m = partesPago(x).filter(p => p.medio && p.medio !== 'Por pagar').reduce((t, p) => t + p.monto, 0); if (!m) return;
+    const k = x.nombre + '|' + x.fecha.slice(0, 7), g = grupos[k] = grupos[k] || { nombre: x.nombre, mes: x.fecha.slice(0, 7), desde: x.fecha, hasta: x.fecha, clases: 0, monto: 0 };
+    g.clases++; g.monto += m; if (x.fecha < g.desde) g.desde = x.fecha; if (x.fecha > g.hasta) g.hasta = x.fecha;
+  });
+  const adelantos = Object.values(grupos).sort((a, b) => a.desde < b.desde ? -1 : 1);
+  return { ok: true, verano: v ? Object.assign(v, { fecha: ahoraChile(r.ms).fecha, por: r.por }) : null, adelantos };
 }
 async function tuuRevisar(env, q, d) {
   const db = env.DB, fecha = String(d.fecha || ''), con = String(d.con || '');
