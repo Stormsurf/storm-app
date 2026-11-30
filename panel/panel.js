@@ -799,7 +799,6 @@
       const orden = ['Escuela','Rentas','Anual','Verano','Adultos','Surfshop','Casa','Revisar'];
       return orden.map(k => k === 'Verano' ? verano() : (f.areas.find(a => a.area === k) ? card(f.areas.find(a => a.area === k)) : '')).join('');
     })()}
-    <div id='pn-tuu'>${tuuHtml(f.mes)}</div>
     <h2 class='pn-fh2'>Gastos que vas sumando</h2>
     ${(() => { const fila = m => `<div><span>${esc(m.detalle)}${m.corr && m.corr!==m.mes ? ' · '+esc(cap(m.corr)) : ''} · ${esc(corta(m.fecha))}</span><b class='${/^ingreso/i.test(m.tipo)?'pn-fin':''}'>${/^ingreso/i.test(m.tipo)?'+':'−'}${clp(m.monto)}</b>${m.enviando ? `<i class='pn-spin' title='Guardando'></i>` : `<button data-fdel='${m.fila}' aria-label='Borrar'>×</button>`}</div>`;
       const grupo = (titulo, lista, vacio) => { const g = lista.reduce((t,m)=>t+(/^ingreso/i.test(m.tipo)?0:m.monto),0), i = lista.reduce((t,m)=>t+(/^ingreso/i.test(m.tipo)?m.monto:0),0); return `<div class='pn-card'><h3>${titulo}<span class='pn-count'>${g||!i ? clp(g) : '+'+clp(i)}</span></h3>${lista.length ? `<div class='pn-gmov'>${lista.map(fila).join('')}</div>` : `<p class='pn-empty'>${vacio}</p>`}</div>`; };
@@ -810,7 +809,7 @@
         + grupo('Academia de Verano', ver, 'Aún no sumas gastos del Verano este mes.') + [...new Set(otros.map(m => m.area))].map(ar => grupo(esc(AREA_TXT[ar]||ar), otros.filter(m => m.area === ar), '')).join(''); })()}
     ${f.planilla ? `<p class='pn-note'><a class='pn-link' href='${esc(f.planilla)}' target='_blank' rel='noopener'>Abrir la planilla Finanzas Storm</a></p>` : ''}`;
     pane.innerHTML = h;
-    cargarTuu(f.mes); enlazarTuu(pane.querySelector('#pn-tuu') || pane, f.mes);
+    // Isidora (30-11): sin la tarjeta "Ventas de la máquina Tuu" en Plata (no se actualiza al tiro y molesta). Tuu sigue leyéndose para la comisión.
     pane.querySelectorAll('[data-ftipo]').forEach(b => b.onclick = () => { fTipo = b.dataset.ftipo; pintarFinanzas(); });
     pane.querySelectorAll('[data-farea]').forEach(b => b.onclick = () => { const m = pane.querySelector('#pn-fmonto').value, d = pane.querySelector('#pn-fdet').value; fArea = b.dataset.farea; pintarFinanzas(); pane.querySelector('#pn-fmonto').value = m; pane.querySelector('#pn-fdet').value = d; });
     pane.querySelectorAll('[data-fcorr]').forEach(b => b.onclick = () => { const m = pane.querySelector('#pn-fmonto').value, d = pane.querySelector('#pn-fdet').value; fCorr = b.dataset.fcorr; pintarFinanzas(); pane.querySelector('#pn-fmonto').value = m; pane.querySelector('#pn-fdet').value = d; });
