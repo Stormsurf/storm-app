@@ -1028,6 +1028,8 @@ async function packAccion(env, q, d) {
 // (Finanzas ya suma las ventas "Renta …" de Tuu), así que aquí no se suma plata: es el control de lo que está afuera.
 // Notas: avisos para el equipo (se marcan como listos) e información fija que hay que saber.
 const RENTA_PAGOS = ['POS', 'Efectivo', 'Transferencia', 'Falta pagar', 'Link de pago'];
+// Día en que se pagó la renta (las anteriores al 30-11 no lo tienen: cuenta el día que salió).
+const RENTA_FP = "COALESCE(NULLIF(pagado, ''), fecha)";
 async function rnTablas(db) {
   await db.batch([
     db.prepare("CREATE TABLE IF NOT EXISTS rentas (id TEXT PRIMARY KEY, creada_ms INTEGER NOT NULL, fecha TEXT NOT NULL, hora TEXT NOT NULL, nombre TEXT NOT NULL, telefono TEXT NOT NULL DEFAULT '', tablas INTEGER NOT NULL DEFAULT 0, trajes INTEGER NOT NULL DEFAULT 0, tiempo TEXT NOT NULL DEFAULT 'medio', pago TEXT NOT NULL DEFAULT '', nota TEXT NOT NULL DEFAULT '', por TEXT NOT NULL DEFAULT '', devuelta_ms INTEGER NOT NULL DEFAULT 0, devuelta_hora TEXT NOT NULL DEFAULT '', devuelta_por TEXT NOT NULL DEFAULT '', estado TEXT NOT NULL DEFAULT 'activa')"),
@@ -1040,6 +1042,7 @@ async function rnTablas(db) {
   try { await db.prepare('ALTER TABLE rentas ADD COLUMN fibras INTEGER NOT NULL DEFAULT 0').run(); } catch (_) {} // Isidora (23-11): tabla soft (tablas) y tabla de fibra (fibras)
   try { await db.prepare('ALTER TABLE rentas ADD COLUMN dias INTEGER NOT NULL DEFAULT 1').run(); } catch (_) {} // Isidora (25-11): día completo por varios días (1 tabla × 3 días)
   try { await db.prepare('ALTER TABLE rentas ADD COLUMN aparte INTEGER NOT NULL DEFAULT 0').run(); } catch (_) {} // Isidora (30-11): lo ya pagado en ventas propias al editar la renta
+  try { await db.prepare("ALTER TABLE rentas ADD COLUMN pagado TEXT NOT NULL DEFAULT ''").run(); } catch (_) {} // Isidora (30-11): día en que se pagó (una renta 'Falta pagar' cuenta el día que paga, no el día que salió)
   const n = await db.prepare('SELECT COUNT(*) n FROM productos').first();
   if (!n.n) await db.batch(PRODUCTOS_BASE.map((x, i) => db.prepare('INSERT INTO productos (id, nombre, precio, orden) VALUES (?, ?, ?, ?)').bind('P' + (i + 1), x[0], x[1], i)));
 }
@@ -1082,8 +1085,8 @@ async function crearRenta(env, q, d, yo) {
   if (pago === 'Link de pago' && !monto) throw err('Escribe cuánto se cobra.');
   const id = nuevoId('R', t);
   const telefono = String(d.telefono || '').trim().slice(0, 30);
-  await db.prepare('INSERT INTO rentas (id, creada_ms, fecha, hora, nombre, telefono, tablas, fibras, trajes, tiempo, dias, pago, nota, por, monto) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-    .bind(id, Date.now(), t.fecha, hora, nombre, telefono, tablas, fibras, trajes, tiempo, dias, pago, String(d.nota || '').trim().slice(0, 300), yo, monto).run();
+  await db.prepare('INSERT INTO rentas (id, creada_ms, fecha, hora, nombre, telefono, tablas, fibras, trajes, tiempo, dias, pago, nota, por, monto, pagado) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .bind(id, Date.now(), t.fecha, hora, nombre, telefono, tablas, fibras, trajes, tiempo, dias, pago, String(d.nota || '').trim().slice(0, 300), yo, monto, VENTA_PAGOS.includes(pago) ? t.fecha : '').run();
   await guardarCliente(db, nombre, telefono, 'renta', t.fecha);
   await anotar(db, q, 'renta ' + nombre + ' ' + tablas + 'S ' + fibras + 'F ' + trajes + 'J ' + tiempo + (dias > 1 ? ' ' + dias + 'd' : ''));
   return id;
@@ -1118,11 +1121,13 @@ async function editarRenta(env, x, d, t, yo) {
   else if (total > x.monto + aparte) { // ya pagó y ahora es más
     const dif = total - x.monto - aparte;
     if (VENTA_PAGOS.includes(d.pago)) { venta(t.fecha, t.hora, 'Renta · ' + nombre + ' · diferencia', dif, d.pago, yo); aparte += dif; monto = x.monto; }
-    else if (d.pago === 'Falta pagar') { if (x.monto > 0) venta(x.fecha, x.hora, 'Renta · ' + nombre + ' · lo ya pagado', x.monto, x.pago, x.por || yo); aparte += x.monto; monto = dif; pago = 'Falta pagar'; }
+    else if (d.pago === 'Falta pagar') { if (x.monto > 0) venta(x.pagado || x.fecha, x.hora, 'Renta · ' + nombre + ' · lo ya pagado', x.monto, x.pago, x.por || yo); aparte += x.monto; monto = dif; pago = 'Falta pagar'; }
     else throw err('¿Cómo paga la diferencia?');
   }
-  st.unshift(db.prepare('UPDATE rentas SET nombre = ?, telefono = ?, tablas = ?, fibras = ?, trajes = ?, tiempo = ?, dias = ?, nota = ?, monto = ?, aparte = ?, pago = ? WHERE id = ?')
-    .bind(nombre, telefono, tablas, fibras, trajes, tiempo, dias, nota, monto, aparte, pago, x.id));
+  // Día de pago: si debía y ahora paga, es hoy; si vuelve a deber, ninguno; si no, el que tenía.
+  const pagado = pago === 'Falta pagar' ? '' : x.pago === 'Falta pagar' ? t.fecha : (x.pagado || x.fecha);
+  st.unshift(db.prepare('UPDATE rentas SET nombre = ?, telefono = ?, tablas = ?, fibras = ?, trajes = ?, tiempo = ?, dias = ?, nota = ?, monto = ?, aparte = ?, pago = ?, pagado = ? WHERE id = ?')
+    .bind(nombre, telefono, tablas, fibras, trajes, tiempo, dias, nota, monto, aparte, pago, pagado, x.id));
   await db.batch(st);
   if (x.pago === 'Falta pagar' && pago !== 'Falta pagar') { // pagó al editar: el link que la tenía ya no se cobra
     await linkTabla(db); for (const L of (await db.prepare("SELECT * FROM links WHERE estado = 'pendiente'").all()).results) if (partesDe(L).some(y => y.id === x.id)) await db.prepare("UPDATE links SET estado = 'anulada' WHERE ref = ?").bind(L.ref).run();
@@ -1142,7 +1147,7 @@ async function rentasAccion(env, q, d) {
     if (!x) throw err('No encontramos esa renta.');
     if (op === 'devuelta') await db.prepare('UPDATE rentas SET devuelta_ms = ?, devuelta_hora = ?, devuelta_por = ? WHERE id = ?').bind(Date.now(), t.fecha === x.fecha ? t.hora : t.fecha.slice(8) + '/' + t.fecha.slice(5, 7) + ' ' + t.hora, yo, x.id).run();
     else if (op === 'deshacer') await db.prepare("UPDATE rentas SET devuelta_ms = 0, devuelta_hora = '', devuelta_por = '' WHERE id = ?").bind(x.id).run();
-    else if (op === 'pago') { const p = RENTA_PAGOS.includes(d.pago) && !['Falta pagar', 'Link de pago'].includes(d.pago) ? d.pago : ''; if (!p) throw err('¿Cómo pagó?'); await db.prepare('UPDATE rentas SET pago = ? WHERE id = ?').bind(p, x.id).run();
+    else if (op === 'pago') { const p = RENTA_PAGOS.includes(d.pago) && !['Falta pagar', 'Link de pago'].includes(d.pago) ? d.pago : ''; if (!p) throw err('¿Cómo pagó?'); await db.prepare('UPDATE rentas SET pago = ?, pagado = ? WHERE id = ?').bind(p, ['Falta pagar', 'Link de pago'].includes(x.pago) ? t.fecha : (x.pagado || x.fecha), x.id).run();
       // pagó de otra forma: el link que la tenía ya no se cobra
       await linkTabla(db); for (const L of (await db.prepare("SELECT * FROM links WHERE estado = 'pendiente'").all()).results) if (partesDe(L).some(y => y.id === x.id)) await db.prepare("UPDATE links SET estado = 'anulada' WHERE ref = ?").bind(L.ref).run(); }
     else if (op === 'borrar') await db.batch([db.prepare("UPDATE rentas SET estado = 'borrada' WHERE id = ?").bind(x.id), db.prepare("UPDATE ventas SET estado = 'borrada' WHERE id LIKE ?").bind(x.id + '-V%')]);
@@ -1373,7 +1378,7 @@ async function anotarPartes(env, partes, medio, por, ctx, enLinea) {
   const db = env.DB, t = ahoraChile(), st = [], packs = [];
   for (const p of partes) {
     if (p.tipo === 'tienda') st.push(db.prepare('INSERT INTO ventas (id, creada_ms, fecha, hora, detalle, area, monto, pago, por) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(nuevoId('V', t), Date.now(), t.fecha, t.hora, p.detalle, p.area || 'tienda', p.monto, medio, por));
-    else if (p.tipo === 'renta') st.push(db.prepare("UPDATE rentas SET pago = ?, monto = ? WHERE id = ? AND pago IN ('Falta pagar', 'Link de pago')").bind(medio, p.monto, p.id));
+    else if (p.tipo === 'renta') st.push(db.prepare("UPDATE rentas SET pago = ?, monto = ?, pagado = ? WHERE id = ? AND pago IN ('Falta pagar', 'Link de pago')").bind(medio, p.monto, t.fecha, p.id));
     else if (p.tipo === 'clase') {
       const r = await db.prepare('SELECT * FROM reservas WHERE ref = ?').bind(p.id).first(); if (!r) continue;
       if (r.estado === 'pagada' && r.medio !== 'Por pagar') { const sl = saldosDe(r); sl.forEach(x => { if (!x.medio) { x.medio = medio; x.pagado = t.fecha; } }); st.push(db.prepare('UPDATE reservas SET saldos = ? WHERE ref = ?').bind(JSON.stringify(sl), r.ref)); }
@@ -1429,7 +1434,7 @@ async function tasaTuu(db, mes) {
 async function ventasPanel(env, mes) {
   const db = env.DB; await rnTablas(db);
   const tasa = await tasaTuu(db, mes), desde = PANEL_DESDE;
-  const rentas = (await db.prepare("SELECT monto, pago FROM rentas WHERE estado = 'activa' AND substr(fecha,1,7) = ? AND fecha >= ? AND pago NOT IN ('Falta pagar', 'Link de pago')").bind(mes, desde).all()).results;
+  const rentas = (await db.prepare("SELECT monto, pago FROM rentas WHERE estado = 'activa' AND substr(" + RENTA_FP + ",1,7) = ? AND " + RENTA_FP + " >= ? AND pago NOT IN ('Falta pagar', 'Link de pago')").bind(mes, desde).all()).results;
   const ventas = (await db.prepare("SELECT monto, pago, area FROM ventas WHERE estado = 'activa' AND substr(fecha,1,7) = ? AND fecha >= ?").bind(mes, desde).all()).results;
   const o = { desde, tasa, rentas: 0, comRentas: 0, tienda: 0, comTienda: 0, comClasesPOS: 0 };
   const com = x => x.pago === 'POS' ? tasa : (LINK_COMISION[x.pago] || 0); // tarjeta en la máquina: tasa real de Tuu; link de pago: Webpay o Mercado Pago
@@ -1446,15 +1451,16 @@ async function ventasPanel(env, mes) {
 async function cobrosPanel(db, desde, hasta) {
   await rnTablas(db); await packTabla(db);
   const dias = {}, en = f => f && f >= desde && f <= hasta && f >= PANEL_DESDE;
-  const sum = (f, medio, m, que) => { if (!en(f) || !m) return; const k = medio === 'POS' ? 'tarjeta' : medio === 'Efectivo' ? 'efectivo' : medio === 'Transferencia' ? 'transferencia' : ''; if (!k) return; const x = dias[f] = dias[f] || { tarjeta: 0, efectivo: 0, transferencia: 0, pos: [] }; x[k] += m; if (k === 'tarjeta') x.pos.push({ que, monto: m }); };
+  // mover = {tipo, id, i}: con eso Isidora dice "esto se pagó otro día" (tuu-mover). La clase misma no se mueve (cuenta el día en que se anotó).
+  const sum = (f, medio, m, que, mover) => { if (!en(f) || !m) return; const k = medio === 'POS' ? 'tarjeta' : medio === 'Efectivo' ? 'efectivo' : medio === 'Transferencia' ? 'transferencia' : ''; if (!k) return; const x = dias[f] = dias[f] || { tarjeta: 0, efectivo: 0, transferencia: 0, pos: [] }; x[k] += m; if (k === 'tarjeta') x.pos.push(Object.assign({ que, monto: m }, mover || {})); };
   (await db.prepare("SELECT * FROM reservas WHERE estado = 'pagada' AND substr(creada,1,10) >= ?").bind(PANEL_DESDE).all()).results.forEach(r => {
     const sl = saldosDe(r), cl = 'Clase ' + (r.nombre || '') + ' (' + String(r.fecha || '').slice(8) + '/' + String(r.fecha || '').slice(5, 7) + ')';
     sum(String(r.creada || '').slice(0, 10), r.medio, (r.total || 0) - sl.reduce((t, x) => t + (x.monto || 0), 0), cl);
-    sl.forEach(x => sum(x.pagado, x.medio, x.monto || 0, cl + ' · diferencia'));
+    sl.forEach((x, i) => sum(x.pagado, x.medio, x.monto || 0, cl + ' · diferencia', { tipo: 'saldo', id: r.ref, i }));
   });
-  (await db.prepare("SELECT fecha_pago, total, medio, nombre FROM packs WHERE estado = 'activo'").all()).results.forEach(k => sum(k.fecha_pago, k.medio, k.total || 0, 'Pack ' + (k.nombre || '')));
-  (await db.prepare("SELECT fecha, monto, pago, nombre FROM rentas WHERE estado = 'activa' AND fecha >= ?").bind(desde).all()).results.forEach(x => sum(x.fecha, x.pago, x.monto || 0, 'Renta ' + (x.nombre || '')));
-  (await db.prepare("SELECT fecha, monto, pago, detalle FROM ventas WHERE estado = 'activa' AND fecha >= ?").bind(desde).all()).results.forEach(x => sum(x.fecha, x.pago, x.monto || 0, x.detalle || 'Tienda'));
+  (await db.prepare("SELECT id, fecha_pago, total, medio, nombre FROM packs WHERE estado = 'activo'").all()).results.forEach(k => sum(k.fecha_pago, k.medio, k.total || 0, 'Pack ' + (k.nombre || ''), { tipo: 'pack', id: k.id }));
+  (await db.prepare("SELECT id, " + RENTA_FP + " fp, monto, pago, nombre FROM rentas WHERE estado = 'activa' AND " + RENTA_FP + " >= ?").bind(desde).all()).results.forEach(x => sum(x.fp, x.pago, x.monto || 0, 'Renta ' + (x.nombre || ''), { tipo: 'renta', id: x.id }));
+  (await db.prepare("SELECT id, fecha, monto, pago, detalle FROM ventas WHERE estado = 'activa' AND fecha >= ?").bind(desde).all()).results.forEach(x => sum(x.fecha, x.pago, x.monto || 0, x.detalle || 'Tienda', { tipo: 'venta', id: x.id }));
   return dias;
 }
 /** Lo pasado con tarjeta en la máquina Tuu, por día (det: además la lista de cada venta). */
@@ -1508,6 +1514,22 @@ async function tuuRevisar(env, q, d) {
     await anotar(db, q, 'cuadre revisado ' + fechas.join(' '));
   }
   return tuuMes(env, mes);
+}
+/** Isidora (30-11): "esto se pagó otro día". Cambia el día de pago de una renta, venta, pack o diferencia de clase
+ *  (ej: renta 'Falta pagar' del 28/11 que se pagó el 30/11 junto con otra en una sola pasada por la máquina). */
+async function tuuMover(env, q, d) {
+  if (q.rol !== 'admin') throw err('Solo los administradores.');
+  const db = env.DB, fecha = String(d.fecha || ''), id = String(d.id || ''), hoy = ahoraChile().fecha;
+  if (!esFecha(fecha) || fecha < PANEL_DESDE || fecha > hoy) throw err('Ese día no sirve.');
+  await rnTablas(db); await packTabla(db);
+  let antes = '';
+  if (d.tipo === 'renta') { const x = await db.prepare('SELECT * FROM rentas WHERE id = ?').bind(id).first(); if (!x || ['Falta pagar', 'Link de pago'].includes(x.pago)) throw err('No encontramos esa renta pagada.'); antes = x.pagado || x.fecha; await db.prepare('UPDATE rentas SET pagado = ? WHERE id = ?').bind(fecha, id).run(); }
+  else if (d.tipo === 'venta') { const x = await db.prepare('SELECT * FROM ventas WHERE id = ?').bind(id).first(); if (!x) throw err('No encontramos esa venta.'); antes = x.fecha; await db.prepare('UPDATE ventas SET fecha = ? WHERE id = ?').bind(fecha, id).run(); }
+  else if (d.tipo === 'pack') { const x = await db.prepare('SELECT * FROM packs WHERE id = ?').bind(id).first(); if (!x) throw err('No encontramos ese pack.'); antes = x.fecha_pago; await db.prepare('UPDATE packs SET fecha_pago = ? WHERE id = ?').bind(fecha, id).run(); }
+  else if (d.tipo === 'saldo') { const r = await db.prepare('SELECT * FROM reservas WHERE ref = ?').bind(id).first(), sl = r ? saldosDe(r) : [], x = sl[Number(d.i)]; if (!x) throw err('No encontramos esa diferencia.'); antes = x.pagado; x.pagado = fecha; await db.prepare('UPDATE reservas SET saldos = ? WHERE ref = ?').bind(JSON.stringify(sl), id).run(); }
+  else throw err('Esto no se puede mover.');
+  await anotar(db, q, 'pago movido ' + d.tipo + ' ' + id + ' ' + antes + ' → ' + fecha);
+  return tuuMes(env, String(d.mes || fecha.slice(0, 7)));
 }
 /** Todo lo de la tarjeta "Ventas de la máquina Tuu" del mes. */
 async function tuuMes(env, m, forzar) {
@@ -2218,6 +2240,7 @@ export async function onRequest(context) {
     if (acc === 'finanzas-mes') return json(await finanzasMes(env, d));
     if (acc === 'tuu-mes') return json(await tuuMes(env, /^\d{4}-\d{2}$/.test(String(d.mes || '')) ? d.mes : ahoraChile().fecha.slice(0, 7), d.forzar));
     if (acc === 'tuu-revisar') return json(await tuuRevisar(env, q, d));
+    if (acc === 'tuu-mover') return json(await tuuMover(env, q, d));
     if (acc === 'tuu-asignar') return json(await tuuAsignar(env, q, d));
     if (acc === 'resena-prueba') { const a = await ajustes(env.DB); if (!googleResena(a)) throw err('Primero pega el link de Google.'); await enviarCorreo(env, { to: q.email, subject: '¿Cómo estuvo tu clase de surf?', html: correoResena({ ref: 'PRUEBA', clave: 'prueba', nombre: 'Camila Prueba' }), body: 'Prueba' }); return json({ ok: true }); }
     if (acc === 'probar-push') { if (!env.ONESIGNAL_KEY) throw err('Falta ONESIGNAL_KEY en Cloudflare.'); const r = await enviarPush(env, [q.email], 'Prueba de Agenda Storm 🌊', 'Si ves esto, las notificaciones funcionan.'); return json({ ok: true, enviado: r === true, detalle: r === true ? '' : String(r) }); }

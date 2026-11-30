@@ -302,6 +302,9 @@ button.pn-chip{border:0;font:inherit;font-size:1.35rem;color:inherit;cursor:poin
 .pn-tuud>div{display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-top:1px solid rgba(0,0,0,.06)}
 .pn-tuud>div span{min-width:0;overflow-wrap:anywhere}
 .pn-tuud>div b{flex:none;font-weight:600}
+.pn-tuuok2>div b{color:var(--ok)}
+.pn-tuusug{display:block;margin:8px 0 0;padding:9px 12px;border-radius:12px;background:var(--aa-soft)}
+.pn-tuumv{margin-left:6px;padding:2px 8px;border:1px solid rgba(0,0,0,.15);border-radius:999px;background:#fff;font:inherit;font-size:.85em;cursor:pointer}
 .pn-tuurevf{margin-top:8px}
 .pn-tuurevf input{width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:10px;padding:11px;font:inherit;font-size:1.5rem;background:#fff}
 .pn-tuurevs{margin-top:10px;padding-top:10px;border-top:1px solid var(--line);font-size:1.25rem}

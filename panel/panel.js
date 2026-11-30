@@ -668,6 +668,25 @@
     pintarTuu(mes);
   }
   function pintarTuu(mes){ const el = app && app.querySelector('#pn-tuu'); if(el) { el.innerHTML = tuuHtml(mes); enlazarTuu(el, mes); } }
+  // Grupos de hasta 4 elementos de l que suman m (el más corto primero).
+  function tuuSuma(l, m){
+    const n = Math.min(l.length, 12);
+    for(let k = 1; k <= 4; k++){ const ir = (desde, quedan, suma, sel) => { if(!quedan) return suma === m ? sel : null; for(let i = desde; i < n; i++){ const r = ir(i + 1, quedan - 1, suma + l[i].monto, sel.concat(i)); if(r) return r; } return null; }; const r = ir(0, k, 0, []); if(r) return r; }
+    return null;
+  }
+  // Junta cada venta de la máquina con lo anotado con POS que suma lo mismo. Devuelve lo que calza y lo que queda suelto.
+  function tuuParejas(maq, ano){
+    let a = ano.slice(); const juntas = [], sueltas = [];
+    maq.slice().sort((p, q) => q.monto - p.monto).forEach(v => { const r = tuuSuma(a, v.monto); if(r){ juntas.push({v, a: r.map(i => a[i])}); a = a.filter((_, i) => !r.includes(i)); } else sueltas.push(v); });
+    return {juntas, maquina: sueltas.sort((p, q) => String(p.hora).localeCompare(String(q.hora))), anotado: a};
+  }
+  // Día con POS anotado de más (dt < 0): ¿algo de lo anotado que se puede mover explica la falta de otro día (dt > 0)?
+  function tuuMoverSug(x, malos){
+    if(!(x.dt < 0)) return null;
+    const suelto = tuuParejas(x.maquina || [], x.anotado || []).anotado.filter(i => i.tipo);
+    for(const y of malos){ if(y === x || !(y.dt > 0)) continue; const r = tuuSuma(suelto, Math.min(-x.dt, y.dt)); if(r) return {de: x.fecha, a: y.fecha, items: r.map(i => suelto[i])}; }
+    return null;
+  }
   function tuuHtml(mes){
     const x = TUU[mesIso(mes)]; if(!x || x.error || !x.d) return '';
     const d = x.d, pr = d.porRevisar || [];
@@ -682,13 +701,26 @@
       ...(c.sinTuu || []).map(v => fila(v.monto, corta(v.fecha) + ' · ' + v.hora + ' · ' + v.nombre, 'Clase con pago POS que no aparece en la máquina. ¿Se cobró? Si pagó de otra forma, cámbiala en la clase.', agenda.replace('Anotar clase', 'Ver clase'))),
       // Isidora (23-11): desde el 24-11 todo se anota en el Panel al cobrar. Solo se compara el total con tarjeta de cada día y el cierre de caja.
       // Isidora (26-11): cada día que no cuadra se resuelve aquí mismo: ver qué hubo, unirlo con el otro día (misma venta) o darlo por revisado con una nota.
-      ...((d.control && d.control.malos) || []).map(x => { const dt = x.dt, ci = x.cierre, de = x.de;
+      ...((d.control && d.control.malos) || []).map(x => { const dt = x.dt, ci = x.cierre, de = x.de, malos = d.control.malos;
         const que = [dt > 0 ? `Se pasaron ${clp(dt)} por la máquina que no están anotados en el Panel.` : dt < 0 ? `Hay ${clp(-dt)} anotados con POS que no aparecen en la máquina. ¿Se cobraron?` : '', de ? (de > 0 ? `En la caja sobraron ${clp(de)} en efectivo.` : `En la caja faltaron ${clp(-de)} en efectivo.`) : '', ci && ci.nota ? 'Nota: ' + esc(ci.nota) : ''].filter(Boolean).join(' ');
-        const par = dt && !de && d.control.malos.find(y => y !== x && y.dt === -dt && !y.de);
-        const lista = (t, l) => `<div class='pn-tuud'><small>${t}</small>${l.length ? l.map(i => `<div><span>${esc((i.hora ? i.hora + ' · ' : '') + i.que)}</span><b>${clp(i.monto)}</b></div>`).join('') : `<div><span>Nada</span></div>`}</div>`;
-        const ver = dt ? `<details class='pn-tuudet'><summary>Ver qué hubo ese día</summary>${lista('En la máquina (tarjeta)', x.maquina || [])}${lista('Anotado con POS en el Panel', x.anotado || [])}</details>` : '';
-        return fila(Math.abs(dt) + Math.abs(de), corta(x.fecha) + (ci ? ' · cerró ' + ci.por : ' · sin cierre'), que,
-          (par ? `<button class='pn-gbtn' data-tuuunir='${x.fecha}' data-con='${par.fecha}'>Es la misma venta del ${corta(par.fecha)}</button>` : '') + `<button class='pn-gbtn' data-tuurev='${x.fecha}'>Ya lo revisé</button>`, ver); })
+        // Isidora (30-11): "es obvio que Marco Guida pagó 45.000". Cada venta de la máquina se junta sola con lo anotado que suma lo mismo
+        // (una pasada puede ser varias cosas). Lo que queda sin pareja es lo que hay que mirar.
+        const pj = tuuParejas(x.maquina || [], x.anotado || []);
+        // Lo anotado este día que en verdad se pagó otro día (ej: renta 'Falta pagar' del 28/11 pagada el 30/11 junto con otra).
+        const mov = tuuMoverSug(x, malos), movAqui = malos.map(y => y !== x && tuuMoverSug(y, malos)).find(m => m && m.a === x.fecha);
+        const sug = mov || movAqui, its = sug ? sug.items.map(i => esc(i.que) + ' (' + clp(i.monto) + ')').join(' + ') : '';
+        const sugH = sug ? `<span class='pn-tuusug'>${mov ? `Parece que ${its}, anotado el ${corta(x.fecha)}, se pagó el <b>${corta(sug.a)}</b>.` : `Parece que es ${its}, anotado el ${corta(sug.de)}, que se pagó este día.`}</span>` : '';
+        const par = !sug && dt && !de && malos.find(y => y !== x && y.dt === -dt && !y.de);
+        const fl = i => `<div><span>${esc((i.hora ? i.hora + ' · ' : '') + i.que)}</span><b>${clp(i.monto)}</b></div>`;
+        const otros = dt < 0 ? malos.filter(y => y !== x && y.dt > 0).slice(0, 3) : [];
+        const fa = i => `<div><span>${esc(i.que)}${i.tipo && otros.length ? otros.map(y => ` <button class='pn-tuumv' data-tuumv='${esc(JSON.stringify([{tipo: i.tipo, id: i.id, i: i.i}]))}' data-a='${y.fecha}'>Se pagó el ${corta(y.fecha)}</button>`).join('') : ''}</span><b>${clp(i.monto)}</b></div>`;
+        const ver = dt ? `<details class='pn-tuudet'${sug ? '' : ' open'}><summary>Ver qué hubo ese día</summary>
+          ${pj.juntas.length ? `<div class='pn-tuud pn-tuuok2'><small>✓ Calzan</small>${pj.juntas.map(j => `<div><span>${esc(j.v.hora)} · máquina ${clp(j.v.monto)} = ${j.a.map(i => esc(i.que)).join(' + ')}</span><b>✓</b></div>`).join('')}</div>` : ''}
+          ${pj.maquina.length ? `<div class='pn-tuud'><small>En la máquina, sin anotar en el Panel</small>${pj.maquina.map(fl).join('')}</div>` : ''}
+          ${pj.anotado.length ? `<div class='pn-tuud'><small>Anotado con POS, sin venta en la máquina este día</small>${pj.anotado.map(fa).join('')}</div>` : ''}</details>` : '';
+        return fila(Math.abs(dt) + Math.abs(de), corta(x.fecha) + (ci ? ' · cerró ' + ci.por : ' · sin cierre'), que + sugH,
+          (sug ? `<button class='pn-gbtn on' data-tuumv='${esc(JSON.stringify(sug.items.map(i => ({tipo: i.tipo, id: i.id, i: i.i}))))}' data-a='${sug.a}'>Sí, se pagó el ${corta(sug.a)}</button>` : '') +
+          (par ? `<button class='pn-gbtn' data-tuuunir='${x.fecha}' data-con='${par.fecha}'>Es lo mismo que el ${corta(par.fecha)}</button>` : '') + `<button class='pn-gbtn' data-tuurev='${x.fecha}'>Ya lo revisé</button>`, ver); })
     ];
     const rev = (d.control && d.control.revisados) || [];
     const revH = rev.length ? `<details class='pn-tuurevs'><summary>Revisadas (${rev.length})</summary>${rev.map(x => `<div class='pn-tuul'><div><span><b>${esc(corta(x.fecha))}</b> · ${clp(Math.abs(x.dt) + Math.abs(x.de))}${x.revisado.nota ? ' · ' + esc(x.revisado.nota) : ''}<br><small>${esc(x.revisado.por)}</small></span><button class='pn-gbtn' data-tuuabrir='${x.fecha}'>Abrir</button></div></div>`).join('')}</details>` : '';
@@ -709,6 +741,11 @@
       try{ const d = await postTuu(Object.assign({accion:'tuu-revisar'}, body)); TUU[mesIso(mes)] = {t: Date.now(), d}; pintarTuu(mes); }
       catch(x){ alert(x.message); pintarTuu(mes); }
     };
+    el.querySelectorAll('[data-tuumv]').forEach(b => b.onclick = async e => {
+      e.preventDefault(); b.disabled = true; b.textContent = '…';
+      try{ let d; for(const it of JSON.parse(b.dataset.tuumv)) d = await postTuu(Object.assign({accion:'tuu-mover', fecha: b.dataset.a, mes: mesIso(mes)}, it)); TUU[mesIso(mes)] = {t: Date.now(), d}; pintarTuu(mes); cargarFinanzas(mes); }
+      catch(x){ alert(x.message); pintarTuu(mes); }
+    });
     el.querySelectorAll('[data-tuuunir]').forEach(b => b.onclick = () => revisar(b, {fecha: b.dataset.tuuunir, con: b.dataset.con, op:'revisar'}));
     el.querySelectorAll('[data-tuuabrir]').forEach(b => b.onclick = () => revisar(b, {fecha: b.dataset.tuuabrir, op:'abrir'}));
     el.querySelectorAll('[data-tuurev]').forEach(b => b.onclick = () => {
