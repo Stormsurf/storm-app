@@ -243,6 +243,8 @@
   .es-row.rojo .es-rx b{color:#a12c1c}
   .es-row .es-sw{flex:none}
   .es-rpago{padding:4px 16px 14px;display:flex;flex-wrap:wrap;gap:8px}
+  .es-gcprev{padding:6px 16px 10px}.es-gcprev img{display:block;width:100%;border-radius:10px;box-shadow:0 2px 10px rgba(0,0,0,.08)}
+  .es-gcf input{width:auto;flex:none;padding:8px 10px;font-size:1.4rem}
   .es-cbr{cursor:pointer}.es-cbr input{width:22px;height:22px;accent-color:#0f6e74;flex:none;margin:0}.es-cbr em{flex:none;font-style:normal;font-weight:600;font-size:1.5rem}
   .es-cbt{display:flex;justify-content:space-between;align-items:baseline;margin:0 0 10px}.es-cbt small{font-size:1.35rem;color:#77756f}.es-cbt b{font-size:2.2rem}
   .es-cbp{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px}.es-cbp button{border:1.5px solid #cfd9d9;background:#fff;color:#0f6e74;border-radius:999px;padding:10px 4px;font:inherit;font-size:1.3rem;font-weight:600;cursor:pointer}.es-cbp button[disabled]{opacity:.45}
@@ -364,6 +366,7 @@
     ajustes: sv("<circle cx='12' cy='12' r='3'/><path d='M12 2.5v2.5M12 19v2.5M4.6 4.6l1.8 1.8M17.6 17.6l1.8 1.8M2.5 12H5M19 12h2.5M4.6 19.4l1.8-1.8M17.6 6.4l1.8-1.8'/>")
   };
   const ICO_S = {
+    descargar: `<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M12 4v11M7 10l5 5 5-5M5 20h14'/></svg>`,
     reloj: `<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2.4' stroke-linecap='round'><circle cx='12' cy='12' r='8.5'/><path d='M12 7.5V12l3 2'/></svg>`,
     ficha: `<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><rect x='5' y='3.5' width='14' height='17' rx='2.5'/><path d='M9 9h6M9 13h6M9 17h3'/></svg>`,
     wa: `<svg viewBox='0 0 24 24' fill='currentColor'><path d='M12 2.2a9.7 9.7 0 0 0-8.4 14.6L2.2 21.8l5.1-1.3A9.7 9.7 0 1 0 12 2.2Zm0 17.7c-1.5 0-2.9-.4-4.1-1.1l-.3-.2-3 .8.8-2.9-.2-.3A8 8 0 1 1 12 19.9Zm4.4-6c-.2-.1-1.4-.7-1.7-.8-.2-.1-.4-.1-.5.1l-.8 1c-.1.2-.3.2-.5.1a6.6 6.6 0 0 1-3.3-2.9c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.5-.4h-.5c-.2 0-.4.1-.7.3-.2.3-.9.9-.9 2.2s.9 2.5 1 2.7c.1.2 1.8 2.8 4.4 3.9 1.6.7 2.3.8 3.1.6.5-.1 1.4-.6 1.6-1.1.2-.5.2-1 .1-1.1l-.4-.2Z'/></svg>`,
@@ -646,6 +649,10 @@
         `<div class='es-row'><i class='es-ri ${p.quedan > 0 ? 'ok' : 'gris'}'>${p.clases}</i><span class='es-rx'><b>${esc(packTxt(p))}</b><small>${gc ? '1 clase · ' : ''}${p.personas} persona${p.personas === 1 ? '' : 's'} · ${clp(p.total)} · ${pagado ? 'pagado con ' + esc(p.medio) : 'no ha pagado'}${gc && /^Gift card de /.test(p.nota || '') ? '<br>Regalo ' + esc(p.nota.replace(/^Gift card (de [^·]+).*$/, '$1').trim()) : ''}${p.vence ? `<br><span style='color:${p.vencido ? '#b5662b' : '#0f6e74'}'>${p.vencido ? 'Venció' : 'Vence'} el ${esc(fcorta(p.vence))}</span>` : ''}</small></span></div>
          ${gc ? '' : `<div class='es-pkb'>${Array.from({ length: p.clases }, (_, i) => `<i class='${i < p.usadas ? 'us' : ''}'></i>`).join('')}</div>`}`,
         !pagado ? `<div class='es-rpago'><span>¿Ya pagó el pack? Toca cómo:</span>${MEDIOS.filter(m => !['Por pagar', 'Mercado Pago'].includes(m[0])).map(([v, t]) => `<button data-pkpago='${esc(p.id)}' data-m='${v}'>${t}</button>`).join('')}</div>` : '',
+        gc ? `<div class='es-gcprev'><img data-gcimg='${esc(p.id)}' alt='Gift card ${esc(p.id)}' hidden></div>` : '',
+        gc ? fila(GIFT_ICO, 'Compartir gift card', 'La imagen con tu diseño, para WhatsApp o correo', { tag: 'button', at: `data-gcshare='${esc(p.id)}'`, ic: 'ok' }) : '',
+        gc ? fila(ICO_S.descargar, 'Descargar imagen', '', { tag: 'button', at: `data-gcdl='${esc(p.id)}'` }) : '',
+        gc ? `<label class='es-row es-gcf'><i class='es-ri'>${ICO_S.cal}</i><span class='es-rx'><b>Válida hasta</b></span><input type='date' class='es-in' data-gcvence='${esc(p.id)}' value='${esc(p.vence)}'></label>` : '',
         !gc && p.quedan > 0 && !p.vencido && p.link && wa(p.telefono) ? fila(ICO_S.wa, 'Mandarle su link del pack', 'Con ese link agenda solo sus próximas clases', { tag: 'a', at: `target='_blank' rel='noopener' href='https://wa.me/${wa(p.telefono)}?text=${encodeURIComponent('Hola ' + p.nombre.split(' ')[0] + ', con este link agendas tus próximas clases de tu pack Storm (te ' + (p.quedan === 1 ? 'queda 1' : 'quedan ' + p.quedan) + '): ' + p.link)}'`, ic: 'ok' }) : '',
         !gc && p.quedan > 0 && !p.vencido && p.link ? fila(ICO_S.link, 'Copiar link del pack', '', { tag: 'button', at: `data-lf='${esc(p.link)}'` }) : '',
         p.usadas === 0 ? fila(ICO_S.borrar, gc ? 'Anular gift card' : 'Anular pack', 'Si fue un error', { tag: 'button', at: `data-pkanular='${esc(p.id)}'`, ic: 'mal', cl: 'rojo' }) : ''
@@ -663,10 +670,26 @@
     return h;
   }
 
-  // Vender gift card (Isidora 30-11): para quién, de quién, precio, cómo pagó, código (GC-iniciales+día) y hasta cuándo vale (2 meses).
+  // Vender gift card (Isidora 30-11): para quién, de quién, precio, cómo pagó y hasta cuándo vale (6 meses). El código se crea solo (GC-iniciales+mes+día).
   let giftVender = false;
   const GIFT_ICO = "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><rect x='3' y='8' width='18' height='4' rx='1'/><path d='M12 8v13M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7M7.5 8a2.5 2.5 0 0 1 0-5C10 3 12 8 12 8s2-5 4.5-5a2.5 2.5 0 0 1 0 5'/></svg>";
-  const giftCodigo = n => 'GC-' + String(n || '').trim().split(/\s+/).filter(Boolean).map(x => x.normalize('NFD').replace(/[^A-Za-z]/g, '')[0] || '').join('').toUpperCase().slice(0, 3) + E.hoy.slice(5, 7) + E.hoy.slice(8, 10);
+  const gcDatos = id => { const k = (E.packs || []).find(x => x.id === id); return k && { codigo: k.id, nombre: k.nombre, personas: k.personas, vence: k.vence }; };
+  const gcCache = {};
+  async function gcImagen(id) {
+    const g = gcDatos(id); if (!g || !window.StormGift) return '';
+    const key = JSON.stringify(g); if (!gcCache[key]) gcCache[key] = StormGift.imagen(g).then(b => ({ b, u: URL.createObjectURL(b) }));
+    return (await gcCache[key]).u;
+  }
+  async function gcCompartir(id, bajar, btn) {
+    const g = gcDatos(id); if (!g) return;
+    btn.disabled = true;
+    try {
+      await gcImagen(id); const { b } = await gcCache[JSON.stringify(g)], nombre = StormGift.archivo(g), f = new File([b], nombre, { type: 'image/png' });
+      if (!bajar && navigator.canShare && navigator.canShare({ files: [f] })) { try { await navigator.share({ files: [f] }); } catch (_) {} }
+      else { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = nombre; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 3000); }
+    } catch (x) { msg = 'No se pudo crear la imagen. Intenta de nuevo.'; pintar(); }
+    finally { btn.disabled = false; }
+  }
   const enMeses = (f, m) => { const [a, b, c] = f.split('-').map(Number); return new Date(Date.UTC(a, b - 1 + m, c)).toISOString().slice(0, 10); };
   function giftForm() {
     const pr = n => Number(((E.ajustes || {}).precios || {})[n]) || '';
@@ -677,9 +700,9 @@
       <div class='es-2'><label><span class='es-lb'>Teléfono (opcional)</span><input class='es-in' name='telefono' inputmode='tel'></label>
         <label><span class='es-lb'>Personas</span><select class='es-in' name='personas'>${[1, 2, 3].map(n => `<option value='${n}'>${n}</option>`).join('')}</select></label></div>
       <div class='es-2'><label><span class='es-lb'>Precio</span><input class='es-in' name='total' inputmode='numeric' value='${pr(1)}' data-auto='1'></label>
-        <label><span class='es-lb'>Válida hasta</span><input class='es-in' type='date' name='vence' value='${enMeses(E.hoy, 2)}'></label></div>
-      <div class='es-2'><label><span class='es-lb'>Código</span><input class='es-in' name='codigo' value='GC-' data-auto='1' style='text-transform:uppercase'></label>
-        <label><span class='es-lb'>¿Cómo paga?</span><select class='es-in' name='medio'>${MEDIOS.filter(m => m[0] !== 'Mercado Pago').map(([v, t]) => `<option value='${v}'${v === 'Por pagar' ? ' selected' : ''}>${v === 'Por pagar' ? 'Aún no paga' : 'Ya pagó con ' + t}</option>`).join('')}</select></label></div>
+        <label><span class='es-lb'>Válida hasta</span><input class='es-in' type='date' name='vence' value='${enMeses(E.hoy, 6)}'></label></div>
+      <label><span class='es-lb'>¿Cómo paga?</span><select class='es-in' name='medio'>${MEDIOS.filter(m => m[0] !== 'Mercado Pago').map(([v, t]) => `<option value='${v}'${v === 'Por pagar' ? ' selected' : ''}>${v === 'Por pagar' ? 'Aún no paga' : 'Ya pagó con ' + t}</option>`).join('')}</select></label>
+      <p class='es-edp' style='margin-top:10px'>El código se crea solo. Al venderla queda lista la tarjeta para compartir.</p>
       <p class='es-err vivo'></p><button class='es-big' data-gcgo>Vender gift card</button><button class='es-no' data-gcno>Cancelar</button></div>`;
   }
 
@@ -1125,12 +1148,17 @@
     $$('[data-pkno]').forEach(b => b.onclick = () => { packVender = false; pintar(); });
     $$('[data-gcv]').forEach(b => b.onclick = () => { giftVender = true; pintar(); const f = pane.querySelector('.es-gcv'); if (f) { f.scrollIntoView({ block: 'center', behavior: 'smooth' }); f.querySelector('[name=nombre]').focus(); } });
     $$('[data-gcno]').forEach(b => b.onclick = () => { giftVender = false; pintar(); });
-    const gcv = $('.es-gcv'); if (gcv) { const g = n => gcv.querySelector(`[name=${n}]`), nom = g('nombre'), cod = g('codigo'), per = g('personas'), tot = g('total');
-      nom.oninput = () => { if (cod.dataset.auto) cod.value = giftCodigo(nom.value); const c = (E.clientes || []).find(x => x.nombre.toLowerCase() === nom.value.trim().toLowerCase()); if (c && !g('telefono').value) g('telefono').value = c.telefono || ''; };
-      cod.oninput = () => { delete cod.dataset.auto; }; tot.oninput = () => { delete tot.dataset.auto; };
+    const gcv = $('.es-gcv'); if (gcv) { const g = n => gcv.querySelector(`[name=${n}]`), nom = g('nombre'), per = g('personas'), tot = g('total');
+      nom.oninput = () => { const c = (E.clientes || []).find(x => x.nombre.toLowerCase() === nom.value.trim().toLowerCase()); if (c && !g('telefono').value) g('telefono').value = c.telefono || ''; };
+      tot.oninput = () => { delete tot.dataset.auto; };
       per.onchange = () => { if (tot.dataset.auto) tot.value = Number(((E.ajustes || {}).precios || {})[per.value]) || ''; }; }
     $$('[data-gcgo]').forEach(b => b.onclick = () => { const f = b.closest('.es-gcv'), v = { accion: 'pack', vender: 1, gift: 1 }; f.querySelectorAll('[name]').forEach(i => v[i.name] = i.value.trim());
-      accion(v, b).then(ok => { if (ok) { giftVender = false; msg = 'Gift card ' + v.codigo.toUpperCase() + ' vendida a ' + v.nombre + '.'; pintar(); } }); });
+      accion(v, b).then(ok => { if (ok) { giftVender = false; const k = (E.packs || []).find(x => x.id === E.gift); msg = 'Gift card ' + (E.gift || '') + ' lista. Compártela con el botón de abajo.'; if (k) abrir({ t: 'cliente', nombre: k.nombre }); else pintar(); } }); });
+    // Gift card digital: vista previa, compartir (WhatsApp, correo…) o descargar la imagen
+    $$('[data-gcimg]').forEach(im => gcImagen(im.dataset.gcimg).then(u => { if (u) { im.src = u; im.hidden = false; } }).catch(() => {}));
+    $$('[data-gcshare]').forEach(b => b.onclick = () => gcCompartir(b.dataset.gcshare, false, b));
+    $$('[data-gcdl]').forEach(b => b.onclick = () => gcCompartir(b.dataset.gcdl, true, b));
+    $$('[data-gcvence]').forEach(i => i.onchange = () => { if (i.value) accion({ accion: 'pack', id: i.dataset.gcvence, vence: i.value }, null).then(ok => { if (ok) { msg = 'Fecha cambiada.'; pintar(); } }); });
     const pkv = $('.es-pkv'); if (pkv) { const per = pkv.querySelector('[name=personas]'), t = pkv.querySelector('[name=total]'); per.oninput = () => { if (t.dataset.auto) t.value = precioPack(per.value); }; t.oninput = () => { delete t.dataset.auto; }; }
     $$('[data-pkgo]').forEach(b => b.onclick = () => { const f = b.closest('.es-pkv'), v = { accion: 'pack', vender: 1, nombre: b.dataset.pkgo, telefono: b.dataset.tel, correo: b.dataset.mail }; f.querySelectorAll('[name]').forEach(i => v[i.name] = i.value.trim());
       accion(v, b).then(ok => { if (ok) { packVender = false; msg = 'Pack vendido a ' + v.nombre + '.'; pintar(); } }); });
@@ -1139,7 +1167,7 @@
     $$('[data-papel]').forEach(c => c.onchange = () => accion({ accion: 'datos', ref: c.dataset.papel, fichasPapel: c.checked ? 1 : 0 }, null).then(ok => { if (ok) { msg = c.checked ? 'Fichas en papel anotadas.' : 'Listo.'; pintar(); } }));
     $$('[data-mi]').forEach(b => b.onclick = () => { b.classList.toggle('on'); const card = b.closest('.es-pg, .pn-card'), n = card.querySelectorAll('[data-mi].on').length, ni = card.querySelector('[name=nInstructores]'); if (ni && n > +ni.value) ni.value = n; });
     const nomIn = $('[name=nombre][list=es-clientes]');
-    if (nomIn) nomIn.onchange = () => { const c = (E.clientes || []).find(x => x.nombre.toLowerCase() === nomIn.value.trim().toLowerCase()); if (!c) return; const f = nomIn.closest('.pn-card'); const t = f.querySelector('[name=telefono]'), m = f.querySelector('[name=correo]'); if (t && !t.value) t.value = c.telefono; if (m && !m.value) m.value = c.correo; };
+    if (nomIn) nomIn.onchange = () => { const c = (E.clientes || []).find(x => x.nombre.toLowerCase() === nomIn.value.trim().toLowerCase()); if (!c) return; const f = nomIn.closest('.pn-card, .es-gcv'); if (!f) return; const t = f.querySelector('[name=telefono]'), m = f.querySelector('[name=correo]'); if (t && !t.value) t.value = c.telefono; if (m && !m.value) m.value = c.correo; };
     $$('[data-dv]').forEach(b => b.onclick = () => { diaVer = b.dataset.dv === 'hoy' ? E.hoy : sumar(diaVer, +b.dataset.dv); pintar(); });
     $$('[data-dr]').forEach(b => b.onclick = () => abrir({ t: 'clase', ref: b.dataset.dr }));
     $$('[data-dn]').forEach(b => b.onclick = () => { if (b.classList.contains('no') && !confirm(b.dataset.dn + ' no marcó disponible a esa hora. ¿Anotar igual?')) return; manualPre = { fecha: diaVer, hora: b.dataset.dh, ins: b.dataset.dn }; manualOn = true; pintar(); });

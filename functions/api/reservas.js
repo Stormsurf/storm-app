@@ -1019,12 +1019,15 @@ async function packAccion(env, q, d) {
     const nombre = nombrePropio(d.nombre); if (nombre.length < 2) throw err('¿Para quién es la gift card?');
     const personas = Math.floor(Number(d.personas) || 0); if (!(personas >= 1 && personas <= 3)) throw err('La gift card es para 1 a 3 personas.');
     const total = Math.round(Number(String(d.total || '').replace(/\D/g, '')) || 0); if (!(total > 0)) throw err('Escribe el precio de la gift card.');
-    const codigo = String(d.codigo || '').trim().toUpperCase().replace(/\s+/g, ''); if (!/^GC-[A-Z0-9-]{3,16}$/.test(codigo)) throw err('El código debe empezar con GC- (ej: GC-JA1128).');
-    if (await db.prepare('SELECT id FROM packs WHERE id = ?').bind(codigo).first()) throw err('Ya existe una gift card con el código ' + codigo + '.');
+    // Código (Isidora 30-11: que se cree solo): GC- + iniciales + mes y día de hoy (GC-JA1128); si ya existe, B, C, …
+    const hoyF = ahoraChile().fecha, ini = nombre.normalize('NFD').replace(/[^A-Za-z ]/g, '').split(' ').filter(Boolean).map(x => x[0]).join('').toUpperCase().slice(0, 3) || 'X';
+    let codigo = 'GC-' + ini + hoyF.slice(5, 7) + hoyF.slice(8, 10);
+    for (let n = 0; await db.prepare('SELECT id FROM packs WHERE id = ?').bind(codigo).first(); n++) { if (n > 24) throw err('No se pudo crear el código.'); codigo = codigo.replace(/[A-Z]?$/, m => /\d$/.test(codigo) ? 'B' : String.fromCharCode(m.charCodeAt(0) + 1)); }
     const vence = String(d.vence || ''); if (!esFecha(vence) || vence <= ahoraChile().fecha) throw err('Elige hasta cuándo vale la gift card.');
     const de = nombrePropio(d.de || '').slice(0, 80), telefono = String(d.telefono || '').trim();
     await crearPack(db, a, q, { nombre, telefono, correo: norm(d.correo), personas, total, medio: d.medio, gift: { codigo, vence, de } });
     await guardarCliente(db, nombre, telefono, 'gift card', ahoraChile().fecha);
+    return Object.assign(await panel(env, q), { gift: codigo });
   } else if (d.vender) {
     const nombre = nombrePropio(d.nombre); if (nombre.length < 2) throw err('Elige el cliente.');
     const personas = Math.max(1, Math.min(3, Math.floor(Number(d.personas) || 1))); // pack: 1 a 3 personas
@@ -1034,10 +1037,11 @@ async function packAccion(env, q, d) {
   } else {
     const p = await db.prepare('SELECT * FROM packs WHERE id = ?').bind(String(d.id || '')).first();
     if (!p) throw err('No encontramos ese pack.');
+    if (d.vence) { const v = String(d.vence); if (!esFecha(v)) throw err('Elige la fecha.'); await db.prepare('UPDATE packs SET vence = ? WHERE id = ?').bind(v, p.id).run(); } // alargar o corregir hasta cuándo vale
     if (d.pagado) { const medio = MEDIOS.includes(d.pagado) && !['Mercado Pago', 'Por pagar'].includes(d.pagado) ? d.pagado : ''; if (!medio) throw err('¿Cómo pagó?');
       await db.prepare('UPDATE packs SET medio = ?, fecha_pago = ? WHERE id = ?').bind(medio, ahoraChile().fecha, p.id).run(); }
     if (d.anular) await db.prepare("UPDATE packs SET estado = 'anulado', nota = TRIM(nota || ' · anulado por ' || ?) WHERE id = ?").bind(q.email, p.id).run();
-    await anotar(db, q, 'pack ' + p.id + (d.anular ? ' anulado' : ' pagado ' + d.pagado));
+    await anotar(db, q, 'pack ' + p.id + (d.anular ? ' anulado' : d.vence ? ' vence ' + d.vence : ' pagado ' + d.pagado));
   }
   return panel(env, q);
 }
