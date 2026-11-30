@@ -1037,6 +1037,22 @@ async function packAccion(env, q, d) {
   } else {
     const p = await db.prepare('SELECT * FROM packs WHERE id = ?').bind(String(d.id || '')).first();
     if (!p) throw err('No encontramos ese pack.');
+    if (d.editar) { // Editar pack o gift card (Isidora 30-11): para quién, de quién, teléfono, personas, precio, cómo pagó y hasta cuándo vale
+      const nombre = nombrePropio(d.nombre); if (nombre.length < 2) throw err('Escribe el nombre.');
+      const personas = Math.floor(Number(d.personas) || 0); if (!(personas >= 1 && personas <= 3)) throw err('Es para 1 a 3 personas.');
+      const total = Math.round(Number(String(d.total || '').replace(/\D/g, '')) || 0); if (!(total > 0)) throw err('Escribe el precio.');
+      const v = String(d.vence || ''); if (!esFecha(v)) throw err('Elige hasta cuándo vale.');
+      const medio = MEDIOS.includes(d.medio) && d.medio !== 'Mercado Pago' ? d.medio : p.medio;
+      const fp = medio === 'Por pagar' ? '' : p.medio === 'Por pagar' || !p.fecha_pago ? ahoraChile().fecha : p.fecha_pago;
+      const nota = esGift(p) ? 'Gift card' + (nombrePropio(d.de || '') ? ' de ' + nombrePropio(d.de).slice(0, 80) : '') + ' · vendida por ' + (/vendida por (\S+)/.exec(p.nota || '') || [, q.email])[1] : p.nota;
+      const st = [db.prepare('UPDATE packs SET nombre = ?, telefono = ?, personas = ?, total = ?, medio = ?, fecha_pago = ?, vence = ?, nota = ? WHERE id = ?').bind(nombre, String(d.telefono || '').trim(), personas, total, medio, fp, v, nota, p.id),
+        db.prepare("UPDATE reservas SET nombre = ? WHERE pack = ? AND nombre = ?").bind(nombre, p.id, p.nombre)]; // sus clases siguen siendo del mismo cliente
+      if (esGift(p)) st.push(db.prepare("UPDATE reservas SET total = ? WHERE pack = ? AND medio = 'Gift card'").bind(Math.round(total / (p.clases || 1)), p.id)); // la clase vale lo que se pagó
+      await db.batch(st);
+      if (nombre !== p.nombre) await guardarCliente(db, nombre, String(d.telefono || '').trim(), esGift(p) ? 'gift card' : 'pack', ahoraChile().fecha);
+      await anotar(db, q, 'pack ' + p.id + ' editado');
+      return Object.assign(await panel(env, q), { editado: nombre });
+    }
     if (d.vence) { const v = String(d.vence); if (!esFecha(v)) throw err('Elige la fecha.'); await db.prepare('UPDATE packs SET vence = ? WHERE id = ?').bind(v, p.id).run(); } // alargar o corregir hasta cuándo vale
     if (d.pagado) { const medio = MEDIOS.includes(d.pagado) && !['Mercado Pago', 'Por pagar'].includes(d.pagado) ? d.pagado : ''; if (!medio) throw err('¿Cómo pagó?');
       await db.prepare('UPDATE packs SET medio = ?, fecha_pago = ? WHERE id = ?').bind(medio, ahoraChile().fecha, p.id).run(); }

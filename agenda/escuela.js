@@ -366,6 +366,7 @@
     ajustes: sv("<circle cx='12' cy='12' r='3'/><path d='M12 2.5v2.5M12 19v2.5M4.6 4.6l1.8 1.8M17.6 17.6l1.8 1.8M2.5 12H5M19 12h2.5M4.6 19.4l1.8-1.8M17.6 6.4l1.8-1.8'/>")
   };
   const ICO_S = {
+    editar: `<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4'/></svg>`,
     descargar: `<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M12 4v11M7 10l5 5 5-5M5 20h14'/></svg>`,
     reloj: `<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2.4' stroke-linecap='round'><circle cx='12' cy='12' r='8.5'/><path d='M12 7.5V12l3 2'/></svg>`,
     ficha: `<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><rect x='5' y='3.5' width='14' height='17' rx='2.5'/><path d='M9 9h6M9 13h6M9 17h3'/></svg>`,
@@ -645,6 +646,7 @@
     l.forEach(p => {
       const pagado = p.medio !== 'Por pagar';
       const gc = esGift(p);
+      if (packEditar === p.id) { h += packForm(p); return; }
       h += grupo(gc ? 'Gift card' : l.length > 1 ? 'Pack del ' + esc(fcorta(p.creada.slice(0, 10))) : 'Pack de clases', [
         `<div class='es-row'><i class='es-ri ${p.quedan > 0 ? 'ok' : 'gris'}'>${p.clases}</i><span class='es-rx'><b>${esc(packTxt(p))}</b><small>${gc ? '1 clase · ' : ''}${p.personas} persona${p.personas === 1 ? '' : 's'} · ${clp(p.total)} · ${pagado ? 'pagado con ' + esc(p.medio) : 'no ha pagado'}${gc && /^Gift card de /.test(p.nota || '') ? '<br>Regalo ' + esc(p.nota.replace(/^Gift card (de [^·]+).*$/, '$1').trim()) : ''}${p.vence ? `<br><span style='color:${p.vencido ? '#b5662b' : '#0f6e74'}'>${p.vencido ? 'Venció' : 'Vence'} el ${esc(fcorta(p.vence))}</span>` : ''}</small></span></div>
          ${gc ? '' : `<div class='es-pkb'>${Array.from({ length: p.clases }, (_, i) => `<i class='${i < p.usadas ? 'us' : ''}'></i>`).join('')}</div>`}`,
@@ -652,7 +654,7 @@
         gc ? `<div class='es-gcprev'><img data-gcimg='${esc(p.id)}' alt='Gift card ${esc(p.id)}' hidden></div>` : '',
         gc ? fila(GIFT_ICO, 'Compartir gift card', 'La imagen con tu diseño, para WhatsApp o correo', { tag: 'button', at: `data-gcshare='${esc(p.id)}'`, ic: 'ok' }) : '',
         gc ? fila(ICO_S.descargar, 'Descargar imagen', '', { tag: 'button', at: `data-gcdl='${esc(p.id)}'` }) : '',
-        gc ? `<label class='es-row es-gcf'><i class='es-ri'>${ICO_S.cal}</i><span class='es-rx'><b>Válida hasta</b></span><input type='date' class='es-in' data-gcvence='${esc(p.id)}' value='${esc(p.vence)}'></label>` : '',
+        fila(ICO_S.editar, 'Editar', gc ? 'Nombre, precio, cómo pagó, válida hasta…' : 'Nombre, precio, cómo pagó, vence…', { tag: 'button', at: `data-pked='${esc(p.id)}'` }),
         !gc && p.quedan > 0 && !p.vencido && p.link && wa(p.telefono) ? fila(ICO_S.wa, 'Mandarle su link del pack', 'Con ese link agenda solo sus próximas clases', { tag: 'a', at: `target='_blank' rel='noopener' href='https://wa.me/${wa(p.telefono)}?text=${encodeURIComponent('Hola ' + p.nombre.split(' ')[0] + ', con este link agendas tus próximas clases de tu pack Storm (te ' + (p.quedan === 1 ? 'queda 1' : 'quedan ' + p.quedan) + '): ' + p.link)}'`, ic: 'ok' }) : '',
         !gc && p.quedan > 0 && !p.vencido && p.link ? fila(ICO_S.link, 'Copiar link del pack', '', { tag: 'button', at: `data-lf='${esc(p.link)}'` }) : '',
         p.usadas === 0 ? fila(ICO_S.borrar, gc ? 'Anular gift card' : 'Anular pack', 'Si fue un error', { tag: 'button', at: `data-pkanular='${esc(p.id)}'`, ic: 'mal', cl: 'rojo' }) : ''
@@ -671,7 +673,20 @@
   }
 
   // Vender gift card (Isidora 30-11): para quién, de quién, precio, cómo pagó y hasta cuándo vale (6 meses). El código se crea solo (GC-iniciales+mes+día).
-  let giftVender = false;
+  let giftVender = false, packEditar = '';
+  // Editar pack o gift card (Isidora 30-11)
+  function packForm(p) {
+    const gc = esGift(p), de = gc && /^Gift card de ([^·]+)/.exec(p.nota || '');
+    return `<p class='es-gt'>Editar ${gc ? 'gift card ' + esc(p.id) : 'pack'}</p><div class='es-caja es-ed es-pked' data-id='${esc(p.id)}'>
+      <div class='es-2'><label><span class='es-lb'>${gc ? 'Para' : 'Nombre'}</span><input class='es-in' name='nombre' value='${esc(p.nombre)}'></label>
+        ${gc ? `<label><span class='es-lb'>De (opcional)</span><input class='es-in' name='de' value='${esc(de ? de[1].trim() : '')}'></label>` : `<label><span class='es-lb'>Teléfono</span><input class='es-in' name='telefono' inputmode='tel' value='${esc(p.telefono || '')}'></label>`}</div>
+      <div class='es-2'>${gc ? `<label><span class='es-lb'>Teléfono</span><input class='es-in' name='telefono' inputmode='tel' value='${esc(p.telefono || '')}'></label>` : ''}
+        <label><span class='es-lb'>Personas</span><select class='es-in' name='personas'>${[1, 2, 3].map(n => `<option value='${n}'${n === p.personas ? ' selected' : ''}>${n}</option>`).join('')}</select></label></div>
+      <div class='es-2'><label><span class='es-lb'>Precio</span><input class='es-in' name='total' inputmode='numeric' value='${p.total || ''}'></label>
+        <label><span class='es-lb'>${gc ? 'Válida hasta' : 'Vence'}</span><input class='es-in' type='date' name='vence' value='${esc(p.vence)}'></label></div>
+      <label><span class='es-lb'>¿Cómo pagó?</span><select class='es-in' name='medio'>${MEDIOS.filter(m => m[0] !== 'Mercado Pago').map(([v, t]) => `<option value='${v}'${v === p.medio ? ' selected' : ''}>${v === 'Por pagar' ? 'Aún no paga' : 'Ya pagó con ' + t}</option>`).join('')}</select></label>
+      <p class='es-err vivo'></p><button class='es-big' data-pkedgo>Guardar</button><button class='es-no' data-pkedno>Cancelar</button></div>`;
+  }
   const GIFT_ICO = "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><rect x='3' y='8' width='18' height='4' rx='1'/><path d='M12 8v13M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7M7.5 8a2.5 2.5 0 0 1 0-5C10 3 12 8 12 8s2-5 4.5-5a2.5 2.5 0 0 1 0 5'/></svg>";
   const gcDatos = id => { const k = (E.packs || []).find(x => x.id === id); return k && { codigo: k.id, nombre: k.nombre, personas: k.personas, vence: k.vence }; };
   const gcCache = {};
@@ -1158,7 +1173,10 @@
     $$('[data-gcimg]').forEach(im => gcImagen(im.dataset.gcimg).then(u => { if (u) { im.src = u; im.hidden = false; } }).catch(() => {}));
     $$('[data-gcshare]').forEach(b => b.onclick = () => gcCompartir(b.dataset.gcshare, false, b));
     $$('[data-gcdl]').forEach(b => b.onclick = () => gcCompartir(b.dataset.gcdl, true, b));
-    $$('[data-gcvence]').forEach(i => i.onchange = () => { if (i.value) accion({ accion: 'pack', id: i.dataset.gcvence, vence: i.value }, null).then(ok => { if (ok) { msg = 'Fecha cambiada.'; pintar(); } }); });
+    $$('[data-pked]').forEach(b => b.onclick = () => { packEditar = b.dataset.pked; pintar(); const f = pane.querySelector('.es-pked'); if (f) f.scrollIntoView({ block: 'center', behavior: 'smooth' }); });
+    $$('[data-pkedno]').forEach(b => b.onclick = () => { packEditar = ''; pintar(); });
+    $$('[data-pkedgo]').forEach(b => b.onclick = () => { const f = b.closest('.es-pked'), v = { accion: 'pack', editar: 1, id: f.dataset.id }; f.querySelectorAll('[name]').forEach(i => v[i.name] = i.value.trim());
+      accion(v, b).then(ok => { if (ok) { packEditar = ''; if (vista && vista.t === 'cliente' && E.editado) vista.nombre = E.editado; msg = 'Cambios guardados.'; pintar(); } }); });
     const pkv = $('.es-pkv'); if (pkv) { const per = pkv.querySelector('[name=personas]'), t = pkv.querySelector('[name=total]'); per.oninput = () => { if (t.dataset.auto) t.value = precioPack(per.value); }; t.oninput = () => { delete t.dataset.auto; }; }
     $$('[data-pkgo]').forEach(b => b.onclick = () => { const f = b.closest('.es-pkv'), v = { accion: 'pack', vender: 1, nombre: b.dataset.pkgo, telefono: b.dataset.tel, correo: b.dataset.mail }; f.querySelectorAll('[name]').forEach(i => v[i.name] = i.value.trim());
       accion(v, b).then(ok => { if (ok) { packVender = false; msg = 'Pack vendido a ' + v.nombre + '.'; pintar(); } }); });
