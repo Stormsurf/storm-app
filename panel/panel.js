@@ -707,12 +707,12 @@
         // (una pasada puede ser varias cosas). Lo que queda sin pareja es lo que hay que mirar.
         const pj = tuuParejas(x.maquina || [], x.anotado || []);
         // Lo anotado este día que en verdad se pagó otro día (ej: renta 'Falta pagar' del 28/11 pagada el 30/11 junto con otra).
-        const mov = tuuMoverSug(x, malos), movAqui = malos.map(y => y !== x && tuuMoverSug(y, malos)).find(m => m && m.a === x.fecha);
+        const dest = malos.concat(d.control.revisados || []), mov = tuuMoverSug(x, dest), movAqui = malos.map(y => y !== x && tuuMoverSug(y, dest)).find(m => m && m.a === x.fecha);
         const sug = mov || movAqui, its = sug ? sug.items.map(i => esc(i.que) + ' (' + clp(i.monto) + ')').join(' + ') : '';
         const sugH = sug ? `<span class='pn-tuusug'>${mov ? `Parece que ${its}, anotado el ${corta(x.fecha)}, se pagó el <b>${corta(sug.a)}</b>.` : `Parece que es ${its}, anotado el ${corta(sug.de)}, que se pagó este día.`}</span>` : '';
         const par = !sug && dt && !de && malos.find(y => y !== x && y.dt === -dt && !y.de);
         const fl = i => `<div><span>${esc((i.hora ? i.hora + ' · ' : '') + i.que)}</span><b>${clp(i.monto)}</b></div>`;
-        const otros = dt < 0 ? malos.filter(y => y !== x && y.dt > 0).slice(0, 3) : [];
+        const otros = dt < 0 ? dest.filter(y => y !== x && y.dt > 0).slice(0, 3) : [];
         const fa = i => `<div><span>${esc(i.que)}${i.tipo && otros.length ? otros.map(y => ` <button class='pn-tuumv' data-tuumv='${esc(JSON.stringify([{tipo: i.tipo, id: i.id, i: i.i}]))}' data-a='${y.fecha}'>Se pagó el ${corta(y.fecha)}</button>`).join('') : ''}</span><b>${clp(i.monto)}</b></div>`;
         const ver = dt ? `<details class='pn-tuudet'${sug ? '' : ' open'}><summary>Ver qué hubo ese día</summary>
           ${pj.juntas.length ? `<div class='pn-tuud pn-tuuok2'><small>✓ Calzan</small>${pj.juntas.map(j => `<div><span>${esc(j.v.hora)} · máquina ${clp(j.v.monto)} = ${j.a.map(i => esc(i.que)).join(' + ')}</span><b>✓</b></div>`).join('')}</div>` : ''}

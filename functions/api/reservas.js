@@ -1069,6 +1069,12 @@ async function packAccion(env, q, d) {
 const RENTA_PAGOS = ['POS', 'Efectivo', 'Transferencia', 'Falta pagar', 'Link de pago'];
 // Día en que se pagó la renta (las anteriores al 30-11 no lo tienen: cuenta el día que salió).
 const RENTA_FP = "COALESCE(NULLIF(pagado, ''), fecha)";
+// Isidora (30-11): igual con las clases. reservas.cobrada = día en que se cobró la clase cuando se pagó después de anotarla
+// (ej: 'Por pagar' o link de pago que al final pagó en la máquina junto con otra clase). Vacío: cuenta el día en que se anotó.
+let COBRADA_OK = false;
+async function colCobrada(db) { if (COBRADA_OK) return; try { await db.prepare("ALTER TABLE reservas ADD COLUMN cobrada TEXT NOT NULL DEFAULT ''").run(); } catch (_) {} COBRADA_OK = true; }
+const CLASE_FP = "COALESCE(NULLIF(cobrada, ''), substr(creada, 1, 10))";
+const diaCobro = r => r.cobrada || String(r.creada || '').slice(0, 10);
 async function rnTablas(db) {
   await db.batch([
     db.prepare("CREATE TABLE IF NOT EXISTS rentas (id TEXT PRIMARY KEY, creada_ms INTEGER NOT NULL, fecha TEXT NOT NULL, hora TEXT NOT NULL, nombre TEXT NOT NULL, telefono TEXT NOT NULL DEFAULT '', tablas INTEGER NOT NULL DEFAULT 0, trajes INTEGER NOT NULL DEFAULT 0, tiempo TEXT NOT NULL DEFAULT 'medio', pago TEXT NOT NULL DEFAULT '', nota TEXT NOT NULL DEFAULT '', por TEXT NOT NULL DEFAULT '', devuelta_ms INTEGER NOT NULL DEFAULT 0, devuelta_hora TEXT NOT NULL DEFAULT '', devuelta_por TEXT NOT NULL DEFAULT '', estado TEXT NOT NULL DEFAULT 'activa')"),
@@ -1414,17 +1420,17 @@ async function revisarLink(env, L, ctx) {
 /** Anota cada parte cobrada en su área: tienda como venta, renta con su forma de pago, clase pagada en la Agenda.
  *  Lo usan el link de pago (al pagarse) y el carro de la recepción (al cobrar con la máquina, efectivo o transferencia). */
 async function anotarPartes(env, partes, medio, por, ctx, enLinea) {
-  const db = env.DB, t = ahoraChile(), st = [], packs = [];
+  const db = env.DB, t = ahoraChile(), st = [], packs = []; await colCobrada(db);
   for (const p of partes) {
     if (p.tipo === 'tienda') st.push(db.prepare('INSERT INTO ventas (id, creada_ms, fecha, hora, detalle, area, monto, pago, por) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(nuevoId('V', t), Date.now(), t.fecha, t.hora, p.detalle, p.area || 'tienda', p.monto, medio, por));
     else if (p.tipo === 'renta') st.push(db.prepare("UPDATE rentas SET pago = ?, monto = ?, pagado = ? WHERE id = ? AND pago IN ('Falta pagar', 'Link de pago')").bind(medio, p.monto, t.fecha, p.id));
     else if (p.tipo === 'clase') {
       const r = await db.prepare('SELECT * FROM reservas WHERE ref = ?').bind(p.id).first(); if (!r) continue;
       if (r.estado === 'pagada' && r.medio !== 'Por pagar') { const sl = saldosDe(r); sl.forEach(x => { if (!x.medio) { x.medio = medio; x.pagado = t.fecha; } }); st.push(db.prepare('UPDATE reservas SET saldos = ? WHERE ref = ?').bind(JSON.stringify(sl), r.ref)); }
-      else if (r.estado === 'pagada') st.push(db.prepare("UPDATE reservas SET medio = ? WHERE ref = ? AND medio = 'Por pagar'").bind(medio, r.ref));
-      else if (r.estado === 'pendiente' && enLinea) { await db.prepare('UPDATE reservas SET medio = ? WHERE ref = ?').bind(medio, r.ref).run(); await confirmar(env, Object.assign({}, r, { medio }), r.total, ctx); }
+      else if (r.estado === 'pagada') st.push(db.prepare("UPDATE reservas SET medio = ?, cobrada = ? WHERE ref = ? AND medio = 'Por pagar'").bind(medio, t.fecha, r.ref));
+      else if (r.estado === 'pendiente' && enLinea) { await db.prepare('UPDATE reservas SET medio = ?, cobrada = ? WHERE ref = ?').bind(medio, t.fecha, r.ref).run(); await confirmar(env, Object.assign({}, r, { medio }), r.total, ctx); }
       else if (r.estado === 'pendiente') { // en la recepción: igual que marcar en el Panel cómo pagó (queda pagada y con el horario fijo)
-        st.push(db.prepare("UPDATE reservas SET estado = 'pagada', medio = ?, link_pago = '' WHERE ref = ? AND estado = 'pendiente'").bind(medio, r.ref), db.prepare('UPDATE bloques SET hasta = 0 WHERE ref = ?').bind(r.ref));
+        st.push(db.prepare("UPDATE reservas SET estado = 'pagada', medio = ?, link_pago = '', cobrada = ? WHERE ref = ? AND estado = 'pendiente'").bind(medio, t.fecha, r.ref), db.prepare('UPDATE bloques SET hasta = 0 WHERE ref = ?').bind(r.ref));
         if (r.pack) packs.push(Object.assign({}, r, { medio }));
       }
     }
@@ -1480,7 +1486,8 @@ async function ventasPanel(env, mes) {
   rentas.concat(ventas.filter(v => v.area === 'renta')).forEach(x => { o.rentas += x.monto; o.comRentas += x.monto * com(x); });
   ventas.filter(v => v.area === 'tienda').forEach(x => { o.tienda += x.monto; o.comTienda += x.monto * com(x); });
   // Clases con tarjeta anotadas desde PANEL_DESDE: su comisión con la misma tasa (las anteriores ya la sacan del cruce con Tuu).
-  const cl = (await db.prepare("SELECT * FROM reservas WHERE substr(fecha,1,7) = ? AND estado = 'pagada' AND substr(creada,1,10) >= ?").bind(mes, desde).all()).results;
+  await colCobrada(db);
+  const cl = (await db.prepare("SELECT * FROM reservas WHERE substr(fecha,1,7) = ? AND estado = 'pagada' AND " + CLASE_FP + " >= ?").bind(mes, desde).all()).results;
   cl.forEach(r => partesPago(r).forEach(x => { if (x.medio === 'POS') o.comClasesPOS += x.monto * tasa; }));
   ['comRentas', 'comTienda', 'comClasesPOS'].forEach(k => o[k] = Math.round(o[k]));
   return o;
@@ -1490,11 +1497,12 @@ async function ventasPanel(env, mes) {
 async function cobrosPanel(db, desde, hasta) {
   await rnTablas(db); await packTabla(db);
   const dias = {}, en = f => f && f >= desde && f <= hasta && f >= PANEL_DESDE;
-  // mover = {tipo, id, i}: con eso Isidora dice "esto se pagó otro día" (tuu-mover). La clase misma no se mueve (cuenta el día en que se anotó).
+  // mover = {tipo, id, i}: con eso Isidora dice "esto se pagó otro día" (tuu-mover). Clase: cuenta el día en que se cobró (cobrada) o, si no, el día en que se anotó.
   const sum = (f, medio, m, que, mover) => { if (!en(f) || !m) return; const k = medio === 'POS' ? 'tarjeta' : medio === 'Efectivo' ? 'efectivo' : medio === 'Transferencia' ? 'transferencia' : ''; if (!k) return; const x = dias[f] = dias[f] || { tarjeta: 0, efectivo: 0, transferencia: 0, pos: [] }; x[k] += m; if (k === 'tarjeta') x.pos.push(Object.assign({ que, monto: m }, mover || {})); };
-  (await db.prepare("SELECT * FROM reservas WHERE estado = 'pagada' AND substr(creada,1,10) >= ?").bind(PANEL_DESDE).all()).results.forEach(r => {
+  await colCobrada(db);
+  (await db.prepare("SELECT * FROM reservas WHERE estado = 'pagada' AND " + CLASE_FP + " >= ?").bind(PANEL_DESDE).all()).results.forEach(r => {
     const sl = saldosDe(r), cl = 'Clase ' + (r.nombre || '') + ' (' + String(r.fecha || '').slice(8) + '/' + String(r.fecha || '').slice(5, 7) + ')';
-    sum(String(r.creada || '').slice(0, 10), r.medio, (r.total || 0) - sl.reduce((t, x) => t + (x.monto || 0), 0), cl);
+    sum(diaCobro(r), r.medio, (r.total || 0) - sl.reduce((t, x) => t + (x.monto || 0), 0), cl, r.pack ? null : { tipo: 'clase', id: r.ref });
     sl.forEach((x, i) => sum(x.pagado, x.medio, x.monto || 0, cl + ' · diferencia', { tipo: 'saldo', id: r.ref, i }));
   });
   (await db.prepare("SELECT id, fecha_pago, total, medio, nombre FROM packs WHERE estado = 'activo'").all()).results.forEach(k => sum(k.fecha_pago, k.medio, k.total || 0, 'Pack ' + (k.nombre || ''), { tipo: 'pack', id: k.id }));
@@ -1581,7 +1589,7 @@ async function tuuRevisar(env, q, d) {
   }
   return tuuMes(env, mes);
 }
-/** Isidora (30-11): "esto se pagó otro día". Cambia el día de pago de una renta, venta, pack o diferencia de clase
+/** Isidora (30-11): "esto se pagó otro día". Cambia el día de pago de una clase, renta, venta, pack o diferencia de clase
  *  (ej: renta 'Falta pagar' del 28/11 que se pagó el 30/11 junto con otra en una sola pasada por la máquina). */
 async function tuuMover(env, q, d) {
   if (q.rol !== 'admin') throw err('Solo los administradores.');
@@ -1592,6 +1600,7 @@ async function tuuMover(env, q, d) {
   if (d.tipo === 'renta') { const x = await db.prepare('SELECT * FROM rentas WHERE id = ?').bind(id).first(); if (!x || ['Falta pagar', 'Link de pago'].includes(x.pago)) throw err('No encontramos esa renta pagada.'); antes = x.pagado || x.fecha; await db.prepare('UPDATE rentas SET pagado = ? WHERE id = ?').bind(fecha, id).run(); }
   else if (d.tipo === 'venta') { const x = await db.prepare('SELECT * FROM ventas WHERE id = ?').bind(id).first(); if (!x) throw err('No encontramos esa venta.'); antes = x.fecha; await db.prepare('UPDATE ventas SET fecha = ? WHERE id = ?').bind(fecha, id).run(); }
   else if (d.tipo === 'pack') { const x = await db.prepare('SELECT * FROM packs WHERE id = ?').bind(id).first(); if (!x) throw err('No encontramos ese pack.'); antes = x.fecha_pago; await db.prepare('UPDATE packs SET fecha_pago = ? WHERE id = ?').bind(fecha, id).run(); }
+  else if (d.tipo === 'clase') { await colCobrada(db); const r = await db.prepare('SELECT * FROM reservas WHERE ref = ?').bind(id).first(); if (!r || r.estado !== 'pagada' || r.medio === 'Por pagar') throw err('No encontramos esa clase pagada.'); antes = diaCobro(r); await db.prepare('UPDATE reservas SET cobrada = ? WHERE ref = ?').bind(fecha, id).run(); }
   else if (d.tipo === 'saldo') { const r = await db.prepare('SELECT * FROM reservas WHERE ref = ?').bind(id).first(), sl = r ? saldosDe(r) : [], x = sl[Number(d.i)]; if (!x) throw err('No encontramos esa diferencia.'); antes = x.pagado; x.pagado = fecha; await db.prepare('UPDATE reservas SET saldos = ? WHERE ref = ?').bind(JSON.stringify(sl), id).run(); }
   else throw err('Esto no se puede mover.');
   await anotar(db, q, 'pago movido ' + d.tipo + ' ' + id + ' ' + antes + ' → ' + fecha);
@@ -1710,7 +1719,12 @@ async function datos(env, q, d) {
     else if (total < pagado) saldos.push({ monto: total - pagado, medio: 'favor', fecha: ahoraChile().fecha });
   }
   const pagaAhora = r.estado === 'pendiente' && MEDIOS.includes(d.medio) && !['Mercado Pago', 'Por pagar'].includes(d.medio) && (d.medio !== r.medio || !!d.pagada);
+  // Isidora (30-11): se cobra ahora (estaba 'Por pagar' o esperando pago): cuenta hoy en el cuadre, no el día en que se anotó. Si vuelve a 'Por pagar', sin día.
+  await colCobrada(db);
+  const cobraHoy = !r.pack && (pagaAhora || (r.estado === 'pagada' && r.medio === 'Por pagar' && medio !== 'Por pagar')) && String(r.creada || '').slice(0, 10) !== ahoraChile().fecha;
   const st = [];
+  if (cobraHoy) st.push(db.prepare('UPDATE reservas SET cobrada = ? WHERE ref = ?').bind(ahoraChile().fecha, r.ref));
+  else if (medio === 'Por pagar' && r.cobrada) st.push(db.prepare("UPDATE reservas SET cobrada = '' WHERE ref = ?").bind(r.ref));
   if (pagaAhora) st.push(db.prepare("UPDATE reservas SET estado = 'pagada', link_pago = '' WHERE ref = ?").bind(r.ref), db.prepare('UPDATE bloques SET hasta = 0 WHERE ref = ?').bind(r.ref));
   if (dur !== (Number(r.duracion) || 0)) {
     const fijo = pagaAhora || r.estado === 'pagada' || r.estado === 'revisar' || aMano(r) ? 0 : Date.now() + a.retencionMin * 60000;
@@ -1722,6 +1736,9 @@ async function datos(env, q, d) {
       personas, menores, total, medio, dur, JSON.stringify(pagos), sumaPagos(pagos), papel, JSON.stringify(saldos), r.ref));
   try { await db.batch(st); }
   catch (x) { if (/UNIQUE|constraint/i.test(String(x.message))) throw err('Con esa duración choca con otra clase del instructor.'); throw x; }
+  if (cobraHoy || pagaAhora) { // pagó de otra forma: el link que la tenía ya no se cobra (igual que con las rentas)
+    await linkTabla(db); for (const L of (await db.prepare("SELECT * FROM links WHERE estado = 'pendiente'").all()).results) if (partesDe(L).some(y => y.tipo === 'clase' && y.id === r.ref)) await db.prepare("UPDATE links SET estado = 'anulada' WHERE ref = ?").bind(L.ref).run();
+  }
   await anotar(db, q, 'datos ' + r.ref);
   return panel(env, q);
 }
@@ -2099,8 +2116,8 @@ async function tuuResumen(env, mes, forzar, soloCalces) {
   const db = env.DB;
   const [{ results: ventas }, { results: agenda }, est] = await Promise.all([
     db.prepare("SELECT * FROM tuu_ventas WHERE substr(fecha,1,7) = ? AND fecha >= ? AND fecha < ? ORDER BY fecha, hora").bind(mes, TUU_DESDE, PANEL_DESDE).all(),
-    db.prepare("SELECT ref, fecha, hora, total, nombre, medio, saldos, creada FROM reservas WHERE fecha >= ? AND fecha <= ? AND estado = 'pagada'").bind(mes + '-01', sumarDias(mes + '-' + String(new Date(Date.UTC(+mes.slice(0, 4), +mes.slice(5, 7), 0)).getUTCDate()).padStart(2, '0'), TUU_DIAS_ANTES)).all().then(x => ({ results: x.results.flatMap(r => partesPago(r).filter(p => ['POS', 'Efectivo'].includes(p.medio)).map(p => ({ ref: r.ref + p.k, fecha: r.fecha, hora: r.hora, nombre: r.nombre + (p.k ? ' (diferencia)' : ''), total: p.monto, medio: p.medio, creada: p.k ? '' : String(r.creada || '') }))) }))
-      .then(async x => { const k = (await packsDelMes(db, mes)).filter(p => !esGift(p) && (p.medio === 'POS' || p.medio === 'Efectivo')); x.results = x.results.concat(k.map(p => ({ ref: p.id, fecha: p.fecha_pago, hora: '', total: p.total, nombre: 'Pack ' + p.nombre, medio: p.medio }))); return x; }),
+    colCobrada(db).then(() => db.prepare("SELECT ref, fecha, hora, total, nombre, medio, saldos, creada, cobrada FROM reservas WHERE fecha >= ? AND fecha <= ? AND estado = 'pagada'").bind(mes + '-01', sumarDias(mes + '-' + String(new Date(Date.UTC(+mes.slice(0, 4), +mes.slice(5, 7), 0)).getUTCDate()).padStart(2, '0'), TUU_DIAS_ANTES)).all().then(x => ({ results: x.results.flatMap(r => partesPago(r).filter(p => ['POS', 'Efectivo'].includes(p.medio)).map(p => ({ ref: r.ref + p.k, fecha: r.fecha, hora: r.hora, nombre: r.nombre + (p.k ? ' (diferencia)' : ''), total: p.monto, medio: p.medio, creada: p.k ? '' : String(r.creada || ''), cobrada: p.k ? '' : (r.cobrada || '') }))) }))
+      .then(async x => { const k = (await packsDelMes(db, mes)).filter(p => !esGift(p) && (p.medio === 'POS' || p.medio === 'Efectivo')); x.results = x.results.concat(k.map(p => ({ ref: p.id, fecha: p.fecha_pago, hora: '', total: p.total, nombre: 'Pack ' + p.nombre, medio: p.medio }))); return x; })),
     db.prepare('SELECT ms, error FROM tuu_sync WHERE mes = ?').bind(mes).first()
   ]);
   const r = { ok: true, mes, desde: TUU_DESDE, ventas: 0, total: 0, productos: 0, rentas: 0, clases: 0, sinNombre: 0, agenda: 0, academia: 0,
@@ -2220,7 +2237,7 @@ async function tuuResumen(env, mes, forzar, soloCalces) {
   const mesAntes = sumarDias(mes + '-01', -1).slice(0, 7);
   let antes = new Set(); if (mesAntes >= TUU_DESDE.slice(0, 7)) try { antes = await tuuResumen(env, mesAntes, false, true); } catch (_) {}
   // Clases antes del 16-11, o anotadas antes del 16-11 (se cobraron antes de que la app leyera Tuu): no se revisan.
-  const posMes = agenda.filter(x => x.medio === 'POS' && x.fecha.slice(0, 7) === mes && x.fecha >= TUU_DESDE && x.fecha <= hoy && x.fecha < PANEL_DESDE && !(x.creada && x.creada.slice(0, 10) >= PANEL_DESDE) && !antes.has(x.ref) && !(x.creada && x.creada.slice(0, 10) < TUU_DESDE));
+  const posMes = agenda.filter(x => x.medio === 'POS' && x.fecha.slice(0, 7) === mes && x.fecha >= TUU_DESDE && x.fecha <= hoy && x.fecha < PANEL_DESDE && !(x.creada && x.creada.slice(0, 10) >= PANEL_DESDE) && !(x.cobrada && x.cobrada >= PANEL_DESDE) && !antes.has(x.ref) && !(x.creada && x.creada.slice(0, 10) < TUU_DESDE));
   const claseAMano = r.detalle.filter(x => x.categoria === 'agenda' && (x.aMano || x.catalogo));
   r.cuadre = {
     posPanel: posMes.reduce((t, x) => t + x.total, 0), posPanelN: posMes.length,
