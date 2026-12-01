@@ -627,11 +627,12 @@
   let FIN = null, fMes = '', fTipo = 'gasto', fArea = [10,11,0,1].includes(new Date().getMonth()) ? 'Verano' : 'Anual';
   async function cargarFinanzas(mes){
     const pane = app.querySelector("[data-pane='finanzas']"); if(!pane) return;
-    if(!FIN && !mes){ FIN = cacheLeer('finanzas'); if(FIN){ fMes = FIN.mes; pintarFinanzas(); } }
+    // Isidora (30-11): Plata se quedaba cargando. Si la copia guardada en el teléfono no se puede mostrar, se descarta y se sigue cargando.
+    if(!FIN && !mes){ FIN = cacheLeer('finanzas'); if(FIN){ fMes = FIN.mes; try{ pintarFinanzas(); }catch(x){ console.warn('finanzas guardadas', x); FIN = null; fMes = ''; } } }
     if(!FIN || (mes && mes !== FIN.mes)) pane.innerHTML = `${SK(1)}${SK(1)}`;
     let listo = false;
     if(!mes) rapidaPrimero('finanzas', 'finanzas', () => listo, d => { if(escribiendo(pane)) return; FIN = d; fMes = d.mes; pintarFinanzas(); });
-    try{ const d = await post(Object.assign({}, auth, {accion:'finanzas', mes: mes || fMes})); listo = true; if(fBorrando) return; const igual = FIN && JSON.stringify(FIN) === JSON.stringify(d); FIN = d; fMes = FIN.mes; cacheGuardar('finanzas', d); if(!igual && !escribiendo(pane)) pintarFinanzas(); }
+    try{ const d = await post(Object.assign({}, auth, {accion:'finanzas', mes: mes || fMes})); listo = true; if(fBorrando) return; const igual = FIN && JSON.stringify(FIN) === JSON.stringify(d); FIN = d; fMes = FIN.mes; if(!igual && !escribiendo(pane)) pintarFinanzas(); cacheGuardar('finanzas', d); }
     catch(x){ falloCarga(pane, 'las finanzas', () => cargarFinanzas(mes), x); }
   }
   let fBorrados = [], fBorrando = 0;
