@@ -17,7 +17,8 @@
   const cacheMs = k => { try{ const c = JSON.parse(localStorage.getItem(KEY+'-datos') || 'null'); return c && auth && c.email === auth.email ? +c[k+'_ms'] || 0 : 0; }catch(_){ return 0; } };
   // Copia rápida en Cloudflare: si llega antes que Google y es más nueva que lo guardado, se muestra al tiro.
   const espejo = accion => fetch('/api/espejo', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(Object.assign({accion}, auth))}).then(r => r.json()).then(e => e && e.ok && e.datos ? e : null).catch(() => null);
-  function rapidaPrimero(accion, clave, listo, pintar){ espejo(accion).then(e => { if(!e || listo() || e.ms <= cacheMs(clave)) return; try{ pintar(e.datos); }catch(x){ console.warn('copia rápida', accion, x); } }); }
+  // vacio(): la pantalla todavía no muestra nada (entonces la copia rápida se muestra aunque sea más antigua que la guardada en el teléfono)
+  function rapidaPrimero(accion, clave, listo, pintar, vacio){ espejo(accion).then(e => { if(!e || listo() || (e.ms <= cacheMs(clave) && !(vacio && vacio()))) return; try{ pintar(e.datos); }catch(x){ console.warn('copia rápida', accion, x); } }); }
   const guardarAnual = d => { cacheGuardar('anual', d); try{ localStorage.setItem(KEY+'-anual-ms', String(Date.now())); }catch(_){} };
   const escribiendo = el => { const a = document.activeElement; return !!(a && el && el.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)); };
   const wa = t => { let n = String(t || '').replace(/\D/g, ''); if(n.length === 9 && n[0] === '9') n = '56' + n; if(n.length === 8) n = '569' + n; return n.length >= 10 ? n : ''; };
@@ -27,9 +28,13 @@
   if(q0.get('e')){ guardar(auth); history.replaceState(null, '', location.pathname); }
   try{ tab = sessionStorage.getItem(KEY + '-tab') || 'clases'; }catch(_){}
 
-  async function post(body){
+  async function post(body, ms){
     if(!API) throw new Error('El panel aún no está conectado.');
-    const r = await fetch(API, {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify(body)});
+    // ms: tope de espera para lecturas (la planilla a veces no responde y la pantalla quedaba cargando para siempre)
+    const ac = ms && typeof AbortController !== 'undefined' ? new AbortController() : null, tt = ac ? setTimeout(() => ac.abort(), ms) : 0;
+    let r; try{ r = await fetch(API, {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify(body), signal: ac ? ac.signal : undefined}); }
+    catch(x){ if(ac && ac.signal.aborted) throw new Error('La planilla de Google no respondió a tiempo.'); throw x; }
+    finally{ if(tt) clearTimeout(tt); }
     const d = await r.json();
     if(!d.ok) throw new Error(d.error || 'Error');
     return d;
@@ -631,8 +636,8 @@
     if(!FIN && !mes){ FIN = cacheLeer('finanzas'); if(FIN){ fMes = FIN.mes; try{ pintarFinanzas(); }catch(x){ console.warn('finanzas guardadas', x); FIN = null; fMes = ''; } } }
     if(!FIN || (mes && mes !== FIN.mes)) pane.innerHTML = `${SK(1)}${SK(1)}`;
     let listo = false;
-    if(!mes) rapidaPrimero('finanzas', 'finanzas', () => listo, d => { if(escribiendo(pane)) return; FIN = d; fMes = d.mes; pintarFinanzas(); });
-    try{ const d = await post(Object.assign({}, auth, {accion:'finanzas', mes: mes || fMes})); listo = true; if(fBorrando) return; const igual = FIN && JSON.stringify(FIN) === JSON.stringify(d); FIN = d; fMes = FIN.mes; if(!igual && !escribiendo(pane)) pintarFinanzas(); cacheGuardar('finanzas', d); }
+    if(!mes) rapidaPrimero('finanzas', 'finanzas', () => listo, d => { if(escribiendo(pane)) return; FIN = d; fMes = d.mes; pintarFinanzas(); }, () => !!pane.querySelector('.pn-skc'));
+    try{ const d = await post(Object.assign({}, auth, {accion:'finanzas', mes: mes || fMes}), 45000); listo = true; if(fBorrando) return; const igual = FIN && JSON.stringify(FIN) === JSON.stringify(d); FIN = d; fMes = FIN.mes; if(!igual && !escribiendo(pane)) pintarFinanzas(); cacheGuardar('finanzas', d); }
     catch(x){ falloCarga(pane, 'las finanzas', () => cargarFinanzas(mes), x); }
   }
   let fBorrados = [], fBorrando = 0;
