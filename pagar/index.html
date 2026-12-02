@@ -120,7 +120,7 @@
       return;
     }
     // Transferencia (Isidora 24-11, hasta el 30-11): datos del banco y subir el comprobante. Al subirlo, el pago queda anotado.
-    if(D.transferencia && (D.soloTransferencia || D.subido || (!D.webpay && !D.mp))){ transferencia(); return; }
+    if(D.transferencia && (D.soloTransferencia || D.subido || !D.webpay)){ transferencia(); return; }
     // Con Webpay (Transbank): todo lo online se paga solo con Webpay (Isidora 24-11: un solo código de comercio, ventas exentas). Sin cuenta Mercado Pago.
     if(D.webpay){
       pg.innerHTML = (D.carro ? carroH() : `<div class="pg-hero"><small>${esc(D.titulo)}</small><h1>${clp(D.monto)}</h1></div>`) + `
@@ -146,10 +146,8 @@
       <div class="pg-err" id="err" hidden></div>
  ${D.flow ? `<button class="pg-opt" id="op-flow" type="button"><i>🌎</i><span><b>${EN ? 'Foreign card (no RUT)' : 'Tarjeta extranjera'}</b><small>${EN ? 'Visa or Mastercard from outside Chile, with your passport' : 'Sin RUT chileno, con pasaporte (Visa o Mastercard)'}</small></span></button><div id="flowbox"></div>` : ''}
       <a class="pg-opt" id="op-cuenta" href="${esc(D.cuenta)}"><i>👤</i><span><b>${EN ? 'With my Mercado Pago account' : 'Con mi cuenta Mercado Pago'}</b><small>${EN ? 'Use your Mercado Pago balance or saved cards' : 'Usa el saldo o las tarjetas guardadas en tu cuenta'}</small></span></a>
-      ${D.transferencia ? `<button class="pg-opt" id="op-tr" type="button"><i>🏦</i><span><b>${EN ? 'Bank transfer' : 'Transferencia'}</b><small>${EN ? 'Transfer and upload the receipt' : 'Transfiere y sube el comprobante'}</small></span></button>` : ''}
-      ${D.mp ? `<p class="pg-note">${EN ? 'Secure payment with Mercado Pago.' : 'Pago seguro con Mercado Pago.'}</p>` : ayuda}`;
+      ${ayuda}`;
     document.getElementById('op-tarjeta').onclick = tarjeta;
-    if(D.transferencia) document.getElementById('op-tr').onclick = () => { transferencia(); scrollTo(0, 0); };
     if(D.flow) document.getElementById('op-flow').onclick = conFlow;
     avisosVuelta();
   }
@@ -166,7 +164,7 @@
       <input type="file" id="cmp" accept="image/*,application/pdf" hidden>
       <button class="pg-up" id="up" type="button">${EN ? 'Upload receipt' : 'Subir comprobante'}</button>
       <div class="pg-err" id="err" hidden></div>
-      ${(D.webpay || D.mp) && !D.soloTransferencia ? `<button class="pg-opt" id="op-wp2" type="button"><i>💳</i><span><b>${EN ? 'Pay by card instead' : 'Mejor pagar con tarjeta'}</b><small>${D.mp ? 'Mercado Pago' : 'Webpay'}</small></span></button>` : ''}
+      ${D.webpay && !D.soloTransferencia ? `<button class="pg-opt" id="op-wp2" type="button"><i>💳</i><span><b>${EN ? 'Pay by card instead' : 'Mejor pagar con tarjeta'}</b><small>Webpay</small></span></button>` : ''}
 `;
     const wp2 = document.getElementById('op-wp2'); if(wp2) wp2.onclick = () => { pintar(); scrollTo(0, 0); };
     pg.querySelectorAll('[data-cp]').forEach(b => b.onclick = async () => { try{ await navigator.clipboard.writeText(b.dataset.cp.replace(/\./g, '')); b.textContent = EN ? 'Copied' : 'Copiado'; }catch(_){} });
