@@ -26,7 +26,7 @@
  *   Webpay no avisa por detrás: el pago se confirma (commit) cuando la persona vuelve a /api/pagar?webpay=vuelta.
  *   Con Webpay activo, /pagar ofrece SOLO Webpay (Isidora 24-11): todo lo online entra por un solo código de comercio,
  *   que se declara exento de IVA. Por eso el link de pago es solo para clases: rentas y tienda (con IVA) se cobran con POS.
- *   Excepción Verano (AV-, Isidora 1-12): solo Mercado Pago (tarjeta o cuenta), sin Webpay ni transferencia (ver conMP).
+ *   Excepción Verano (AV-, Isidora 1-12): Mercado Pago (tarjeta o cuenta) o transferencia, sin Webpay (ver conMP).
  */
 
 const MP_API = 'https://api.mercadopago.com';
@@ -44,9 +44,9 @@ const BANCO = { titular: 'Storm SpA', rut: '77.957.792-9', banco: 'Banco de Chil
 const TRANSFERENCIA_HASTA = '2026-11-25'; // Isidora 26-11: Webpay desde hoy (antes era hasta el 30-11)
 const hoyChile = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santiago', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 const soloTransferencia = ref => /^(AA|AD|AV)-/.test(String(ref || '')) && hoyChile() <= TRANSFERENCIA_HASTA;
-// Verano: desde el 1-12 (Isidora) sin transferencia.
-const conTransferencia = ref => soloTransferencia(ref);
-// Verano (Isidora 1-12): se paga solo con Mercado Pago (tarjeta o cuenta), nunca Webpay ni transferencia. Así la plata de Verano
+// Verano (Isidora 27-11): la familia elige Webpay o transferencia + subir comprobante (siempre, sin fecha de término).
+const conTransferencia = ref => soloTransferencia(ref) || /^AV-/.test(String(ref || ''));
+// Verano (Isidora 1-12): se paga con Mercado Pago (tarjeta o cuenta) o transferencia, nunca Webpay. Así la plata de Verano
 // queda en Mercado Pago, aparte. Todo lo demás (Anual, Adultos, reservas, links de la Tienda) sigue solo con Webpay.
 const conMP = ref => /^AV-/.test(String(ref || ''));
 const MAX_COMPROBANTE = 4 * 1024 * 1024; // base64 (~3 MB de archivo); las fotos se achican en el celular antes de subir
@@ -395,7 +395,7 @@ export async function onRequest(context) {
     const online = (o.config && o.config.online) || {};
     return json({ ok: true, vuelta: online.success_url || '' });
   }
-  if (d.flow && conMP(o.external_reference)) return fallo('Este pago se hace con Mercado Pago.');
+  if (d.flow && conMP(o.external_reference)) return fallo('Este pago se hace con Mercado Pago o transferencia.');
   if (d.flow && webpayCfg(env)) {
     const ref = o.external_reference;
     const c = await webpay(env, 'POST', '', { buy_order: 'S' + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 6).toUpperCase(), session_id: o.id, amount: Math.round(Number(o.total_amount)), return_url: origen + '/api/pagar?webpay=vuelta&o=' + encodeURIComponent(o.id) });
