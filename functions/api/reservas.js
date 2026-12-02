@@ -1209,7 +1209,7 @@ async function tiendaLista(env, q) {
   const ventas = (await db.prepare("SELECT * FROM ventas WHERE estado = 'activa' AND fecha >= ? ORDER BY creada_ms DESC LIMIT 500").bind(desde).all()).results
     .map(x => ({ id: x.id, fecha: x.fecha, hora: x.hora, detalle: x.detalle, area: x.area, monto: x.monto, pago: x.pago, por: x.por }));
   const productos = (await db.prepare('SELECT * FROM productos WHERE activo = 1 ORDER BY orden, nombre').all()).results.map(x => ({ id: x.id, nombre: x.nombre, precio: x.precio }));
-  return { ventas, productos, precios: PRECIO_RENTA, admin: q.rol === 'admin', links: await linksLista(db) };
+  return { ventas, productos, precios: PRECIO_RENTA, admin: q.rol === 'admin', links: await linksLista(db), verano: await veranoLista(db) };
 }
 /** Venta de tienda o cobro por daño, anotada al cobrar. Productos: solo administradores los cambian. */
 async function tiendaAccion(env, q, d) {
@@ -1508,6 +1508,8 @@ async function cobrosPanel(db, desde, hasta) {
   (await db.prepare("SELECT id, fecha_pago, total, medio, nombre FROM packs WHERE estado = 'activo'").all()).results.forEach(k => sum(k.fecha_pago, k.medio, k.total || 0, 'Pack ' + (k.nombre || ''), { tipo: 'pack', id: k.id }));
   (await db.prepare("SELECT id, " + RENTA_FP + " fp, monto, pago, nombre FROM rentas WHERE estado = 'activa' AND " + RENTA_FP + " >= ?").bind(desde).all()).results.forEach(x => sum(x.fp, x.pago, x.monto || 0, 'Renta ' + (x.nombre || ''), { tipo: 'renta', id: x.id }));
   (await db.prepare("SELECT id, fecha, monto, pago, detalle FROM ventas WHERE estado = 'activa' AND fecha >= ?").bind(desde).all()).results.forEach(x => sum(x.fecha, x.pago, x.monto || 0, x.detalle || 'Tienda', { tipo: 'venta', id: x.id }));
+  await veranoTabla(db); // Verano inscrito en la recepción (Isidora 2-12)
+  (await db.prepare("SELECT ref, fecha, monto, pago, detalle FROM verano_cobros WHERE estado = 'activa' AND fecha >= ?").bind(desde).all()).results.forEach(x => sum(x.fecha, x.pago, x.monto || 0, x.detalle || 'Academia de Verano', { tipo: 'verano', id: x.ref }));
   return dias;
 }
 /** Lo pasado con tarjeta en la máquina Tuu, por día (det: además la lista de cada venta). */
@@ -1602,6 +1604,7 @@ async function tuuMover(env, q, d) {
   else if (d.tipo === 'pack') { const x = await db.prepare('SELECT * FROM packs WHERE id = ?').bind(id).first(); if (!x) throw err('No encontramos ese pack.'); antes = x.fecha_pago; await db.prepare('UPDATE packs SET fecha_pago = ? WHERE id = ?').bind(fecha, id).run(); }
   else if (d.tipo === 'clase') { await colCobrada(db); const r = await db.prepare('SELECT * FROM reservas WHERE ref = ?').bind(id).first(); if (!r || r.estado !== 'pagada' || r.medio === 'Por pagar') throw err('No encontramos esa clase pagada.'); antes = diaCobro(r); await db.prepare('UPDATE reservas SET cobrada = ? WHERE ref = ?').bind(fecha, id).run(); }
   else if (d.tipo === 'saldo') { const r = await db.prepare('SELECT * FROM reservas WHERE ref = ?').bind(id).first(), sl = r ? saldosDe(r) : [], x = sl[Number(d.i)]; if (!x) throw err('No encontramos esa diferencia.'); antes = x.pagado; x.pagado = fecha; await db.prepare('UPDATE reservas SET saldos = ? WHERE ref = ?').bind(JSON.stringify(sl), id).run(); }
+  else if (d.tipo === 'verano') { await veranoTabla(db); const x = await db.prepare('SELECT * FROM verano_cobros WHERE ref = ?').bind(id).first(); if (!x) throw err('No encontramos esa inscripción.'); antes = x.fecha; await db.prepare('UPDATE verano_cobros SET fecha = ? WHERE ref = ?').bind(fecha, id).run(); }
   else throw err('Esto no se puede mover.');
   await anotar(db, q, 'pago movido ' + d.tipo + ' ' + id + ' ' + antes + ' → ' + fecha);
   return tuuMes(env, String(d.mes || fecha.slice(0, 7)));
@@ -1642,6 +1645,49 @@ async function cierreAccion(env, q, d) {
   }
   const c = (await cierresDe(db, fecha, fecha))[fecha] || null;
   return { ok: true, fecha, tarjeta: p.tarjeta, efectivo: p.efectivo, transferencia: p.transferencia, tuu, cierre: c };
+}
+
+// ---------- Inscribir en Verano desde la recepción (Isidora 2-12) ----------
+// La recepcionista inscribe desde el PC y cobra con la máquina Tuu (POS) o en efectivo. El programa de la planilla Verano calcula el total
+// (precios, códigos, hermanos, cupos y derecho de admisión) y anota la inscripción igual que una de la web (Pagos + Inscripciones + correo).
+// Aquí queda el cobro (tabla verano_cobros) para que calce el Cierre del día. En Finanzas el Verano se sigue leyendo de su planilla.
+const VERANO_API = 'https://script.google.com/macros/s/AKfycbzSHDu8whWWNwq-EFwaWqwKOtyU5pnyPuixutUI8sd5twFaTjDibN11TA3bMH_UddTo/exec';
+const VERANO_PAGOS = ['POS', 'Efectivo'];
+async function veranoTabla(db) { await db.prepare("CREATE TABLE IF NOT EXISTS verano_cobros (ref TEXT PRIMARY KEY, ms INTEGER NOT NULL, fecha TEXT NOT NULL, hora TEXT NOT NULL, monto INTEGER NOT NULL DEFAULT 0, pago TEXT NOT NULL DEFAULT '', detalle TEXT NOT NULL DEFAULT '', por TEXT NOT NULL DEFAULT '', estado TEXT NOT NULL DEFAULT 'activa')").run(); }
+async function veranoLista(db) {
+  await veranoTabla(db);
+  return (await db.prepare("SELECT * FROM verano_cobros WHERE estado = 'activa' AND fecha >= ? ORDER BY ms DESC LIMIT 200").bind(ahoraChile(Date.now() - 30 * 86400000).fecha).all()).results
+    .map(x => ({ ref: x.ref, fecha: x.fecha, hora: x.hora, monto: x.monto, pago: x.pago, detalle: x.detalle, por: x.por }));
+}
+async function veranoAccion(env, q, d) {
+  if (!['admin', 'recepcion'].includes(q.rol)) throw err('Solo la recepción y los administradores inscriben en Verano.');
+  if (!env.CLAVE_WEB) throw err('Falta configurar la clave del Panel.');
+  const db = env.DB, op = d.op === 'inscribir' ? 'inscribir' : 'cotizar', yo = await quienNombre(env, q.email);
+  if (op === 'inscribir' && !VERANO_PAGOS.includes(d.pago) && Number(d.total) > 0) throw err('Elige cómo pagó.');
+  const t = v => String(v == null ? '' : v).trim().slice(0, 120);
+  const ap = d.apoderado || {};
+  const datos = { op, por: yo, clave: t(d.clave), pago: t(d.pago), total: Math.round(Number(d.total) || 0), codigo: t(d.codigo), acepta: !!d.acepta, correo: t(d.correo).toLowerCase(),
+    apoderado: { nombre: t(ap.nombre), rut: t(ap.rut), telefono: t(ap.telefono), emergenciaNombre: t(ap.emergenciaNombre), emergenciaTel: t(ap.emergenciaTel) },
+    alumnos: (Array.isArray(d.alumnos) ? d.alumnos : []).slice(0, 8).map(a => ({ nombre: t(a.nombre), nac: t(a.nac), nivel: t(a.nivel), modo: a.modo === 'mes' ? 'mes' : 'semana',
+      semanas: (Array.isArray(a.semanas) ? a.semanas : []).map(String).slice(0, 8), meses: (Array.isArray(a.meses) ? a.meses : []).map(String).slice(0, 2),
+      tabla: a.tabla ? 'arriendo' : '', traje: a.traje ? 'arriendo' : '', salud: t(a.salud) })) };
+  // JSON solo con caracteres ASCII (tildes y ñ como \uXXXX): así la firma calza igual en Cloudflare y en Apps Script.
+  const txt = JSON.stringify(datos).replace(/[\u007f-￿]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
+  const ts = String(Math.floor(Date.now() / 1000));
+  const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(env.CLAVE_WEB), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const firma = [...new Uint8Array(await crypto.subtle.sign('HMAC', k, new TextEncoder().encode('recepcion|' + ts + '|' + txt)))].map(b => b.toString(16).padStart(2, '0')).join('');
+  let j = null;
+  try { const r = await fetch(env.VERANO_API || VERANO_API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accion: 'recepcion', ts, firma, datos: txt }), redirect: 'follow' }); j = await r.json(); } catch (_) {}
+  if (!j) throw err('La planilla del Verano no respondió. Intenta de nuevo en un momento.');
+  if (!j.ok) throw err(j.error === 'Acción desconocida' ? 'Falta pegar el programa nuevo del Verano en la planilla (avísale a Isidora).' : j.error === 'Firma' ? 'No se pudo confirmar. Intenta de nuevo.' : j.error || 'No se pudo inscribir.');
+  if (op === 'inscribir' && j.ref) {
+    await veranoTabla(db);
+    const a = ahoraChile(), nombres = [...new Set((j.lineas || []).map(l => String(l.alumno || '').split(' ')[0]))].join(', ');
+    if (j.total > 0) await db.prepare('INSERT OR IGNORE INTO verano_cobros (ref, ms, fecha, hora, monto, pago, detalle, por) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').bind(j.ref, Date.now(), a.fecha, a.hora, j.total, datos.pago, 'Academia de Verano · ' + nombres, yo).run();
+    await anotar(db, q, 'verano inscrito ' + j.ref + ' ' + j.total + ' ' + datos.pago);
+    j.verano = await veranoLista(db);
+  }
+  return j;
 }
 
 /** Anota cómo pagaron una diferencia pendiente (POS, transferencia, efectivo, factura). */
@@ -2317,6 +2363,7 @@ export async function onRequest(context) {
     if (acc === 'tienda') return json(await tiendaAccion(env, q, d));
     if (acc === 'link') return json(await linkAccion(env, q, d, context));
     if (acc === 'cierre') return json(await cierreAccion(env, q, d));
+    if (acc === 'verano') return json(await veranoAccion(env, q, d));
     if (acc === 'tuu-control') { if (q.rol !== 'admin') throw err('Solo administradores.'); return json(Object.assign({ ok: true }, await tuuControl(env, /^\d{4}-\d{2}$/.test(String(d.mes || '')) ? d.mes : ahoraChile().fecha.slice(0, 7)))); }
     if (acc === 'notas') return json(await notasAccion(env, q, d));
     if (q.rol !== 'admin' && !(q.rol === 'recepcion' && ['editar', 'cancelar', 'datos', 'manual', 'saldo', 'pack', 'cobrar-clases'].includes(acc))) throw err('Solo un administrador puede hacer esto.');

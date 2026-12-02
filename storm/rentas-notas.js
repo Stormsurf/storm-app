@@ -19,6 +19,7 @@
     reloj: sv("<circle cx='12' cy='12' r='8.5'/><path d='M12 7.5V12l3 2'/>"),
     link: sv("<path d='M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1'/><path d='M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1'/>"),
     wa: `<svg viewBox='0 0 24 24' fill='currentColor'><path d='M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm5.6 14.1c-.2.7-1.4 1.3-2 1.4-.5.1-1.2.1-1.9-.1-.4-.1-1-.3-1.7-.6-3-1.3-4.9-4.3-5-4.5-.2-.2-1.2-1.6-1.2-3s.7-2.2 1-2.5c.3-.3.6-.4.8-.4h.6c.2 0 .4 0 .6.5l.9 2.1c.1.2.1.4 0 .5l-.3.5-.4.5c-.1.1-.3.3-.1.6.2.3.8 1.3 1.6 2.1 1.1 1 2.1 1.3 2.4 1.4.3.2.5.1.6-.1l.9-1.1c.2-.3.4-.2.7-.1l2 1c.3.1.5.2.5.3.1.2.1.7-.1 1.4Z'/></svg>`,
+    sol: sv("<circle cx='12' cy='12' r='4'/><path d='M12 2.5v2M12 19.5v2M4.6 4.6 6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4'/>"),
     alerta: sv("<path d='M12 3 2.5 20h19L12 3Z'/><path d='M12 10v4.5M12 17.5v.01'/>"),
     nota: sv("<path d='M5 4h14v12l-4 4H5z'/><path d='M15 20v-4h4M8.5 9h7M8.5 12.5h5'/>")
   };
@@ -137,6 +138,26 @@
   .rn-ok2 .rn-big{width:72px;height:72px;border-radius:50%;background:#2f9a6a;color:#fff;display:grid;place-items:center;font-size:3.4rem;font-weight:700;margin:0}
   .rn-ok2 .rn-cf .rn-go{max-width:none}
   .rn-go.ter{background:none;color:#0f6e74;border:1.5px dashed rgba(15,110,116,.45);margin-top:8px;padding:11px;font-size:1.4rem}
+  /* Inscribir en Verano (Isidora 2-12) */
+  .rn-go.ver{background:#FADF70;color:#3B2610;margin-top:8px}.rn-go.ver svg{stroke-width:2}
+  .rv-sub{margin:0;font-size:1.3rem;color:#6d6c68}.rn-back~.rv-sub{margin-left:44px}
+  .rv-n{border:1px solid var(--line);border-radius:16px;padding:12px;margin-top:10px;background:#fffdf4}
+  .rv-n .rn-in:first-of-type{margin-top:4px}
+  .rv-hd{display:flex;align-items:center;justify-content:space-between;gap:8px}.rv-hd .rn-q{margin:2px 0 0}
+  .rv-l{display:block;font-size:1.2rem;color:#6d6c68;margin:12px 2px 6px}
+  .rv-n .rn-ch button{padding:9px 13px;font-size:1.35rem}
+  .rv-sem{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+  .rv-sem button{border:1.5px solid var(--line);background:#fff;border-radius:12px;padding:8px 4px;font:inherit;font-size:1.25rem;font-weight:600;color:var(--ink);cursor:pointer;line-height:1.2}
+  .rv-sem button small{display:block;font-weight:400;font-size:1.1rem;color:#8a8986}
+  .rv-sem button.on{background:#0f6e74;border-color:#0f6e74;color:#fff}.rv-sem button.on small{color:#d7eeee}
+  .rv-g{display:grid;grid-template-columns:1fr 1fr;gap:0 8px}.rv-g .w{grid-column:1/-1}
+  .rv-li{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);font-size:1.4rem}.rv-li:last-child{border-bottom:0}
+  .rv-li small{display:block;color:#6d6c68;font-size:1.2rem;margin-top:2px}.rv-li b{white-space:nowrap}
+  .rv-tuu{background:#F3F8F8;border-radius:14px;padding:12px 14px;margin-top:12px;font-size:1.35rem;line-height:1.45}
+  .rv-tuu b{white-space:nowrap}
+  .rv-ok{display:flex;gap:10px;align-items:flex-start;margin-top:14px;font-size:1.35rem;line-height:1.4;cursor:pointer}.rv-ok input{width:22px;height:22px;flex:none;margin-top:1px}
+  .rv-doc{margin-top:8px;border:1px solid var(--line);border-radius:12px;padding:4px 12px;max-height:240px;overflow:auto;font-size:1.25rem;line-height:1.45;color:#55544f}
+  .rv-doc h3{font-size:1.3rem;margin:10px 0 4px}.rv-doc ol{padding-left:18px;margin:0}
   .rn-ops{display:grid;gap:8px}
   .rn-op{display:flex;align-items:center;gap:10px;width:100%;border:1.5px solid var(--line);background:#fff;border-radius:16px;padding:12px 14px;font:inherit;text-align:left;color:var(--ink);cursor:pointer}
   .rn-op i{flex:none;width:24px;height:24px;border-radius:7px;border:1.5px solid var(--line);display:grid;place-items:center;font-style:normal;font-size:1.4rem;color:#fff}
@@ -256,6 +277,8 @@
     const nT = af.reduce((s, x) => s + x.tablas + (x.fibras || 0), 0), nJ = af.reduce((s, x) => s + x.trajes, 0);
     const vHoy = (R.ventas || []).filter(v => v.fecha === hoy());
     let h = `<div class='rn'><div class='rn-2'><button class='rn-go' data-rnnueva>${sv("<path d='M12 5v14M5 12h14'/>")}Nueva renta</button><button class='rn-go sec' data-tienda>${ICO.carro}Cobrar</button></div>
+      ${veranoAbierto() ? `<button class='rn-go ver' data-verano>${ICO.sol}Inscribir en Verano</button>` : ''}
+      ${veranoHoy()}
       ${linksH()}
       <p class='rn-h'>Afuera ahora ${af.length ? `<em>${[nT ? nT + (nT === 1 ? ' tabla' : ' tablas') : '', nJ ? nJ + (nJ === 1 ? ' traje' : ' trajes') : ''].filter(Boolean).join(' · ')}</em>` : ''}</p>
       ${af.length ? af.map(tarjeta).join('') : `<div class='rn-vacio'>No hay tablas ni trajes afuera. 🌊</div>`}`;
@@ -273,6 +296,7 @@
     elR.innerHTML = h;
     elR.querySelector('[data-rnnueva]').onclick = () => abrirNueva();
     elR.querySelector('[data-tienda]').onclick = () => abrirTienda();
+    const bv = elR.querySelector('[data-verano]'); if (bv) bv.onclick = () => abrirVerano();
     elR.querySelectorAll('[data-lk]').forEach(b => b.onclick = () => accionLink(b.dataset.lk, b.dataset.r, b));
     elR.querySelector('[data-cierre]').onclick = () => abrirCierre();
     const vb = elR.querySelector('[data-vborrar]'); if (vb) vb.onclick = () => borrarVenta();
@@ -526,6 +550,145 @@
     const w = hoja(`<h2>¿Cuál borro?</h2>${vHoy.map(v => `<button class='rn-v' data-id='${esc(v.id)}' style='width:100%;font:inherit;cursor:pointer;text-align:left'><span>${esc(v.detalle)}<small>${esc(v.hora)} · ${esc(pagoT(v.pago))}</small></span><b>${clp(v.monto)}</b></button>`).join('')}`);
     w.onclick = async e => { if (e.target === w || e.target.closest('.rn-x')) return w.remove(); const b = e.target.closest('[data-id]'); if (b && confirm('¿Borrar esta venta?') && await hacer('tienda', { op: 'borrar', id: b.dataset.id }, b)) w.remove(); };
   }
+  // ---------- Inscribir en Verano (Isidora 2-12) ----------
+  // La recepcionista inscribe desde el PC y cobra con la máquina Tuu o en efectivo. El total lo calcula el programa del Verano
+  // (mismos precios, códigos, hermanos y cupos que la web) y la inscripción queda en la planilla igual que una de la web.
+  const VER_FIN = '2027-02-26';
+  const VER_SEM = [['s1', '4-8 ene'], ['s2', '11-15 ene'], ['s3', '18-22 ene'], ['s4', '25-29 ene'], ['s5', '1-5 feb'], ['s6', '8-12 feb'], ['s7', '15-19 feb'], ['s8', '22-26 feb']];
+  const VER_MES = [['m1', 'Enero'], ['m2', 'Febrero']];
+  const VER_NIV = ['Kids', 'Iniciante', 'Progress', 'Intermedio', 'Avanzado', 'Federados'];
+  const veranoAbierto = () => hoy() <= VER_FIN;
+  function veranoHoy() {
+    const l = ((R && R.verano) || []).filter(x => x.fecha === hoy()); if (!l.length) return '';
+    return `<p class='rn-h'>Inscritos hoy en Verano <em>${clp(l.reduce((t, x) => t + x.monto, 0))}</em></p>` + l.map(x => `<div class='rn-v'><span>${esc(x.detalle)}<small>${esc(x.hora)} · ${esc(x.pago)}${x.por ? ' · ' + esc(x.por) : ''}</small></span><b>${clp(x.monto)}</b></div>`).join('');
+  }
+  let autTxt = null;
+  const cargarAut = () => autTxt || (autTxt = new Promise(ok => { if (window.STORM_AUT) return ok(); const sc = document.createElement('script'); sc.src = '/autorizacion/textos.js?v=1'; sc.onload = sc.onerror = () => ok(); document.head.appendChild(sc); }));
+  function abrirVerano() {
+    const nino = () => ({ nombre: '', nac: '', nivel: '', modo: 'semana', semanas: [], meses: [], tabla: false, traje: false, salud: '' });
+    const v = { ninos: [nino()], ap: { nombre: '', rut: '', telefono: '', correo: '', emergenciaNombre: '', emergenciaTel: '' }, codigo: '', paso: 'datos', c: null, pago: '', acepta: false, verDoc: false,
+      clave: Date.now().toString(36) + Math.random().toString(36).slice(2, 8) };
+    const w = document.createElement('div'); w.className = 'rn-f'; document.body.appendChild(w);
+    cargarAut();
+    const escrito = () => v.ninos.some(n => n.nombre.trim() || n.nivel) || v.ap.nombre.trim() || v.ap.correo.trim();
+    const cerrar = () => { if (v.paso !== 'listo' && escrito() && !confirm('¿Descartar esta inscripción? No se ha guardado.')) return; w.remove(); };
+    const fed = n => n.nivel === 'Federados';
+    const inp = (id, val, ph, extra) => `<input class='rn-in' data-f='${id}' value='${esc(val)}' placeholder='${esc(ph)}'${extra || ''}>`;
+    const payload = () => ({ alumnos: v.ninos.map(n => ({ nombre: n.nombre, nac: n.nac, nivel: n.nivel, modo: n.modo, semanas: fed(n) ? n.semanas.filter(s => ['s1', 's2', 's3', 's4'].includes(s)) : n.semanas, meses: fed(n) ? n.meses.filter(m => m === 'm1') : n.meses, tabla: !fed(n) && n.tabla, traje: !fed(n) && n.traje, salud: n.salud })),
+      apoderado: { nombre: v.ap.nombre, rut: v.ap.rut, telefono: v.ap.telefono, emergenciaNombre: v.ap.emergenciaNombre, emergenciaTel: v.ap.emergenciaTel }, correo: v.ap.correo.trim(), codigo: v.codigo.trim() });
+    function ninoH(n, i) {
+      const sem = fed(n) ? VER_SEM.slice(0, 4) : VER_SEM, mes = fed(n) ? VER_MES.slice(0, 1) : VER_MES;
+      return `<div class='rv-n'><div class='rv-hd'><p class='rn-q'>${v.ninos.length > 1 ? 'Niño o niña ' + (i + 1) : 'Niño o niña'}</p>${v.ninos.length > 1 ? `<button class='rn-lk rojo' data-quitar='${i}'>Quitar</button>` : ''}</div>
+        ${inp('n' + i + '.nombre', n.nombre, 'Nombre y apellido', " autocomplete='off'")}
+        <label class='rv-l'>Fecha de nacimiento</label><input class='rn-in' style='margin-top:0' type='date' data-f='n${i}.nac' value='${esc(n.nac)}' min='2005-01-01' max='2023-12-31'>
+        <label class='rv-l'>Nivel</label><div class='rn-ch'>${VER_NIV.map(x => `<button class='${n.nivel === x ? 'on' : ''}' data-nv='${i}|${x}'>${x}</button>`).join('')}</div>
+        <label class='rv-l'>¿Cuánto viene?</label><div class='rn-ch dos'><button class='${n.modo === 'semana' ? 'on' : ''}' data-modo='${i}|semana'>Por semana</button><button class='${n.modo === 'mes' ? 'on' : ''}' data-modo='${i}|mes'>Mes completo</button></div>
+        ${n.modo === 'semana' ? `<div class='rv-sem' style='margin-top:8px'>${sem.map(([k, t], j) => `<button class='${n.semanas.includes(k) ? 'on' : ''}' data-sem='${i}|${k}'>Semana ${j + 1}<small>${t}</small></button>`).join('')}</div>`
+          : `<div class='rn-ch dos' style='margin-top:8px'>${mes.map(([k, t]) => `<button class='${n.meses.includes(k) ? 'on' : ''}' data-mes='${i}|${k}'>${t}</button>`).join('')}</div>`}
+        ${fed(n) ? `<p style='font-size:1.2rem;color:#8a8986;margin:6px 2px 0'>Federados: solo enero.</p>` : `<label class='rv-l'>Arrienda (opcional)</label><div class='rn-ch'><button class='${n.tabla ? 'on' : ''}' data-arr='${i}|tabla'>Tabla</button><button class='${n.traje ? 'on' : ''}' data-arr='${i}|traje'>Traje</button></div>`}
+        ${inp('n' + i + '.salud', n.salud, 'Salud o alergias (opcional)', " autocomplete='off'")}</div>`;
+    }
+    function datos(err) {
+      v.paso = 'datos';
+      w.innerHTML = `<div class='rn-cart'><div class='rn-ch2'><h2>Inscribir en Verano</h2><button class='rn-x' aria-label='Cerrar'>✕</button><p class='rv-sub'>Academia de Verano 2027 · lun, mar, jue y vie</p></div>
+        <div class='rn-cb'>${v.ninos.map(ninoH).join('')}
+          <button class='rn-go ter' data-otro>+ Otro hermano o hermana</button>
+          <p class='rn-q'>Apoderado</p>
+          <div class='rv-g'><div class='w'>${inp('ap.nombre', v.ap.nombre, 'Nombre y apellido', " autocomplete='off'")}</div>
+            <div>${inp('ap.rut', v.ap.rut, 'RUT', " autocomplete='off'")}</div><div>${inp('ap.telefono', v.ap.telefono, 'Teléfono', " type='tel' autocomplete='off'")}</div>
+            <div class='w'>${inp('ap.correo', v.ap.correo, 'Correo (le llega el comprobante y entra a Mi clase)', " type='email' autocomplete='off'")}</div></div>
+          <p class='rn-q'>Contacto de emergencia</p>
+          <div class='rv-g'><div>${inp('ap.emergenciaNombre', v.ap.emergenciaNombre, 'Nombre', " autocomplete='off'")}</div><div>${inp('ap.emergenciaTel', v.ap.emergenciaTel, 'Teléfono', " type='tel' autocomplete='off'")}</div></div>
+          <p class='rn-q'>Código de descuento (si tiene)</p>
+          ${inp('codigo', v.codigo, 'Ej: STORM-APELLIDO', " autocomplete='off' style='text-transform:uppercase'")}
+          <p class='rn-err'>${esc(err || '')}</p></div>
+        <div class='rn-cf'><div class='rn-tt'><small>${v.ninos.length === 1 ? '1 niño o niña' : v.ninos.length + ' niños'}</small></div><button class='rn-go' data-total>Ver total</button></div></div>`;
+      if (err) { const e = w.querySelector('.rn-err'); e.scrollIntoView({ block: 'center' }); }
+    }
+    function leer() {
+      w.querySelectorAll('[data-f]').forEach(el => { const [a, k] = el.dataset.f.split('.'); if (a === 'ap') v.ap[k] = el.value; else if (a === 'codigo') v.codigo = el.value; else { const n = v.ninos[+a.slice(1)]; if (n) n[k] = el.value; } });
+    }
+    function falta() {
+      for (let i = 0; i < v.ninos.length; i++) {
+        const n = v.ninos[i], q = v.ninos.length > 1 ? ' (niño o niña ' + (i + 1) + ')' : '';
+        if (n.nombre.trim().split(/\s+/).length < 2) return ['n' + i + '.nombre', 'Escribe nombre y apellido' + q + '.'];
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(n.nac)) return ['n' + i + '.nac', 'Falta la fecha de nacimiento' + q + '.'];
+        if (!n.nivel) return ['', 'Elige el nivel' + q + '.'];
+        if (!payload().alumnos[i][n.modo === 'mes' ? 'meses' : 'semanas'].length) return ['', 'Elige ' + (n.modo === 'mes' ? 'el mes' : 'al menos una semana') + q + '.'];
+      }
+      if (v.ap.nombre.trim().split(/\s+/).length < 2) return ['ap.nombre', 'Escribe nombre y apellido del apoderado.'];
+      if (!v.ap.rut.trim()) return ['ap.rut', 'Falta el RUT del apoderado.'];
+      if (v.ap.telefono.replace(/\D/g, '').length < 8) return ['ap.telefono', 'Revisa el teléfono del apoderado.'];
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.ap.correo.trim())) return ['ap.correo', 'Revisa el correo del apoderado.'];
+      if (!v.ap.emergenciaNombre.trim() || v.ap.emergenciaTel.replace(/\D/g, '').length < 8) return [v.ap.emergenciaNombre.trim() ? 'ap.emergenciaTel' : 'ap.emergenciaNombre', 'Falta el contacto de emergencia (nombre y teléfono).'];
+      return null;
+    }
+    const porNino = () => { const o = []; (v.c.lineas || []).forEach(l => { let x = o.find(y => y.alumno === l.alumno); if (!x) o.push(x = { alumno: l.alumno, nivel: l.nivel, periodos: [], monto: 0, arriendo: 0, desc: 0, tabla: l.tabla, traje: l.traje }); x.periodos.push(l.periodo.replace(/ \(.*\)/, '')); x.monto += l.monto; x.arriendo += l.arriendo; x.desc += l.descuento; }); return o; };
+    function cobro(err) {
+      v.paso = 'cobro';
+      const c = v.c, ns = porNino(), acad = ns.reduce((t, x) => t + x.monto, 0), arr = ns.reduce((t, x) => t + x.arriendo, 0), gratis = c.total <= 0;
+      const T = window.STORM_AUT && window.STORM_AUT.verano;
+      const listoOk = v.acepta && (gratis || v.pago);
+      w.innerHTML = `<div class='rn-cart'><div class='rn-ch2'><button class='rn-back' data-volver aria-label='Volver'>‹</button><h2>${clp(c.total)}</h2><button class='rn-x' aria-label='Cerrar'>✕</button><p class='rv-sub'>${esc(ns.map(x => x.alumno.split(' ')[0]).join(' y '))} · Academia de Verano</p></div>
+        <div class='rn-cb'><div class='rn-cl' style='padding:2px 14px;margin-top:8px'>
+          ${ns.map(x => `<div class='rv-li'><span><b style='white-space:normal'>${esc(x.alumno)}</b><small>${esc(x.nivel)} · ${esc(x.periodos.join(', '))}${x.tabla || x.traje ? ' · arrienda ' + [x.tabla ? 'tabla' : '', x.traje ? 'traje' : ''].filter(Boolean).join(' y ') : ''}${x.desc ? ' · descuento ' + clp(x.desc) : ''}</small></span><b>${clp(x.monto + x.arriendo)}</b></div>`).join('')}
+          ${c.codigo ? `<div class='rv-li'><span>${esc(/^HERMANOS/.test(c.codigo) ? 'Descuento hermanos 5%' : 'Código ' + c.codigo)}</span><b>✓</b></div>` : ''}</div>
+          ${gratis ? `<div class='rv-tuu'>Sin cobro (beca completa). Solo toca Inscribir.</div>` : `<p class='rn-q'>¿Cómo paga?</p>
+          <div class='rn-pm chico'>${[['POS', ICO.tarjeta], ['Efectivo', ICO.billete]].map(([k, ic]) => `<button class='${v.pago === k ? 'on' : ''}' data-vp='${k}'>${ic}<span>${k}</span></button>`).join('')}</div>
+          ${v.pago ? `<div class='rv-tuu'>${v.pago === 'POS' ? 'Cobra' : 'Recibe el efectivo y pásalo'} en la máquina Tuu${v.pago === 'Efectivo' ? ' como efectivo' : ''}, con el catálogo:<br>Academia de Verano <b>${clp(acad)}</b>${arr ? `<br>Arriendo <b>${clp(arr)}</b>` : ''}<br>${v.pago === 'POS' ? 'Cuando salga aprobado, toca Inscribir.' : 'Entrega la boleta y toca Inscribir.'}</div>` : ''}`}
+          <p class='rn-q'>Autorización</p>
+          <button class='rn-lk' data-doc style='padding-left:2px'>${v.verDoc ? 'Ocultar los términos' : 'Leer los términos y la exención de responsabilidad'}</button>
+          ${v.verDoc && T ? `<div class='rv-doc'><p>${esc(T.intro)}</p>${T.secciones.map(([h, ps]) => `${h ? `<h3>${esc(h)}</h3>` : ''}<ol>${ps.map(p => `<li>${esc(p)}</li>`).join('')}</ol>`).join('')}<p>${esc(T.cierre)}</p></div>` : ''}
+          <label class='rv-ok'><input type='checkbox' data-acepta ${v.acepta ? 'checked' : ''}><span>El apoderado leyó y acepta los términos y la exención de responsabilidad, y autoriza a ${esc(ns.length > 1 ? 'sus hijos' : 'su hijo o hija')} a participar.</span></label>
+          <p class='rn-err'>${esc(err || '')}</p></div>
+        <div class='rn-cf'><div class='rn-tt'><small>${gratis ? 'Beca' : v.pago ? (v.pago === 'POS' ? 'Con POS' : 'En efectivo') : 'Elige cómo paga'}</small><b>${clp(c.total)}</b></div><button class='rn-go' data-inscribir ${listoOk ? '' : 'disabled'}>Inscribir</button></div></div>`;
+      if (err) w.querySelector('.rn-err').scrollIntoView({ block: 'center' });
+    }
+    function listo(r) {
+      v.paso = 'listo';
+      const ns = [...new Set((r.lineas || []).map(l => l.alumno))];
+      w.innerHTML = `<div class='rn-cart rn-ok2'><div class='rn-cb'><div class='rn-big'>✓</div><h2>¡Inscrito en Verano!</h2><p>${esc(ns.join(' y '))}</p><p>${clp(r.total)}${r.total > 0 ? ' · ' + esc(v.pago) : ''}</p>
+        <p class='rn-res' style='text-align:center'>Le llegó el comprobante a ${esc(r.correo || v.ap.correo)}. Con ese correo entra a Mi clase.</p></div><div class='rn-cf'><button class='rn-go' data-fin>Listo</button></div></div>`;
+    }
+    w.addEventListener('input', e => { const el = e.target.closest('[data-f]'); if (el) leer(); });
+    w.addEventListener('change', e => { if (e.target.matches('[data-acepta]')) { v.acepta = e.target.checked; const b = w.querySelector('[data-inscribir]'); if (b) b.disabled = !(v.acepta && (v.c.total <= 0 || v.pago)); } else if (e.target.closest('[data-f]')) leer(); });
+    w.onclick = async e => {
+      if (e.target === w || e.target.closest('.rn-x')) return cerrar();
+      const b = e.target.closest('button'); if (!b || b.disabled) return;
+      if (b.dataset.fin !== undefined) return w.remove();
+      if (v.paso === 'datos') leer();
+      const [i, val] = String(b.dataset.nv || b.dataset.modo || b.dataset.sem || b.dataset.mes || b.dataset.arr || '').split('|'), n = v.ninos[+i];
+      const y = () => { const cb = w.querySelector('.rn-cb'); return cb ? cb.scrollTop : 0; }, rep = () => { const t = y(); datos(); w.querySelector('.rn-cb').scrollTop = t; };
+      if (b.dataset.nv) { n.nivel = val; return rep(); }
+      if (b.dataset.modo) { n.modo = val; return rep(); }
+      if (b.dataset.sem) { n.semanas = n.semanas.includes(val) ? n.semanas.filter(x => x !== val) : n.semanas.concat(val).sort(); return rep(); }
+      if (b.dataset.mes) { n.meses = n.meses.includes(val) ? n.meses.filter(x => x !== val) : n.meses.concat(val).sort(); return rep(); }
+      if (b.dataset.arr) { n[val] = !n[val]; return rep(); }
+      if (b.dataset.otro !== undefined) { const ult = v.ninos[v.ninos.length - 1]; const x = nino(); x.modo = ult.modo; x.semanas = ult.semanas.slice(); x.meses = ult.meses.slice(); v.ninos.push(x); rep(); const ins = w.querySelectorAll(`[data-f='n${v.ninos.length - 1}.nombre']`)[0]; if (ins) { ins.scrollIntoView({ block: 'center' }); ins.focus(); } return; }
+      if (b.dataset.quitar) { v.ninos.splice(+b.dataset.quitar, 1); return rep(); }
+      if (b.dataset.volver !== undefined) return datos();
+      if (b.dataset.doc !== undefined) { await cargarAut(); v.verDoc = !v.verDoc; const t = y(); cobro(); w.querySelector('.rn-cb').scrollTop = t; return; }
+      if (b.dataset.vp) { v.pago = b.dataset.vp; const t = y(); cobro(); w.querySelector('.rn-cb').scrollTop = t; return; }
+      if (b.dataset.total !== undefined) {
+        const f = falta();
+        if (f) { datos(f[1]); if (f[0]) { const el = w.querySelector(`[data-f='${f[0]}']`); if (el) { el.scrollIntoView({ block: 'center' }); el.focus(); } } return; }
+        b.disabled = true; b.textContent = 'Calculando…';
+        try { v.c = await post(Object.assign({ accion: 'verano', op: 'cotizar' }, payload())); v.pago = v.c.total > 0 ? v.pago : ''; cobro(); }
+        catch (x) { datos(x.message); }
+        return;
+      }
+      if (b.dataset.inscribir !== undefined) {
+        w.querySelectorAll('button').forEach(x => x.disabled = true); b.textContent = 'Inscribiendo…';
+        try {
+          const r = await post(Object.assign({ accion: 'verano', op: 'inscribir', pago: v.c.total > 0 ? v.pago : '', total: v.c.total, acepta: v.acepta, clave: v.clave }, payload()));
+          if (R && r.verano) { R.verano = r.verano; guardarCache(); pintar(); alCambiar(); }
+          listo(r);
+        } catch (x) { cobro(x.message); }
+      }
+    };
+    datos();
+  }
+
   // ---------- Cierre del día: se cuenta la caja y se compara con lo anotado ----------
   async function abrirCierre() {
     const w = hoja(`<h2>Cierre del día</h2><div class='pn-skel'></div>`);
