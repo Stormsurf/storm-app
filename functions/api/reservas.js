@@ -50,6 +50,7 @@ const AJUSTES_BASE = {
     extra: [{ instructor: 'Diego', dia: 3, desde: '08:00', hasta: '14:00' }, // y en enero también lunes y viernes hasta las 14:00
       { instructor: 'Diego', dia: 1, meses: [1], desde: '08:00', hasta: '14:00' }, { instructor: 'Diego', dia: 5, meses: [1], desde: '08:00', hasta: '14:00' }] },
   cerrados: ['2026-12-25'], // días que Storm no abre (Isidora 3-12): los clientes no pueden reservar por la app ni la web; ella sí puede anotar a mano
+  abreDesde: { '2027-01-01': '10:30' }, // días que la primera clase para reservar parte más tarde (Isidora 3-12: el 1 de enero desde las 10:30); a mano sí se puede antes
   horasLink: 24,         // reservas anotadas a mano con link de pago: horas que se guarda el horario        // se juntan las clases en el mismo instructor hasta 2 seguidas
   lugar: 'Playa de Matanzas',
   pack: { clases: 5, descuento: 10, meses: 1 }, // pack (meses: se usa dentro de 1 mes desde que se paga, Isidora 21-11) de clases particulares (Isidora 16-11): 5 clases con 10% de descuento, sin vencimiento por ahora
@@ -275,6 +276,7 @@ async function estadoAgenda(db, a, desde, hasta) {
 function permitido(a, fecha, hora, ahora = ahoraChile()) {
   const ya = minLocal(ahora.fecha, ahora.hora), clase = minLocal(fecha, hora);
   if ((a.cerrados || []).includes(fecha)) return false;
+  if ((a.abreDesde || {})[fecha] && aMin(hora) < aMin(a.abreDesde[fecha])) return false;
   if (clase - ya < a.minHoras * 60) return false;
   if (clase > minLocal(sumarDias(ahora.fecha, a.diasAdelante), '23:59')) return false;
   if (aMin(hora) < aMin(a.horaTarde) && ya > minLocal(sumarDias(fecha, -1), a.cierreNoche)) return false;
