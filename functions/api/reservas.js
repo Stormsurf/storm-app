@@ -1648,11 +1648,11 @@ async function cierreAccion(env, q, d) {
 }
 
 // ---------- Inscribir en Verano desde la recepción (Isidora 2-12) ----------
-// La recepcionista inscribe desde el PC y cobra con la máquina Tuu (POS) o en efectivo. El programa de la planilla Verano calcula el total
+// La recepcionista inscribe desde el PC y cobra con la máquina Tuu (POS), en efectivo o por transferencia. El programa de la planilla Verano calcula el total
 // (precios, códigos, hermanos, cupos y derecho de admisión) y anota la inscripción igual que una de la web (Pagos + Inscripciones + correo).
 // Aquí queda el cobro (tabla verano_cobros) para que calce el Cierre del día. En Finanzas el Verano se sigue leyendo de su planilla.
 const VERANO_API = 'https://script.google.com/macros/s/AKfycbzSHDu8whWWNwq-EFwaWqwKOtyU5pnyPuixutUI8sd5twFaTjDibN11TA3bMH_UddTo/exec';
-const VERANO_PAGOS = ['POS', 'Efectivo'];
+const VERANO_PAGOS = ['POS', 'Efectivo', 'Transferencia']; // Isidora 3-12: también transferencia
 async function veranoTabla(db) { await db.prepare("CREATE TABLE IF NOT EXISTS verano_cobros (ref TEXT PRIMARY KEY, ms INTEGER NOT NULL, fecha TEXT NOT NULL, hora TEXT NOT NULL, monto INTEGER NOT NULL DEFAULT 0, pago TEXT NOT NULL DEFAULT '', detalle TEXT NOT NULL DEFAULT '', por TEXT NOT NULL DEFAULT '', estado TEXT NOT NULL DEFAULT 'activa')").run(); }
 async function veranoLista(db) {
   await veranoTabla(db);
