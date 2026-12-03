@@ -49,6 +49,7 @@ const AJUSTES_BASE = {
   verano: { meses: [1, 2], inicio: '2027-01-04', fin: '2027-02-26', dias: [1, 2, 4, 5], desde: '09:00', hasta: '12:00', solo: ['Christopher'], cambios: { '09:00': '09:30', '10:30': '11:00' },
     extra: [{ instructor: 'Diego', dia: 3, desde: '08:00', hasta: '14:00' }, // y en enero también lunes y viernes hasta las 14:00
       { instructor: 'Diego', dia: 1, meses: [1], desde: '08:00', hasta: '14:00' }, { instructor: 'Diego', dia: 5, meses: [1], desde: '08:00', hasta: '14:00' }] },
+  cerrados: ['2026-12-25'], // días que Storm no abre (Isidora 3-12: el 25 de diciembre no hay clases): nadie puede reservar ni anotar a mano
   horasLink: 24,         // reservas anotadas a mano con link de pago: horas que se guarda el horario        // se juntan las clases en el mismo instructor hasta 2 seguidas
   lugar: 'Playa de Matanzas',
   pack: { clases: 5, descuento: 10, meses: 1 }, // pack (meses: se usa dentro de 1 mes desde que se paga, Isidora 21-11) de clases particulares (Isidora 16-11): 5 clases con 10% de descuento, sin vencimiento por ahora
@@ -193,8 +194,11 @@ function soloNivel(a, nivel) {
 /** Academia Anual (todos los instructores) y horas fijas de cada uno (talleres, etc.). */
 async function leerOcupaciones(db, desde, hasta, a, ins) {
   const { results } = await db.prepare("SELECT * FROM ocupaciones WHERE fecha = '' OR fecha BETWEEN ? AND ?").bind(desde, hasta).all();
-  return results.concat(ocupacionesVerano(a, ins, desde, hasta));
+  return results.concat(ocupacionesVerano(a, ins, desde, hasta), ocupacionesCerrado(a, desde, hasta));
 }
+/** Días cerrados (ajustes.cerrados): todo el día ocupado para todos los instructores. */
+const ocupacionesCerrado = (a, desde, hasta) => ((a && a.cerrados) || []).filter(f => esFecha(f) && f >= desde && f <= hasta)
+  .map(f => ({ origen: 'cerrado', instructor: '*', fecha: f, dia: -1, desde: '00:00', hasta: '23:59', motivo: 'Storm cerrado' }));
 /** Academia de Verano: cada día de academia bloquea a todos los instructores, menos a los que dan particulares en ese rato (verano.solo). */
 function ocupacionesVerano(a, ins, desde, hasta) {
   const v = a && a.verano, out = [];

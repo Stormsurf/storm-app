@@ -347,7 +347,7 @@
   // Semana tipo: compromisos que se repiten ese día de la semana (horas fijas como Adultos o el taller municipal,
   // y la Academia Anual de las próximas 2 semanas). Esas horas salen bloqueadas para que nadie se confunda.
   const fijoSemana = (inst, d, hora) => { const ini = aMin(hora), f = ini + E.duracion, hasta = sumar(E.hoy, 13);
-    const o = (E.ocupaciones || []).find(o => o.origen !== 'vacaciones' && leToca(o, inst)
+    const o = (E.ocupaciones || []).find(o => o.origen !== 'vacaciones' && o.origen !== 'cerrado' && leToca(o, inst)
       && (o.fecha ? o.fecha >= E.hoy && o.fecha <= hasta && dsem(o.fecha) === d : o.dia === d) && aMin(o.desde) < f && aMin(o.hasta) > ini);
     return o ? o.motivo || 'Ocupado' : ''; };
   const vacDe = inst => (E.vacaciones || []).filter(v => v.instructor === inst);
