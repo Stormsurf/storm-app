@@ -49,6 +49,8 @@ const AJUSTES_BASE = {
   verano: { meses: [1, 2], inicio: '2027-01-04', fin: '2027-02-26', dias: [1, 2, 4, 5], desde: '09:00', hasta: '12:00', solo: ['Christopher'], cambios: { '09:00': '09:30', '10:30': '11:00' },
     extra: [{ instructor: 'Diego', dia: 3, desde: '08:00', hasta: '14:00' }, // y en enero también lunes y viernes hasta las 14:00
       { instructor: 'Diego', dia: 1, meses: [1], desde: '08:00', hasta: '14:00' }, { instructor: 'Diego', dia: 5, meses: [1], desde: '08:00', hasta: '14:00' }] },
+  cerrados: ['2026-12-25'], // días que Storm no abre (Isidora 3-12): los clientes no pueden reservar por la app ni la web; ella sí puede anotar a mano
+  abreDesde: { '2027-01-01': '10:30' }, // días que la primera clase para reservar parte más tarde (Isidora 3-12: el 1 de enero desde las 10:30); a mano sí se puede antes
   horasLink: 24,         // reservas anotadas a mano con link de pago: horas que se guarda el horario        // se juntan las clases en el mismo instructor hasta 2 seguidas
   lugar: 'Playa de Matanzas',
   pack: { clases: 5, descuento: 10, meses: 1 }, // pack (meses: se usa dentro de 1 mes desde que se paga, Isidora 21-11) de clases particulares (Isidora 16-11): 5 clases con 10% de descuento, sin vencimiento por ahora
@@ -195,6 +197,8 @@ async function leerOcupaciones(db, desde, hasta, a, ins) {
   const { results } = await db.prepare("SELECT * FROM ocupaciones WHERE fecha = '' OR fecha BETWEEN ? AND ?").bind(desde, hasta).all();
   return results.concat(ocupacionesVerano(a, ins, desde, hasta));
 }
+/** Días cerrados (ajustes.cerrados): los clientes no pueden reservar por la app ni la web; desde la Agenda sí se puede anotar y mover. */
+const noCerrado = (a, fecha) => { if (((a && a.cerrados) || []).includes(fecha)) throw err('El ' + fechaLarga(fecha) + ' Storm está cerrado. Elige otro día.'); };
 /** Academia de Verano: cada día de academia bloquea a todos los instructores, menos a los que dan particulares en ese rato (verano.solo). */
 function ocupacionesVerano(a, ins, desde, hasta) {
   const v = a && a.verano, out = [];
@@ -271,6 +275,8 @@ async function estadoAgenda(db, a, desde, hasta) {
 /** ¿Se puede reservar ese horario ahora? (anticipación y nunca de noche para la mañana) */
 function permitido(a, fecha, hora, ahora = ahoraChile()) {
   const ya = minLocal(ahora.fecha, ahora.hora), clase = minLocal(fecha, hora);
+  if ((a.cerrados || []).includes(fecha)) return false;
+  if ((a.abreDesde || {})[fecha] && aMin(hora) < aMin(a.abreDesde[fecha])) return false;
   if (clase - ya < a.minHoras * 60) return false;
   if (clase > minLocal(sumarDias(ahora.fecha, a.diasAdelante), '23:59')) return false;
   if (aMin(hora) < aMin(a.horaTarde) && ya > minLocal(sumarDias(fecha, -1), a.cierreNoche)) return false;
@@ -377,10 +383,11 @@ async function guardarReserva(db, a, r, hastaMs) {
 }
 const limpiarRetenciones = db => db.prepare('DELETE FROM bloques WHERE hasta > 0 AND hasta < ?').bind(Date.now()).run();
 
-async function reservar(env, d, ctx) {
+async function reservar(env, d, ctx, varias) {
   const db = env.DB, a = await ajustes(db);
   const fecha = String(d.fecha || ''), hora = normHora(d.hora);
   if (!esFecha(fecha) || !hora || !horasDia(a, fecha).includes(hora)) throw err('Elige un día y un horario.');
+  noCerrado(a, fecha);
   // Agendar con su pack (link personal): mismas personas del pack, sin pagar.
   const conPack = d.pack && d.pack !== 'comprar' ? await packDelLink(db, d.pack, d.k) : null;
   if (conPack) { if (conPack.quedan <= 0) throw err('Ya usaste todas las clases de tu pack.'); if (fecha > conPack.vence) throw err('Tu pack vence el ' + fechaLarga(conPack.vence) + '. Elige un día hasta esa fecha.'); d.personas = conPack.personas; d.menores = conPack.menores || 0; d.ninos = 0; d.nivel = conPack.nivel || ''; }
@@ -399,8 +406,9 @@ async function reservar(env, d, ctx) {
   if (comprar && personas >= 4) throw err('El pack de clases es para 1 a 3 personas.'); // Isidora 21-11
   if (comprar && fecha > sumarMeses(ahoraChile().fecha, await packMeses(db))) throw err('El pack se usa dentro de 1 mes: elige un día hasta el ' + fechaLarga(sumarMeses(ahoraChile().fecha, await packMeses(db))) + '.');
   await limpiarRetenciones(db);
-  const ref = nuevaRef(), t = ahoraChile();
-  const base = { ref, creada: t.fecha + ' ' + t.hora, creada_ms: Date.now(), estado: conPack ? 'pagada' : 'pendiente', fecha, hora, personas, menores: c.menores, ninos: c.ninos, nombre, telefono, correo, comentario,
+  let ref = nuevaRef(); const t = ahoraChile();
+  if (varias) { while (varias.refs.has(ref)) ref = nuevaRef(); varias.refs.add(ref); }
+  const base = { ref, ...(varias ? { clave: varias.clave } : {}), creada: t.fecha + ' ' + t.hora, creada_ms: Date.now(), estado: conPack ? 'pagada' : 'pendiente', fecha, hora, personas, menores: c.menores, ninos: c.ninos, nombre, telefono, correo, comentario,
     total: conPack ? clasePack(conPack).total : c.precio, pago_instructor: c.pagoInstructor, medio: conPack ? clasePack(conPack).medio : 'Mercado Pago', nivel: c.nivel, ...(d.idioma === 'en' ? { nota: NOTA_EN } : {}) };
   if (conPack) base.pack = conPack.id;
   if (comprar) { // compra el pack: paga el pack completo y esta es su 1ª clase
@@ -419,6 +427,7 @@ async function reservar(env, d, ctx) {
     catch (x) { if (!/UNIQUE|constraint/i.test(String(x.message))) throw x; }
   }
   if (!elegido) throw err('Ese horario se acaba de ocupar. Elige otro.');
+  if (varias) return elegido; // varias clases: los avisos y el pago los arma reservarVarias
   if (conPack) {
     const fin = Object.assign({}, elegido, { instructores: JSON.stringify(elegido.instructores) });
     tarea(ctx, avisarReserva(env, fin, a)); tarea(ctx, pushNueva(env, fin, a, true));
@@ -430,6 +439,47 @@ async function reservar(env, d, ctx) {
     throw err('No pudimos conectar con Mercado Pago. Intenta de nuevo en un momento.');
   }
   return { ok: true, url: o.url, ref, total: elegido.total };
+}
+
+/** Varias clases de una vez (Isidora 3-12: "lunes y martes" sin reservar y pagar cada día por separado).
+ *  Cada clase es una reserva normal (mismas reglas, instructores y precio de siempre) y todas comparten la clave: la ficha se llena una vez.
+ *  Si una no se puede, no queda ninguna. Con su pack: se agendan sin pagar. Si no: un solo link de pago (LK-, el mismo de "cobrar varias clases juntas"). */
+const MAX_VARIAS = 10;
+async function reservarVarias(env, d, ctx) {
+  const db = env.DB, vistos = new Set();
+  const turnos = d.turnos.map(x => ({ fecha: String((x || {}).fecha || ''), hora: normHora((x || {}).hora) })).filter(x => !vistos.has(x.fecha + x.hora) && vistos.add(x.fecha + x.hora))
+    .sort((x, y) => (x.fecha + x.hora).localeCompare(y.fecha + y.hora));
+  if (turnos.length > MAX_VARIAS) throw err('Puedes reservar hasta ' + MAX_VARIAS + ' clases de una vez.');
+  if (d.pack === 'comprar') throw err('El pack se compra con una clase. Las otras las agendas después con tu link personal.');
+  const varias = { clave: nuevaClave(), refs: new Set() }, hechas = [];
+  try { for (const x of turnos) hechas.push(await reservar(env, Object.assign({}, d, x), ctx, varias)); }
+  catch (x) {
+    if (hechas.length) await db.batch(hechas.flatMap(r => [db.prepare('DELETE FROM bloques WHERE ref = ?').bind(r.ref), db.prepare("UPDATE reservas SET estado = 'cancelada', nota = TRIM(COALESCE(nota, '') || ' · Reserva de varias clases que no se completó', ' ·') WHERE ref = ?").bind(r.ref)]));
+    const malo = turnos[hechas.length];
+    if (x.publico && malo) x.message = fechaLarga(malo.fecha).replace(/^./, c => c.toUpperCase()) + ', ' + malo.hora + ': ' + x.message;
+    throw x;
+  }
+  const fin = hechas.map(r => Object.assign({}, r, { instructores: JSON.stringify(r.instructores) }));
+  if (hechas[0].pack && hechas[0].estado === 'pagada') { // con su pack: quedan agendadas al tiro
+    const a = await ajustes(db);
+    fin.forEach(r => { tarea(ctx, avisarReserva(env, r, a)); tarea(ctx, pushNueva(env, r, a, true)); });
+    return { ok: true, ref: hechas[0].ref, pack: true };
+  }
+  // Un solo pago: link LK- con cada clase (al pagarse, cada una queda pagada como si se hubiera pagado sola)
+  await linkTabla(db);
+  const tt = ahoraChile(), r0 = hechas[0], en = d.idioma === 'en', total = hechas.reduce((s, r) => s + r.total, 0);
+  const partes = fin.map(r => { const o = opClase(r, tt.fecha); return { tipo: 'clase', id: o.id, detalle: o.detalle + ' (' + o.sub + ')', cliente: o.cliente, monto: o.monto }; });
+  const ref = 'LK-' + tt.fecha.slice(2).replace(/-/g, '') + '-' + nuevaClave().slice(0, 8).toUpperCase(), vuelta = PAGINA + '?ref=' + encodeURIComponent(ref) + '&pago=';
+  const titulo = (en ? hechas.length + ' Storm surf lessons · ' : hechas.length + ' clases de surf Storm · ') + r0.personas + (en ? (r0.personas === 1 ? ' person' : ' people') : (r0.personas === 1 ? ' persona' : ' personas'));
+  const o = await mpOrden(env, ref, total, titulo, [{ detalle: titulo }], { success_url: vuelta + 'ok', pending_url: vuelta + 'pendiente', failure_url: vuelta + 'error', auto_return: 'approved' }, r0.correo);
+  if (!o) {
+    await db.batch(hechas.flatMap(r => [db.prepare('DELETE FROM bloques WHERE ref = ?').bind(r.ref), db.prepare("UPDATE reservas SET estado = 'cancelada', nota = ? WHERE ref = ?").bind('Mercado Pago no respondió', r.ref)]));
+    throw err('No pudimos conectar con Mercado Pago. Intenta de nuevo en un momento.');
+  }
+  const link = origenApp() + '/pagar/?o=' + encodeURIComponent(o.id);
+  await db.prepare('INSERT INTO links (ref, creada_ms, fecha, hora, por, nombre, telefono, total, partes, orden_mp, link) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .bind(ref, Date.now(), tt.fecha, tt.hora, LINK_WEB, r0.nombre, r0.telefono, total, JSON.stringify(partes), String(o.id), link).run();
+  return { ok: true, url: link, ref, total };
 }
 
 /** Link de pago de Storm (/pagar/): ahí se elige tarjeta (sin salir a la app de Mercado Pago) o cuenta Mercado Pago. */
@@ -533,11 +583,26 @@ const conEspera = ctx => { const t = []; return { ctx: Object.assign({}, ctx, { 
 const tarea = (ctx, p) => { if (ctx && ctx.waitUntil) ctx.waitUntil(p.catch(e => console.error(e))); else return p.catch(e => console.error(e)); };
 
 async function estado(env, d, ctx) {
+  if (/^LK-/.test(String(d.ref || ''))) return estadoVarias(env, d, ctx);
   const r = await env.DB.prepare('SELECT * FROM reservas WHERE ref = ?').bind(String(d.ref || '')).first();
   if (!r) throw err('No encontramos la reserva.');
   const est = await revisarPago(env, r, ctx);
   return { ok: true, estado: est, fecha: r.fecha, fechaLarga: fechaLarga(r.fecha), hora: r.hora, personas: r.personas, total: r.total, nombre: r.nombre.split(' ')[0], correo: r.correo,
     ficha: est === 'pagada' || est === 'revisar' ? linkFicha(r) : '', ...(r.pack && (est === 'pagada' || est === 'revisar') ? await (async () => { try { const p = (await packsLista(env.DB)).find(x => x.id === r.pack); return p ? { pack: { link: p.link, quedan: p.quedan, clases: p.clases, vence: p.vence, venceLarga: fechaLarga(p.vence), venceEN: dateLong(p.vence) } } : {}; } catch (_) { return {}; } })() : {}) };
+}
+
+/** Vuelta del pago de varias clases (link LK- de una reserva web): el estado del pago y cada clase. */
+async function estadoVarias(env, d, ctx) {
+  const db = env.DB; await linkTabla(db);
+  let L = await db.prepare('SELECT * FROM links WHERE ref = ? AND por = ?').bind(String(d.ref), LINK_WEB).first();
+  if (!L) throw err('No encontramos la reserva.');
+  if (L.estado === 'pendiente') { await revisarLink(env, L, ctx); L = await db.prepare('SELECT * FROM links WHERE ref = ?').bind(L.ref).first(); }
+  const ids = partesDe(L).map(p => p.id).filter(Boolean);
+  const rs = ids.length ? (await db.prepare('SELECT * FROM reservas WHERE ref IN (' + ids.map(() => '?').join(',') + ') ORDER BY fecha, hora').bind(...ids).all()).results : [];
+  if (!rs.length) throw err('No encontramos la reserva.');
+  const est = L.estado === 'pagada' ? (rs.some(r => r.estado === 'revisar') ? 'revisar' : 'pagada') : L.estado === 'pendiente' ? 'pendiente' : 'vencida', r = rs[0];
+  return { ok: true, estado: est, fecha: r.fecha, fechaLarga: fechaLarga(r.fecha), hora: r.hora, personas: r.personas, total: L.total, nombre: r.nombre.split(' ')[0], correo: r.correo,
+    clases: rs.map(x => ({ fecha: x.fecha, hora: x.hora })), ficha: est === 'pagada' || est === 'revisar' ? linkFicha(r) : '' };
 }
 
 // ---------- notificaciones a la app (Panel Storm / Agenda Storm, OneSignal) ----------
@@ -1297,6 +1362,7 @@ const LINK_COMISION = { 'Webpay crédito': 0.0229 * 1.19, 'Webpay débito': 0.01
 async function linkTabla(db) {
   await db.prepare("CREATE TABLE IF NOT EXISTS links (ref TEXT PRIMARY KEY, creada_ms INTEGER NOT NULL, fecha TEXT NOT NULL, hora TEXT NOT NULL, por TEXT NOT NULL DEFAULT '', nombre TEXT NOT NULL DEFAULT '', telefono TEXT NOT NULL DEFAULT '', total INTEGER NOT NULL DEFAULT 0, partes TEXT NOT NULL DEFAULT '[]', estado TEXT NOT NULL DEFAULT 'pendiente', orden_mp TEXT NOT NULL DEFAULT '', link TEXT NOT NULL DEFAULT '', medio TEXT NOT NULL DEFAULT '', pagado_ms INTEGER NOT NULL DEFAULT 0)").run();
 }
+const LINK_WEB = 'Reserva web'; // link de varias clases reservadas por el cliente en /reservar (no lo hizo la recepción)
 const partesDe = L => { try { const v = JSON.parse(L.partes || '[]'); return Array.isArray(v) ? v : []; } catch (_) { return []; } };
 const origenApp = () => PAGINA.replace(/\/reservar\/$/, '');
 /** Lo que falta cobrar de una clase: la clase entera (pendiente o 'Por pagar') o las diferencias sin cobrar. */
@@ -1325,14 +1391,14 @@ async function linkOpciones(env) {
 }
 async function linksLista(db) {
   await linkTabla(db);
-  return (await db.prepare("SELECT * FROM links WHERE estado = 'pendiente' OR (estado = 'pagada' AND pagado_ms > ?) ORDER BY creada_ms DESC LIMIT 50").bind(Date.now() - 2 * 86400000).all()).results
+  return (await db.prepare("SELECT * FROM links WHERE por != ? AND (estado = 'pendiente' OR (estado = 'pagada' AND pagado_ms > ?)) ORDER BY creada_ms DESC LIMIT 50").bind(LINK_WEB, Date.now() - 2 * 86400000).all()).results
     .map(L => ({ ref: L.ref, fecha: L.fecha, hora: L.hora, nombre: L.nombre, telefono: L.telefono, total: L.total, estado: L.estado, medio: L.medio, link: L.link, por: L.por, partes: partesDe(L).map(p => p.detalle) }));
 }
-async function mpOrden(env, ref, total, titulo, items) {
+async function mpOrden(env, ref, total, titulo, items, vuelta, correo) {
   const o = origenApp();
-  const orden = { type: 'online', processing_mode: 'manual', total_amount: String(total), external_reference: ref, description: titulo,
+  const orden = { type: 'online', processing_mode: 'manual', total_amount: String(total), external_reference: ref, description: titulo, ...(correo ? { payer: { email: correo } } : {}),
     items: [{ title: items.map(i => i.tipo === 'renta' ? 'Renta' : i.tipo === 'clase' ? 'Clase de surf' : i.detalle).join(' + ').slice(0, 120), quantity: 1, unit_price: String(total) }],
-    config: { online: { success_url: o + '/pagar/?listo=link', pending_url: o + '/pagar/?listo=proceso', failure_url: o + '/pagar/?listo=error', auto_return: 'approved' }, payment_method: { max_installments: 1 } } };
+    config: { online: vuelta || { success_url: o + '/pagar/?listo=link', pending_url: o + '/pagar/?listo=proceso', failure_url: o + '/pagar/?listo=error', auto_return: 'approved' }, payment_method: { max_installments: 1 } } };
   try {
     const x = await fetch((env.MP_API || MP_API) + '/v1/orders', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + env.MP_TOKEN, 'X-Idempotency-Key': ref }, body: JSON.stringify(orden) });
     const res = await x.json().catch(() => ({}));
@@ -1437,7 +1503,7 @@ async function anotarPartes(env, partes, medio, por, ctx, enLinea) {
       const r = await db.prepare('SELECT * FROM reservas WHERE ref = ?').bind(p.id).first(); if (!r) continue;
       if (r.estado === 'pagada' && r.medio !== 'Por pagar') { const sl = saldosDe(r); sl.forEach(x => { if (!x.medio) { x.medio = medio; x.pagado = t.fecha; } }); st.push(db.prepare('UPDATE reservas SET saldos = ? WHERE ref = ?').bind(JSON.stringify(sl), r.ref)); }
       else if (r.estado === 'pagada') st.push(db.prepare("UPDATE reservas SET medio = ?, cobrada = ? WHERE ref = ? AND medio = 'Por pagar'").bind(medio, t.fecha, r.ref));
-      else if (r.estado === 'pendiente' && enLinea) { await db.prepare('UPDATE reservas SET medio = ?, cobrada = ? WHERE ref = ?').bind(medio, t.fecha, r.ref).run(); await confirmar(env, Object.assign({}, r, { medio }), r.total, ctx); }
+      else if (['pendiente', 'vencida'].includes(r.estado) && enLinea) { await db.prepare('UPDATE reservas SET medio = ?, cobrada = ? WHERE ref = ?').bind(medio, t.fecha, r.ref).run(); await confirmar(env, Object.assign({}, r, { medio }), r.total, ctx); }
       else if (r.estado === 'pendiente') { // en la recepción: igual que marcar en el Panel cómo pagó (queda pagada y con el horario fijo)
         st.push(db.prepare("UPDATE reservas SET estado = 'pagada', medio = ?, link_pago = '', cobrada = ? WHERE ref = ? AND estado = 'pendiente'").bind(medio, t.fecha, r.ref), db.prepare('UPDATE bloques SET hasta = 0 WHERE ref = ?').bind(r.ref));
         if (r.pack) packs.push(Object.assign({}, r, { medio }));
@@ -1454,6 +1520,7 @@ async function confirmarLink(env, L, medio, monto, ctx) {
   if (!ch.meta || !ch.meta.changes) return 'pagada'; // ya estaba anotado
   const partes = partesDe(L);
   await anotarPartes(env, partes, medio, 'Link de pago', ctx, true);
+  if (L.por === LINK_WEB) return 'pagada'; // cada clase ya avisó como reserva nueva
   const a = await ajustes(db);
   tarea(ctx, enviarPush(env, a.admins, 'Pagaron un link 💳 ' + clp(L.total), (L.nombre ? L.nombre + ' · ' : '') + partes.map(p => p.detalle).join(', ').slice(0, 160)));
   return 'pagada';
@@ -2080,6 +2147,12 @@ async function fichasGuardar(env, d, request, lista) {
       .bind(r.ref, slot, f.datos.nombre, JSON.stringify(f.datos), f.firma, tt.fecha + ' ' + tt.hora, ip));
   }
   await env.DB.batch(st);
+  // Varias clases reservadas juntas (misma clave, mismas personas): la ficha se llena una vez y queda en cada clase
+  const juntas = (await env.DB.prepare("SELECT ref FROM reservas WHERE clave = ? AND ref != ? AND estado IN ('pendiente', 'pagada', 'revisar')").bind(r.clave, r.ref).all()).results;
+  if (juntas.length) {
+    const mias = (await env.DB.prepare('SELECT n, nombre, datos, firma, creada, ip FROM fichas WHERE ref = ?').bind(r.ref).all()).results;
+    await env.DB.batch(juntas.flatMap(j => mias.map(f => env.DB.prepare('INSERT OR REPLACE INTO fichas (ref, n, nombre, datos, firma, creada, ip) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(j.ref, f.n, f.nombre, f.datos, f.firma, f.creada, f.ip))));
+  }
   return fichaVer(env, d);
 }
 async function fichasLeer(env, q, d) {
@@ -2353,7 +2426,7 @@ export async function onRequest(context) {
     const d = await request.json().catch(() => ({}));
     const acc = d.accion;
     if (acc === 'disponibilidad') return json(await disponibilidad(env.DB, d));
-    if (acc === 'reservar') return json(await reservar(env, d, context));
+    if (acc === 'reservar') return json(Array.isArray(d.turnos) && d.turnos.length > 1 ? await reservarVarias(env, d, context) : await reservar(env, d, context));
     if (acc === 'pack-ver') return json(await packVer(env, d));
     if (acc === 'estado') return json(await estado(env, d, context));
     if (acc === 'ficha') return json(await fichaVer(env, d));
