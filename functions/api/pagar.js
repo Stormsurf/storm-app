@@ -145,8 +145,8 @@ async function mp(env, path, opt = {}) {
 
 /** Lee la orden en Mercado Pago. Isidora 28-11: un link recién creado a veces todavía no aparece (Robbe vio "No encontramos este pago"),
  *  así que se reintenta un par de veces. Si igual no aparece y es un link de pago (LK-), se arma con lo guardado en Storm (tabla links). */
-async function ordenDe(env, id) {
-  if (AV_REF.test(String(id || ''))) return ordenVerano(env, id); // Verano (3-12): sin orden de Mercado Pago
+async function ordenDe(env, id, sig) {
+  if (AV_REF.test(String(id || ''))) return ordenVerano(env, id, sig); // Verano (3-12): sin orden de Mercado Pago
   for (let i = 0; i < 3; i++) {
     const { code, body } = await mp(env, '/v1/orders/' + encodeURIComponent(id));
     if (code === 200 && body && body.id) return body;
@@ -166,21 +166,31 @@ async function ordenDe(env, id) {
  *  /pagar/?o=AV-... lee el monto y el estado en la planilla Verano (accion 'orden') y se paga con Webpay o Transferencia. */
 const AV_REF = /^AV-\d{6}-\d{6}-\d{3}$/;
 const PAGINA_VERANO = 'https://www.stormsurf.cl/products/academia-de-verano-2027';
-async function ordenVerano(env, ref) {
-  let r = null;
-  for (let i = 0; i < 2 && !r; i++) {
-    try { const x = await fetch(env.VERANO_API || VERANO, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accion: 'orden', ref }), redirect: 'follow' }); r = await x.json(); } catch (_) {}
+async function ordenVerano(env, ref, sig) {
+  // Isidora 3-12: /pagar se quedaba cargando esperando a la planilla. Ahora: 1) lo guardado en Storm (D1), 2) el monto firmado que
+  // manda el programa Verano en el link (&t=total&f=firma), 3) recién ahí la planilla, con tope de 8 segundos.
+  let g = null;
+  if (env.DB) {
+    await env.DB.prepare('CREATE TABLE IF NOT EXISTS verano_ordenes (ref TEXT PRIMARY KEY, total INTEGER, alumnos TEXT, estado TEXT, ms INTEGER)').run().catch(() => {});
+    g = await env.DB.prepare('SELECT * FROM verano_ordenes WHERE ref = ?').bind(ref).first().catch(() => null);
   }
-  if (!r || !r.ok || !(r.total > 0)) return null;
-  const quien = (r.alumnos || []).map(a => String(a).split(' ')[0]).join(', ');
-  return { id: ref, external_reference: ref, status: r.estado === 'Pagado' ? 'processed' : /^Pendiente/.test(r.estado) ? 'created' : 'expired', total_amount: String(r.total),
-    description: 'Academia de Verano Storm 2027', items: [{ title: 'Academia de Verano 2027' + (quien ? ' · ' + quien : ''), quantity: 1, unit_price: String(r.total) }],
+  if (!g && sig && env.CLAVE_WEB && /^\d{1,9}$/.test(String(sig.t || '')) && Number(sig.t) > 0
+      && String(sig.f || '').toLowerCase() === await hmacHex(env.CLAVE_WEB, 'orden|' + ref + '|' + sig.t)) g = { ref, total: Number(sig.t), alumnos: '', estado: 'Pendiente' };
+  if (!g) {
+    let r = null;
+    try { const x = await fetch(env.VERANO_API || VERANO, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accion: 'orden', ref }), redirect: 'follow', signal: AbortSignal.timeout(8000) }); r = await x.json(); } catch (_) {}
+    if (r && r.ok && r.total > 0) g = { ref, total: Number(r.total), alumnos: (r.alumnos || []).map(a => String(a).split(' ')[0]).join(', '), estado: String(r.estado || '') };
+  }
+  if (!g) return null;
+  if (env.DB) await env.DB.prepare('INSERT OR IGNORE INTO verano_ordenes (ref, total, alumnos, estado, ms) VALUES (?, ?, ?, ?, ?)').bind(ref, g.total, g.alumnos || '', g.estado, Date.now()).run().catch(() => {});
+  return { id: ref, external_reference: ref, status: g.estado === 'Pagado' ? 'processed' : /^Pendiente/.test(g.estado) ? 'created' : 'expired', total_amount: String(g.total),
+    description: 'Academia de Verano Storm 2027', items: [{ title: 'Academia de Verano 2027' + (g.alumnos ? ' · ' + g.alumnos : ''), quantity: 1, unit_price: String(g.total) }],
     config: { online: { success_url: PAGINA_VERANO + '?ref=' + encodeURIComponent(ref) + '&pago=ok', failure_url: PAGINA_VERANO + '?pago=error' } } };
 }
 /** La orden original, solo si es de Storm (referencia conocida). */
-async function leerOrden(env, id, url) {
+async function leerOrden(env, id, url, sig) {
   if (!/^ORD[A-Z0-9]{10,40}$/.test(String(id || '')) && !AV_REF.test(String(id || ''))) return null;
-  const body = await ordenDe(env, id);
+  const body = await ordenDe(env, id, sig);
   if (!body || !REF_OK.test(String(body.external_reference || ''))) return null;
   if (/^PRUEBA-/.test(body.external_reference) && !/\.storm-app\.pages\.dev$/.test(url.hostname)) return null;
   // Reservas: solo mientras el horario sigue guardado para esa persona
@@ -301,6 +311,7 @@ export async function onRequest(context) {
     const ok = c && c.status === 'AUTHORIZED' && Number(c.response_code) === 0 && (p50 ? Math.round(Number(c.amount)) === 50 : ref && REF_OK.test(ref) && Math.round(Number(c.amount)) >= Math.round(Number(o.total_amount)));
     if (p50 && !ok) return html('<h1>Pago de prueba no aprobado</h1><p>' + (c ? 'Estado: ' + esc(c.status) + ' · código ' + esc(c.response_code) + ' · monto ' + esc(c.amount) : 'Transbank no respondió al confirmar: ' + esc(ultimoError)) + '</p><p>Token: ' + esc(tok) + '</p><p><a href="/api/pagar?prueba50=1">Intentar de nuevo</a></p>');
     if (!ok) { console.log('webpay no aprobado', c && c.status, c && c.response_code); return /\.storm-app\.pages\.dev$/.test(url.hostname) ? Response.redirect(origen + '/pagar/?o=' + encodeURIComponent(oid) + '&flow=error&tk=' + encodeURIComponent(tok), 303) : vuelve('error'); }
+    if (!p50 && AV_REF.test(ref) && env.DB) await env.DB.prepare("UPDATE verano_ordenes SET estado = 'Pagado' WHERE ref = ?").bind(ref).run().catch(() => {});
     if (!p50) await avisarExterno(env, ref, 'webpay:' + tok, c.amount, origen, tok, ['VD', 'VP'].includes(c.payment_type_code) ? 'debito' : 'credito');
     const bo = p50 ? null : await Promise.race([emitirBoleta(env, 'webpay:' + tok, ref, c.amount, hoyChile()).catch(() => null), new Promise(r => setTimeout(() => r(null), 8000))]);
     // Comprobante (lo pide Transbank): se muestra en /pagar y desde ahí sigue a la página de siempre
@@ -361,7 +372,7 @@ export async function onRequest(context) {
       const { body } = await mp(env, '/v1/orders', { method: 'POST', headers: { 'X-Idempotency-Key': ref }, body: JSON.stringify({ type: 'online', processing_mode: 'manual', total_amount: '1000', external_reference: ref, description: 'Prueba Storm', items: [{ title: 'Prueba de pago Storm', quantity: 1, unit_price: '1000' }], config: { online: { success_url: vuelta, failure_url: vuelta, auto_return: 'approved' }, payment_method: { max_installments: 1 } } }) });
       return Response.redirect(url.origin + '/pagar/?o=' + encodeURIComponent((body && body.id) || ''), 302);
     }
-    const o = await leerOrden(env, url.searchParams.get('o'), url);
+    const o = await leerOrden(env, url.searchParams.get('o'), url, { t: url.searchParams.get('t'), f: url.searchParams.get('f') });
     if (!o) return fallo('No encontramos este pago. Vuelve atrás e intenta de nuevo.');
     const online = (o.config && o.config.online) || {};
     const it = (o.items || [])[0] || {};
@@ -386,7 +397,7 @@ export async function onRequest(context) {
   if (request.method !== 'POST') return json({ ok: false, error: 'Método no permitido' }, 405);
   let d = {};
   try { d = await request.json(); } catch (_) {}
-  const o = await leerOrden(env, d.o, url);
+  const o = await leerOrden(env, d.o, url, { t: d.t, f: d.f });
   if (!o) return fallo('No encontramos este pago. Vuelve atrás e intenta de nuevo.');
   if (o.status !== 'created') return fallo(o.status === 'processed' ? 'Este pago ya está hecho.' : 'Este pago ya no está disponible. Vuelve atrás e intenta de nuevo.');
   if (d.comprobante) {

@@ -57,6 +57,8 @@
 (() => {
   const pg = document.getElementById('pg');
   const id = new URLSearchParams(location.search).get('o') || '';
+  const FIRMA = (q => q.get('t') && q.get('f') ? { t: q.get('t'), f: q.get('f') } : {})(new URLSearchParams(location.search)); // Verano: monto firmado
+  const conFirma = o => Object.assign(o, FIRMA);
   const clp = n => '$' + Math.round(Number(n) || 0).toLocaleString('es-CL');
   const esc = t => String(t == null ? '' : t).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
   let D = null, brick = null, pagando = false;
@@ -175,7 +177,7 @@
       up.disabled = true; up.textContent = EN ? 'Uploading…' : 'Subiendo…'; error('');
       try{
         const c = await leerArchivo(f);
-        const r = await fetch('/api/pagar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ o: id, comprobante: c }) }).then(x => x.json());
+        const r = await fetch('/api/pagar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(conFirma({ o: id, comprobante: c })) }).then(x => x.json());
         if(!r.ok) throw new Error(r.error || '');
         if(r.vuelta) D.vuelta = r.vuelta;
         listo();
@@ -230,7 +232,7 @@
   // Crea el cobro en Webpay o Flow y lleva a la persona a pagar. Devuelve false si no se pudo.
   async function irExterno(email){
     try{
-      const r = await fetch('/api/pagar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ o: id, flow: 1, email }) }).then(x => x.json());
+      const r = await fetch('/api/pagar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(conFirma({ o: id, flow: 1, email })) }).then(x => x.json());
       if(r.ok && r.url && r.token_ws){ const f = document.createElement('form'); f.method = 'POST'; f.action = r.url; f.innerHTML = '<input type="hidden" name="token_ws">'; f.firstChild.value = r.token_ws; document.body.appendChild(f); f.submit(); return true; }
       if(r.ok && r.url){ location.href = r.url; return true; }
       error(r.error || (EN ? 'Could not start the payment.' : 'No se pudo iniciar el pago.'));
@@ -271,7 +273,7 @@
   if(LISTO === 'proceso'){ pg.innerHTML = `<div class="pg-hero"><small>Storm</small><h1>${EN ? 'Payment in process' : 'Pago en proceso'}</h1><p>${EN ? 'We will let you know when it is confirmed.' : 'Te avisamos cuando se confirme.'}</p></div>`; return; }
   if(LISTO === 'error'){ pg.innerHTML = `<div class="pg-hero"><small>Storm</small><h1>${EN ? 'Payment not completed' : 'El pago no se completó'}</h1><p>${EN ? 'Open the link you received again to try once more.' : 'Abre de nuevo el link que te mandamos para intentarlo otra vez.'}</p></div>`; return; }
   if(LISTO){ pg.innerHTML = `<div class="pg-ok"><b>¡Pago de prueba listo!</b><br>Llegó a Mercado Pago. Puedes devolverlo desde tu cuenta.</div>`; return; }
-  fetch('/api/pagar?o=' + encodeURIComponent(id)).then(r => r.json()).then(r => {
+  fetch('/api/pagar?o=' + encodeURIComponent(id) + (FIRMA.t ? '&t=' + encodeURIComponent(FIRMA.t) + '&f=' + encodeURIComponent(FIRMA.f) : '')).then(r => r.json()).then(r => {
     if(!r.ok){ pg.innerHTML = `<div class="pg-err">${esc(r.error)}</div>${ayuda}`; return; }
     D = r; pintar();
   }).catch(() => { pg.innerHTML = `<div class="pg-err">${EN ? 'We could not load the payment. Check your internet and reload.' : 'No pudimos cargar el pago. Revisa tu internet y recarga.'}</div>${ayuda}`; });
