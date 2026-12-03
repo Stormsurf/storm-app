@@ -160,7 +160,7 @@ async function ordenDe(env, id, sig) {
   const o = 'https://app.stormsurf.cl';
   return { id, external_reference: L.ref, status: L.estado === 'pagada' ? 'processed' : 'created', total_amount: String(L.total), description: 'Storm' + (L.nombre ? ' · ' + L.nombre : ''),
     items: [{ title: ps.map(x => x.tipo === 'clase' ? 'Clase de surf' : x.tipo === 'renta' ? 'Renta' : x.detalle).join(' + ').slice(0, 120) || 'Pago Storm', quantity: 1, unit_price: String(L.total) }],
-    config: { online: { success_url: o + '/pagar/?listo=link', failure_url: o + '/pagar/?listo=error' } } };
+    config: { online: L.por === 'Reserva web' ? { success_url: o + '/reservar/?ref=' + encodeURIComponent(L.ref) + '&pago=ok', failure_url: o + '/reservar/?ref=' + encodeURIComponent(L.ref) + '&pago=error' } : { success_url: o + '/pagar/?listo=link', failure_url: o + '/pagar/?listo=error' } } };
 }
 /** Verano (Isidora 3-12): la inscripción ya no crea una orden en Mercado Pago (se quedaba pegada en "Preparando pago").
  *  /pagar/?o=AV-... lee el monto y el estado en la planilla Verano (accion 'orden') y se paga con Webpay o Transferencia. */
@@ -200,8 +200,13 @@ async function leerOrden(env, id, url, sig) {
   }
   // Link de pago de la Tienda: solo mientras sigue esperando pago
   if (/^LK-/.test(body.external_reference) && body.status === 'created' && env.DB) {
-    const L = await env.DB.prepare('SELECT estado FROM links WHERE ref = ?').bind(body.external_reference).first().catch(() => null);
+    const L = await env.DB.prepare('SELECT estado, por, partes FROM links WHERE ref = ?').bind(body.external_reference).first().catch(() => null);
     if (!L || L.estado !== 'pendiente') body.status = L && L.estado === 'pagada' ? 'processed' : 'expired';
+    else if (L.por === 'Reserva web') { // varias clases reservadas en /reservar: solo mientras sus horarios siguen guardados (igual que una reserva sola)
+      let ids = []; try { ids = JSON.parse(L.partes || '[]').map(p => p.id).filter(Boolean); } catch (_) {}
+      const n = ids.length ? await env.DB.prepare("SELECT COUNT(*) AS n FROM reservas WHERE estado = 'pendiente' AND ref IN (" + ids.map(() => '?').join(',') + ')').bind(...ids).first() : null;
+      if (!n || n.n !== ids.length) body.status = 'expired';
+    }
   }
   return body;
 }

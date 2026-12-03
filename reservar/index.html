@@ -53,13 +53,21 @@
 .rs-cal button{aspect-ratio:1;border:0;border-radius:12px;background:none;font:inherit;font-size:1.5rem;color:#bdbbb6;cursor:default;position:relative}
 .rs-cal button.si{color:var(--ink);font-weight:600;background:var(--ac-soft);cursor:pointer}
 .rs-cal button.si::after{content:'';position:absolute;left:50%;bottom:6px;width:4px;height:4px;margin-left:-2px;border-radius:50%;background:var(--ac)}
-.rs-cal button.on{background:var(--ink);color:#fff}.rs-cal button.on::after{background:#fff}
+.rs-cal button.on{box-shadow:inset 0 0 0 2px var(--ink)}
+.rs-cal button.el{background:var(--ink);color:#fff}.rs-cal button.el::after{background:#fff}
 .rs-cal button.hoy{outline:1.5px solid var(--line);outline-offset:-1.5px}
 .rs-horas{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px}
 .rs-horas button{border:1.5px solid var(--line);background:#fff;border-radius:14px;padding:12px 4px;font:inherit;font-size:1.6rem;font-weight:600;cursor:pointer;color:var(--ink)}
 .rs-horas button small{display:block;font-size:1.1rem;font-weight:500;color:var(--mute)}
 .rs-horas button.on{background:var(--ink);border-color:var(--ink);color:#fff}.rs-horas button.on small{color:#cfcdc9}
 .rs-dia{margin:16px 0 0;font-size:1.5rem;font-weight:600}
+.rs-sel{margin:16px 0 0;padding:12px 14px;border-radius:16px;background:var(--ac-soft)}
+.rs-sel>b{display:block;font-size:1.4rem;margin-bottom:4px}
+.rs-sel div{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;font-size:1.4rem;border-top:1px solid rgba(44,44,43,.08)}
+.rs-sel div:first-of-type{border-top:0}
+.rs-sel div button{border:0;background:#fff;border-radius:50%;width:30px;height:30px;flex:none;font:inherit;font-size:1.4rem;cursor:pointer;color:var(--mute)}
+.rs-sel p{margin:6px 0 0;font-size:1.25rem;color:var(--mute);line-height:1.4}
+.rs-sel .rs-btn2{display:block;width:100%;margin-top:10px;text-align:center}
 .rs-empty{margin:12px 0 0;font-size:1.4rem;color:var(--mute)}
 .rs-f label{display:block;font-size:1.3rem;font-weight:600;margin:12px 0 5px}
 .rs-f label:first-child{margin-top:0}
@@ -147,7 +155,11 @@
   const trErr = m => { if(L !== 'en') return m; const x = ERR_EN.find(e => e[0].test(m)); return x ? x[1] : 'Something went wrong. Please try again or message us on WhatsApp.'; };
   async function post(b){ const r = await fetch(API, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(b)}); let d; try{ d = await r.json(); }catch(_){ throw new Error(trErr('No pudimos conectarnos. Revisa tu internet e intenta de nuevo.')); } if(!d.ok){ const e = new Error(trErr(d.error || 'Algo falló.')); e.orig = d.error || ''; throw e; } return d; }
   const root = $('#rs');
-  const S = { nivel: '', personas: 0, menores: 0, ninos: 0, fecha: '', hora: '', mes: '', pack: false };
+  const S = { nivel: '', personas: 0, menores: 0, ninos: 0, fecha: '', turnos: [], mes: '', pack: false };
+  // Varias clases (Isidora 3-12): S.turnos = [{fecha, hora}], una por día. S.fecha = el día que se está mirando en el calendario.
+  const turnoDe = f => S.turnos.find(x => x.fecha === f);
+  const ordenar = () => S.turnos.sort((x, y) => (x.fecha + x.hora).localeCompare(y.fecha + y.hora));
+  const maxTurnos = () => P ? P.quedan : S.pack && S.personas < 4 ? 1 : 10; // comprando un pack: 1 clase hoy y las otras con su link
   if(q.get('nivel') === 'intermedio') S.nivel = 'intermedio'; // link desde la web: tarjeta Clases nivel intermedio (Isidora 21-11)
   // Pack de clases: P = el pack del cliente (link personal ?pack=…&k=…); S.pack = comprar un pack al reservar la 1ª clase
   let P = null;
@@ -197,8 +209,8 @@
     try{ const d = await post({accion:'disponibilidad', nivel: S.nivel, personas: S.personas || 1, menores: S.menores, ninos: S.ninos}); if(id !== pidiendo) return; D = d; }
     catch(x){ if(id !== pidiendo) return; errCarga = x.message; }
     cargando = false;
-    if(D && S.fecha && !(D.dias[S.fecha] || []).includes(S.hora)) S.hora = '';
-    if(D && S.fecha && !D.dias[S.fecha]) { S.fecha = ''; S.hora = ''; }
+    if(D) S.turnos = S.turnos.filter(x => (D.dias[x.fecha] || []).includes(x.hora)); // las que ya no están libres se sacan
+    if(D && S.fecha && !D.dias[S.fecha]) S.fecha = '';
     pintar();
   }
 
@@ -244,19 +256,25 @@
     for(let i = 0; i < off; i++) h += '<span></span>';
     for(let d = 1; d <= largo; d++){
       const f = S.mes + '-' + String(d).padStart(2,'0'), si = !!D.dias[f] && !(tope() && f > tope());
-      h += `<button ${si ? `class='si${S.fecha===f?' on':''}${f===D.hoy?' hoy':''}' data-f='${f}' aria-label='${fd(f)}'` : `class='${f===D.hoy?'hoy':''}' disabled`}>${d}</button>`;
+      h += `<button ${si ? `class='si${turnoDe(f)?' el':''}${S.fecha===f?' on':''}${f===D.hoy?' hoy':''}' data-f='${f}' aria-label='${fd(f)}'` : `class='${f===D.hoy?'hoy':''}' disabled`}>${d}</button>`;
     }
     h += '</div>';
     if(S.fecha){
       const horas = D.dias[S.fecha] || [];
-      h += `<p class='rs-dia'>${fd(S.fecha)}</p>` + (horas.length ? `<div class='rs-horas'>${horas.map(x => `<button data-h='${x}' class='${S.hora===x?'on':''}'>${x}<small>${t('a', 'to')} ${fin(x)}</small></button>`).join('')}</div>` : `<p class='rs-empty'>${t('Ese día ya no quedan horarios.', 'There are no times left that day.')}</p>`);
-    } else h += `<p class='rs-note'>${t('Los días en azul tienen horarios libres. Toca uno para ver las horas.', 'Days in blue have free times. Tap one to see the times.')}</p>`;
+      const ya = turnoDe(S.fecha);
+      h += `<p class='rs-dia'>${fd(S.fecha)}</p>` + (horas.length ? `<div class='rs-horas'>${horas.map(x => `<button data-h='${x}' class='${ya && ya.hora===x?'on':''}'>${x}<small>${t('a', 'to')} ${fin(x)}</small></button>`).join('')}</div>` : `<p class='rs-empty'>${t('Ese día ya no quedan horarios.', 'There are no times left that day.')}</p>`);
+    } else if(!S.turnos.length) h += `<p class='rs-note'>${t('Los días en azul tienen horarios libres. Toca uno para ver las horas.', 'Days in blue have free times. Tap one to see the times.')}</p>`;
+    if(S.turnos.length){
+      const n = S.turnos.length, otra = n < maxTurnos();
+      h += `<div class='rs-sel'><b>${n === 1 ? t('Tu clase', 'Your lesson') : t('Tus ' + n + ' clases', 'Your ' + n + ' lessons')}</b>${S.turnos.map(x => `<div><span>${fd(x.fecha)} · ${x.hora}</span><button data-x='${x.fecha}' aria-label='${t('Quitar', 'Remove')}'>✕</button></div>`).join('')}
+        ${otra ? `<p>${t('¿Quieres otra clase? Toca otro día en el calendario.', 'Want another lesson? Tap another day on the calendar.')}</p>` : ''}<button class='rs-btn2' id='rs-seguir'>${t('Continuar', 'Continue')}</button></div>`;
+    }
     return h;
   }
 
-  const botonTxt = (listo, precio) => P ? t('Agendar mi clase', 'Book my lesson') : !listo ? t('Pagar', 'Pay') : S.pack && S.personas < 4 ? t('Pagar pack ', 'Pay pack ') + clp(precioPack(precio)) : t('Pagar ', 'Pay ') + clp(precio);
+  const botonTxt = (listo, precio) => P ? (S.turnos.length > 1 ? t('Agendar mis ' + S.turnos.length + ' clases', 'Book my ' + S.turnos.length + ' lessons') : t('Agendar mi clase', 'Book my lesson')) : !listo ? t('Pagar', 'Pay') : S.pack && S.personas < 4 ? t('Pagar pack ', 'Pay pack ') + clp(precioPack(precio)) : t('Pagar ', 'Pay ') + clp(precio * S.turnos.length);
   function pintar(){
-    const p = S.personas, G = grupos(p, S.menores, S.ninos), precio = totalDe(p, S.menores, S.ninos), listo1 = p > 0, listo2 = listo1 && S.fecha && S.hora;
+    const p = S.personas, G = grupos(p, S.menores, S.ninos), precio = totalDe(p, S.menores, S.ninos), listo1 = p > 0, listo2 = listo1 && S.turnos.length > 0;
     const paso = (txt, sub, val, attr, max) => `<div class='rs-kids'><p>${txt}<small>${sub}</small></p>
       <div class='rs-num'><button ${attr}='-1' aria-label='${t('Menos', 'Fewer')}'${val<=0?' disabled':''}>−</button><b>${val}</b><button ${attr}='1' aria-label='${t('Más', 'More')}'${val>=max?' disabled':''}>+</button></div></div>`;
     const inter = S.nivel === 'intermedio';
@@ -289,7 +307,7 @@
           </details>
           <label class='rs-chk'><input type='checkbox' name='acepta'> ${t('Acepto los términos y condiciones y la Declaración de Conocimiento y Aceptación de Riesgos.', 'I accept the terms and conditions and the Risk Awareness and Acceptance Declaration.')}</label>
         </div>
-        ${listo2 ? `<div class='rs-sum'><b>${fd(S.fecha)}</b>, ${t('de', 'from')} ${S.hora} ${t('a', 'to')} ${fin(S.hora)}<br>${inter ? t('Clase intermedia · ', 'Intermediate lesson · ') : ''}${pl(p, 'persona', 'personas', 'person', 'people')}${S.menores ? ' · ' + S.menores + t(' menor' + (S.menores===1?'':'es') + ' de 8', ' under 8') : ''}${S.ninos ? ' · ' + S.ninos + t(' de 7 a 11', ' aged 7 to 11') : ''} · ${esc(D.lugar || 'Playa de Matanzas')}</div>` : ''}
+        ${listo2 ? `<div class='rs-sum'>${S.turnos.map(x => `<b>${fd(x.fecha)}</b>, ${t('de', 'from')} ${x.hora} ${t('a', 'to')} ${fin(x.hora)}`).join('<br>')}${S.turnos.length > 1 && !P ? `<br>${S.turnos.length} ${t('clases', 'lessons')} × ${clp(precio)} = <b>${clp(precio * S.turnos.length)}</b>` : ''}<br>${inter ? t('Clase intermedia · ', 'Intermediate lesson · ') : ''}${pl(p, 'persona', 'personas', 'person', 'people')}${S.menores ? ' · ' + S.menores + t(' menor' + (S.menores===1?'':'es') + ' de 8', ' under 8') : ''}${S.ninos ? ' · ' + S.ninos + t(' de 7 a 11', ' aged 7 to 11') : ''} · ${esc(D.lugar || 'Playa de Matanzas')}</div>` : ''}
         <button class='rs-go' id='rs-go'${listo2?'':' disabled'}>${botonTxt(listo2, precio)}</button>
         <p class='rs-err' id='rs-err' hidden></p>
         ${P ? '' : `<p class='rs-mp'>🔒 ${t('Pago seguro en línea', 'Secure online payment')}</p>`}
@@ -298,17 +316,25 @@
     if(P) ['nombre', 'telefono', 'correo'].forEach(k => { if(!guardado[k]) guardado[k] = P[k] || ''; });
     root.querySelectorAll('.rs-f [name]').forEach(i => { if(i.name in guardado){ if(i.type === 'checkbox') i.checked = guardado[i.name]; else i.value = guardado[i.name]; } });
     bindIdioma(pintar);
-    root.querySelectorAll('[data-niv]').forEach(b => b.onclick = () => { if(S.nivel === b.dataset.niv) return; S.nivel = b.dataset.niv; S.menores = 0; S.ninos = 0; S.hora = ''; if(S.personas > maxP()) { S.personas = 0; S.pack = false; } cargar(); });
+    root.querySelectorAll('[data-niv]').forEach(b => b.onclick = () => { if(S.nivel === b.dataset.niv) return; S.nivel = b.dataset.niv; S.menores = 0; S.ninos = 0; S.turnos = []; if(S.personas > maxP()) { S.personas = 0; S.pack = false; } cargar(); });
     root.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { const antes = necesita(); S.personas = +b.dataset.p; S.menores = Math.min(S.menores, S.personas); S.ninos = Math.min(S.ninos, S.personas - S.menores); if(!D || necesita() !== antes) cargar(); else pintar(); });
     root.querySelectorAll('[data-kn]').forEach(b => b.onclick = () => { const antes = necesita(); S.ninos = Math.max(0, Math.min(S.personas - S.menores, S.ninos + +b.dataset.kn)); if(necesita() !== antes) cargar(); else pintar(); });
     root.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { const antes = necesita(); S.menores = Math.max(0, Math.min(S.personas, S.menores + +b.dataset.k)); if(necesita() !== antes) cargar(); else pintar(); });
-    root.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { S.fecha = b.dataset.f; S.hora = ''; pintar(); const h = $('.rs-dia'); if(h) h.scrollIntoView({behavior:'smooth', block:'start'}); });
-    root.querySelectorAll('[data-h]').forEach(b => b.onclick = () => { S.hora = b.dataset.h; pintar(); $('#rs-paso3').scrollIntoView({behavior:'smooth', block:'start'}); });
+    root.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { S.fecha = b.dataset.f; pintar(); const h = $('.rs-dia'); if(h) h.scrollIntoView({behavior:'smooth', block:'start'}); });
+    // Tocar una hora la elige (una por día; tocarla de nuevo la quita). Comprando un pack se elige 1 sola.
+    root.querySelectorAll('[data-h]').forEach(b => b.onclick = () => {
+      const h = b.dataset.h, ya = turnoDe(S.fecha);
+      if(ya && ya.hora === h) S.turnos = S.turnos.filter(x => x !== ya);
+      else if(ya) ya.hora = h;
+      else { if(S.turnos.length >= maxTurnos()) S.turnos = maxTurnos() === 1 ? [] : S.turnos.slice(0, maxTurnos() - 1); S.turnos.push({fecha: S.fecha, hora: h}); }
+      ordenar(); pintar(); const sel = $('.rs-sel'); if(sel) sel.scrollIntoView({behavior:'smooth', block:'nearest'}); });
+    root.querySelectorAll('[data-x]').forEach(b => b.onclick = () => { S.turnos = S.turnos.filter(x => x.fecha !== b.dataset.x); pintar(); });
+    const sg = $('#rs-seguir'); if(sg) sg.onclick = () => $('#rs-paso3').scrollIntoView({behavior:'smooth', block:'start'});
     const mv = n => { const [y,m] = S.mes.split('-').map(Number), x = new Date(Date.UTC(y, m-1+n, 1)); S.mes = x.toISOString().slice(0,7); pintar(); };
     const pv = $('#rs-prev'), nx = $('#rs-next'), rt = $('#rs-retry');
     if(pv) pv.onclick = () => mv(-1); if(nx) nx.onclick = () => mv(1); if(rt) rt.onclick = cargar;
     const pkn = $('#rs-pack-no'); if(pkn) pkn.onclick = () => { S.pack = false; pintar(); };
-    const pk = $('#rs-pack'); if(pk) pk.onclick = () => { S.pack = !S.pack; if(S.fecha && tope() && S.fecha > tope()){ S.fecha = ''; S.hora = ''; } pintar(); };
+    const pk = $('#rs-pack'); if(pk) pk.onclick = () => { S.pack = !S.pack; if(tope()){ S.turnos = S.turnos.filter(x => x.fecha <= tope()); if(S.fecha > tope()) S.fecha = ''; } S.turnos = S.turnos.slice(0, maxTurnos()); pintar(); };
     const go = $('#rs-go');
     if(go) go.onclick = async () => {
       const f = {}; root.querySelectorAll('.rs-f [name]').forEach(i => f[i.name] = i.type === 'checkbox' ? i.checked : i.value.trim());
@@ -319,11 +345,11 @@
       if(!f.acepta) return msg(t('Para reservar, acepta los términos y condiciones y la Declaración de Aceptación de Riesgos.', 'To book, please accept the terms and conditions and the Risk Acceptance Declaration.'));
       go.disabled = true; go.textContent = P ? t('Agendando…', 'Booking…') : t('Conectando con el pago…', 'Connecting to payment…'); e.hidden = true;
       try{
-        const r = await post(Object.assign({accion:'reservar', nivel: S.nivel, personas: S.personas, menores: S.menores, ninos: S.ninos, fecha: S.fecha, hora: S.hora, idioma: L, pack: P ? q.get('pack') : S.pack && S.personas < 4 ? 'comprar' : '', k: P ? q.get('k') : ''}, f));
+        const r = await post(Object.assign({accion:'reservar', nivel: S.nivel, personas: S.personas, menores: S.menores, ninos: S.ninos, fecha: S.turnos[0].fecha, hora: S.turnos[0].hora, turnos: S.turnos, idioma: L, pack: P ? q.get('pack') : S.pack && S.personas < 4 ? 'comprar' : '', k: P ? q.get('k') : ''}, f));
         try{ sessionStorage.setItem('storm-reserva', JSON.stringify({ref: r.ref})); }catch(_){}
         if(r.pack){ try{ history.replaceState(null, '', '/reservar/?ref=' + encodeURIComponent(r.ref) + '&pago=ok'); }catch(_){} window.scrollTo(0, 0); return vuelta(r.ref, 'ok'); }
-        location.href = (u => { const m = /[?&]order_id=(ORD[A-Z0-9]+)/.exec(u || ''); return m ? '/pagar/?o=' + m[1] + '&l=' + L : u; })(r.url);
-      }catch(x){ go.disabled = false; go.textContent = botonTxt(true, totalDe(S.personas, S.menores, S.ninos)); msg(x.message); if(/ocup|ya no/.test(x.orig || '')) { S.hora = ''; cargar(); } }
+        location.href = (u => { const m = /[?&]order_id=(ORD[A-Z0-9]+)/.exec(u || ''); return m ? '/pagar/?o=' + m[1] + '&l=' + L : /\/pagar\/\?o=/.test(u || '') ? u + '&l=' + L : u; })(r.url);
+      }catch(x){ go.disabled = false; go.textContent = botonTxt(true, totalDe(S.personas, S.menores, S.ninos)); msg(x.message); if(/ocup|ya no/.test(x.orig || '')) cargar(); }
     };
   }
 
@@ -344,8 +370,9 @@
       const pkb = r.pack ? `<div style='margin:16px 0 4px;padding:16px;border-radius:16px;background:#E3F1F1;text-align:left'><b style='font-size:1.6rem'>🏄 ${t('Tu pack de', 'Your pack of')} ${r.pack.clases} ${t('clases', 'lessons')}</b>
           <p style='margin:6px 0 0;color:#5c5b58'>${r.pack.quedan ? (r.pack.quedan === 1 ? t('Te queda 1 clase.', 'You have 1 lesson left.') : t('Te quedan', 'You have') + ' ' + r.pack.quedan + ' ' + t('clases.', 'lessons left.')) + ' ' + t('Úsalas hasta el', 'Use them by') + ' <b>' + esc(L === 'en' ? r.pack.venceEN : r.pack.venceLarga) + '</b>. ' + t('Agenda las próximas cuando quieras con tu link personal (también te llega por correo).', 'Book the next ones whenever you want with your personal link (also in your email).') : t('Esta es la última clase de tu pack.', 'This is the last lesson of your pack.')}</p>
           ${r.pack.quedan ? `<a class='rs-go' style='text-decoration:none;text-align:center;margin-top:12px;background:#0f6e74' href='${esc(r.pack.link + (L === 'en' ? '&l=en' : ''))}'>${t('Agendar otra clase', 'Book another lesson')}</a>` : ''}</div>` : '';
-      root.innerHTML = idioma() + `<div class='rs-card rs-done'><div class='ic'>✓</div><h2>${t('¡Clase reservada!', 'Lesson booked!')}</h2>
-        <p class='big'>${esc(fd(r.fecha))}, ${esc(r.hora)} ${t('hrs', '')}</p>
+      const varias = r.clases && r.clases.length > 1;
+      root.innerHTML = idioma() + `<div class='rs-card rs-done'><div class='ic'>✓</div><h2>${varias ? t('¡Clases reservadas!', 'Lessons booked!') : t('¡Clase reservada!', 'Lesson booked!')}</h2>
+        ${(varias ? r.clases : [r]).map(x => `<p class='big'>${esc(fd(x.fecha))}, ${esc(x.hora)} ${t('hrs', '')}</p>`).join('')}
         <p>${pl(r.personas, 'persona', 'personas', 'person', 'people')} · Playa de Matanzas<br>${t('Te enviamos el comprobante a', 'We sent the receipt to')} ${esc(r.correo)}.</p>
         <div class='rs-traer'><b>🏄 ${t('¿Qué debes traer?', 'What to bring')}</b>
           <ul>${(L === 'en' ? ['Swimsuit (to wear under the wetsuit)', 'Towel', 'Sunscreen', 'Water bottle', 'Comfortable clothes for after the lesson'] : ['Traje de baño (para usar debajo del wetsuit)', 'Toalla', 'Bloqueador solar', 'Botella con agua', 'Ropa cómoda para después de la clase']).map(x => `<li>${x}</li>`).join('')}</ul>
@@ -353,9 +380,9 @@
         ${pkb}
         <a class='rs-btn2' href='https://maps.app.goo.gl/xcFSTmgfwwKACqfb7' target='_blank' rel='noopener'>📍 ${t('Ver ubicación en el mapa', 'See location on the map')}</a>
         ${ficha ? `<div style='margin:18px 0 4px;padding:16px;border-radius:16px;background:#FFF6DA;text-align:left'><b style='font-size:1.6rem'>${t('Falta un paso: la ficha de cada participante', 'One more step: a form for each participant')}</b>
-          <p style='margin:6px 0 0;color:#5c5b58'>${t('Es obligatoria para entrar al mar (Sernatur). Toma 2 minutos por persona. Te dejamos el link también en el correo.', 'It is required to go into the ocean (Sernatur, the Chilean tourism authority). It takes 2 minutes per person. The link is also in your email.')}</p>
+          <p style='margin:6px 0 0;color:#5c5b58'>${t('Es obligatoria para entrar al mar (Sernatur). Toma 2 minutos por persona. Te dejamos el link también en el correo.', 'It is required to go into the ocean (Sernatur, the Chilean tourism authority). It takes 2 minutes per person. The link is also in your email.')}${varias ? ' ' + t('Se llena una vez y sirve para todas tus clases.', 'You fill it in once and it is used for all your lessons.') : ''}</p>
           <a class='rs-go' style='text-decoration:none;text-align:center;margin-top:12px' href='${esc(ficha)}'>${t('Llenar la ficha ahora', 'Fill in the form now')}</a></div>` : ''}
-        <a class='rs-btn2' href='${gcal}' target='_blank' rel='noopener'>${t('Agregar a mi calendario', 'Add to my calendar')}</a></div>
+        ${varias ? '' : `<a class='rs-btn2' href='${gcal}' target='_blank' rel='noopener'>${t('Agregar a mi calendario', 'Add to my calendar')}</a>`}</div>
         <a class='rs-wa' target='_blank' rel='noopener' href='${waLink(t('Hola Storm, reservé una clase', 'Hi Storm, I booked a lesson') + ' (' + ref + ')')}'>${t('¿Dudas? Escríbenos por WhatsApp', 'Questions? Message us on WhatsApp')}</a>`;
       bindIdioma(pintarVuelta);
       return;
