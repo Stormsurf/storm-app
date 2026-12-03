@@ -1171,6 +1171,9 @@ async function rnTablas(db) {
   try { await db.prepare('ALTER TABLE rentas ADD COLUMN dias INTEGER NOT NULL DEFAULT 1').run(); } catch (_) {} // Isidora (25-11): día completo por varios días (1 tabla × 3 días)
   try { await db.prepare('ALTER TABLE rentas ADD COLUMN aparte INTEGER NOT NULL DEFAULT 0').run(); } catch (_) {} // Isidora (30-11): lo ya pagado en ventas propias al editar la renta
   try { await db.prepare("ALTER TABLE rentas ADD COLUMN pagado TEXT NOT NULL DEFAULT ''").run(); } catch (_) {} // Isidora (30-11): día en que se pagó (una renta 'Falta pagar' cuenta el día que paga, no el día que salió)
+  // Isidora (3-12): cada aviso va a "recepcionistas" (lo ve todo el equipo) o "isidora" (solo los administradores y quien lo escribió).
+  try { await db.prepare("ALTER TABLE notas ADD COLUMN para TEXT NOT NULL DEFAULT 'equipo'").run(); } catch (_) {}
+  try { await db.prepare("ALTER TABLE notas ADD COLUMN por_email TEXT NOT NULL DEFAULT ''").run(); } catch (_) {}
   const n = await db.prepare('SELECT COUNT(*) n FROM productos').first();
   if (!n.n) await db.batch(PRODUCTOS_BASE.map((x, i) => db.prepare('INSERT INTO productos (id, nombre, precio, orden) VALUES (?, ?, ?, ?)').bind('P' + (i + 1), x[0], x[1], i)));
 }
@@ -1337,10 +1340,12 @@ async function tiendaAccion(env, q, d) {
   } else if (op !== 'ver') throw err('Acción desconocida');
   return Object.assign({ ok: true, hoy: t.fecha, rentas: await rentasLista(env) }, await tiendaLista(env, q));
 }
-async function notasLista(env) {
+// Un aviso "para Isidora" lo ven solo los administradores y la persona que lo escribió (no la otra recepcionista).
+const notaVisible = (x, q) => x.para !== 'isidora' || q.rol === 'admin' || (!!x.por_email && x.por_email === q.email);
+async function notasLista(env, q) {
   const desde = Date.now() - 30 * 86400000;
   const r = (await env.DB.prepare("SELECT * FROM notas WHERE estado = 'activa' AND (lista_ms = 0 OR lista_ms > ?) ORDER BY importante DESC, creada_ms DESC LIMIT 300").bind(desde).all()).results;
-  return r.map(x => ({ id: x.id, ms: x.creada_ms, fecha: ahoraChile(x.creada_ms).fecha, hora: ahoraChile(x.creada_ms).hora, por: x.por, tipo: x.tipo, texto: x.texto, importante: !!x.importante, lista: !!x.lista_ms, listaPor: x.lista_por, listaFecha: x.lista_ms ? ahoraChile(x.lista_ms).fecha : '' }));
+  return r.filter(x => notaVisible(x, q)).map(x => ({ id: x.id, ms: x.creada_ms, fecha: ahoraChile(x.creada_ms).fecha, hora: ahoraChile(x.creada_ms).hora, por: x.por, tipo: x.tipo, texto: x.texto, importante: !!x.importante, lista: !!x.lista_ms, listaPor: x.lista_por, listaFecha: x.lista_ms ? ahoraChile(x.lista_ms).fecha : '', paraIsidora: x.para === 'isidora' }));
 }
 async function notasAccion(env, q, d) {
   if (!['admin', 'recepcion'].includes(q.rol)) throw err('Solo la recepción y los administradores ven las notas.');
@@ -1348,11 +1353,15 @@ async function notasAccion(env, q, d) {
   const t = ahoraChile(), op = d.op || 'ver', yo = op === 'ver' ? '' : await quienNombre(env, q.email);
   if (op === 'nueva') {
     const texto = String(d.texto || '').trim().slice(0, 2000); if (texto.length < 2) throw err('Escribe la nota.');
-    await db.prepare('INSERT INTO notas (id, creada_ms, por, tipo, texto, importante) VALUES (?, ?, ?, ?, ?, ?)').bind(nuevoId('N', t), Date.now(), yo, d.tipo === 'info' ? 'info' : 'aviso', texto, d.importante ? 1 : 0).run();
-    await anotar(db, q, 'nota nueva');
+    const tipo = d.tipo === 'info' ? 'info' : 'aviso';
+    // La recepción elige a quién avisa (obligatorio); lo que escribe Isidora va a las recepcionistas. "Para saber" es para todos.
+    const para = tipo === 'aviso' && q.rol !== 'admin' ? (d.para === 'isidora' ? 'isidora' : d.para === 'equipo' ? 'equipo' : '') : 'equipo';
+    if (!para) throw err('Elige a quién avisar.');
+    await db.prepare('INSERT INTO notas (id, creada_ms, por, tipo, texto, importante, para, por_email) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').bind(nuevoId('N', t), Date.now(), yo, tipo, texto, tipo === 'aviso' && d.importante ? 1 : 0, para, q.email).run();
+    await anotar(db, q, 'nota nueva' + (para === 'isidora' ? ' para Isidora' : ''));
   } else if (op !== 'ver') {
     const x = await db.prepare('SELECT * FROM notas WHERE id = ?').bind(String(d.id || '')).first();
-    if (!x) throw err('No encontramos esa nota.');
+    if (!x || !notaVisible(x, q)) throw err('No encontramos esa nota.');
     if (op === 'lista') await db.prepare('UPDATE notas SET lista_ms = ?, lista_por = ? WHERE id = ?').bind(Date.now(), yo, x.id).run();
     else if (op === 'reabrir') await db.prepare("UPDATE notas SET lista_ms = 0, lista_por = '' WHERE id = ?").bind(x.id).run();
     else if (op === 'importante') await db.prepare('UPDATE notas SET importante = ? WHERE id = ?').bind(d.importante ? 1 : 0, x.id).run();
@@ -1361,7 +1370,7 @@ async function notasAccion(env, q, d) {
     else throw err('Acción desconocida');
     await anotar(db, q, 'nota ' + x.id + ' ' + op);
   }
-  return { ok: true, hoy: t.fecha, notas: await notasLista(env) };
+  return { ok: true, hoy: t.fecha, admin: q.rol === 'admin', notas: await notasLista(env, q) };
 }
 
 // ---------- Link de pago (Isidora 24-11): un solo carro con productos de la tienda, rentas y clases sin pagar ----------
@@ -1724,7 +1733,7 @@ async function cierreAccion(env, q, d) {
       const clp = n => (n < 0 ? '−' : '') + '$' + Math.abs(n).toLocaleString('es-CL');
       const txt = 'Cierre del ' + fecha.slice(8) + '/' + fecha.slice(5, 7) + ' no calza (' + yo + '):' + (dt ? '\n· Tarjeta: máquina ' + clp(tuu) + ', anotado ' + clp(p.tarjeta) + ' (' + (dt > 0 ? 'falta anotar ' + clp(dt) : 'anotado de más ' + clp(-dt)) + ')' : '') + (de ? '\n· Efectivo: en caja ' + clp(contado) + ', anotado ' + clp(p.efectivo) + ' (' + (de > 0 ? 'sobran ' + clp(de) : 'faltan ' + clp(-de)) + ')' : '') + (nota ? '\n· Nota: ' + nota : '');
       await rnTablas(db);
-      await db.prepare("INSERT INTO notas (id, creada_ms, por, tipo, texto, importante) VALUES (?, ?, ?, 'aviso', ?, 1)").bind(nuevoId('N', t), Date.now(), yo, txt).run();
+      await db.prepare("INSERT INTO notas (id, creada_ms, por, tipo, texto, importante, para, por_email) VALUES (?, ?, ?, 'aviso', ?, 1, 'isidora', ?)").bind(nuevoId('N', t), Date.now(), yo, txt, q.email).run();
     }
     await anotar(db, q, 'cierre ' + fecha + (dt || de ? ' no calza' : ' ok'));
   }

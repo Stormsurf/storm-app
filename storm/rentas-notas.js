@@ -21,7 +21,8 @@
     wa: `<svg viewBox='0 0 24 24' fill='currentColor'><path d='M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm5.6 14.1c-.2.7-1.4 1.3-2 1.4-.5.1-1.2.1-1.9-.1-.4-.1-1-.3-1.7-.6-3-1.3-4.9-4.3-5-4.5-.2-.2-1.2-1.6-1.2-3s.7-2.2 1-2.5c.3-.3.6-.4.8-.4h.6c.2 0 .4 0 .6.5l.9 2.1c.1.2.1.4 0 .5l-.3.5-.4.5c-.1.1-.3.3-.1.6.2.3.8 1.3 1.6 2.1 1.1 1 2.1 1.3 2.4 1.4.3.2.5.1.6-.1l.9-1.1c.2-.3.4-.2.7-.1l2 1c.3.1.5.2.5.3.1.2.1.7-.1 1.4Z'/></svg>`,
     sol: sv("<circle cx='12' cy='12' r='4'/><path d='M12 2.5v2M12 19.5v2M4.6 4.6 6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4'/>"),
     alerta: sv("<path d='M12 3 2.5 20h19L12 3Z'/><path d='M12 10v4.5M12 17.5v.01'/>"),
-    nota: sv("<path d='M5 4h14v12l-4 4H5z'/><path d='M15 20v-4h4M8.5 9h7M8.5 12.5h5'/>")
+    nota: sv("<path d='M5 4h14v12l-4 4H5z'/><path d='M15 20v-4h4M8.5 9h7M8.5 12.5h5'/>"),
+    candado: sv("<rect x='5' y='10.5' width='14' height='10' rx='2.2'/><path d='M8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3'/>")
   };
   const CSS = `
   .rn{--line:rgba(44,44,43,.12);--ink:#2C2C2B;color:var(--ink);max-width:760px}
@@ -90,6 +91,13 @@
   .rn-imp{display:inline-flex;align-items:center;gap:6px;border:1.5px solid var(--line);background:#fff;border-radius:999px;padding:9px 14px;font:inherit;font-size:1.35rem;font-weight:600;color:var(--ink);cursor:pointer}
   .rn-imp svg{width:18px;height:18px}.rn-imp.on{background:#fbe3dd;border-color:#c0503a;color:#a6402c}
   .rn-new .rn-go{width:auto;flex:1;padding:12px 18px;font-size:1.5rem}
+  /* a quién va el aviso (Isidora 3-12) */
+  .rn-para{display:flex;gap:6px;margin-top:6px}
+  .rn-para button{flex:1;min-width:0;white-space:nowrap;border:1.5px solid var(--line);background:#fff;border-radius:999px;padding:11px 4px;font:inherit;font-size:1.3rem;font-weight:600;color:var(--ink);cursor:pointer}
+  .rn-para button.on{background:#0f6e74;border-color:#0f6e74;color:#fff}
+  .rn-para.falta button{border-color:#c0503a}
+  .rn-pq{margin:6px 2px 0;font-size:1.2rem;color:#8a8986;min-height:1em}.rn-pq.mal{color:#a6402c;font-weight:600}
+  .rn-n .rn-pi{display:inline-flex;align-items:center;gap:5px;color:#0f6e74;font-weight:700;font-size:1.15rem;text-transform:uppercase;letter-spacing:.05em;margin:0 10px 6px 0}.rn-n .rn-pi svg{width:15px;height:15px}
   .rn-n{background:#fff;border:1px solid var(--line);border-left:5px solid #0f6e74;border-radius:16px;padding:14px;margin-top:8px}
   .rn-n.imp{border-left-color:#c0503a;background:#fffaf8}.rn-n.lista{opacity:.6;border-left-color:#c9c6c0}
   .rn-n.info{border-left-color:#61A1C8}
@@ -726,21 +734,24 @@
   function notaHTML(x) {
     const info = x.tipo === 'info';
     return `<div class='rn-n${x.importante && !x.lista ? ' imp' : ''}${x.lista ? ' lista' : ''}${info ? ' info' : ''}' data-n='${esc(x.id)}'>
-      ${x.importante && !x.lista ? `<span class='rn-it'>${ICO.alerta}Importante</span>` : ''}
+      ${x.importante && !x.lista ? `<span class='rn-it'>${ICO.alerta}Importante</span>` : ''}${x.paraIsidora ? `<span class='rn-pi'>${ICO.candado}Solo Isidora</span>` : ''}
       <p>${esc(x.texto)}</p><small>${esc(x.por || 'Storm')} · ${cuando(x)}${x.lista ? ' · lista' + (x.listaPor ? ' (' + esc(x.listaPor) + ')' : '') : ''}</small>
       <div class='rn-acc'>${info ? `<button class='rn-lk' data-ed='${esc(x.id)}'>Editar</button>` : x.lista ? `<button class='rn-lk' data-no='reabrir' data-id='${esc(x.id)}'>Volver a abrir</button>` : `<button class='rn-vol' data-no='lista' data-id='${esc(x.id)}'>${ICO.ok}Listo</button>`}
         ${x.lista ? '' : `<button class='rn-lk' data-no='importante' data-imp='${x.importante ? '' : '1'}' data-id='${esc(x.id)}'>${x.importante ? 'Quitar importante' : 'Marcar importante'}</button>`}
         <button class='rn-lk rojo' data-no='borrar' data-id='${esc(x.id)}'>Borrar</button></div></div>`;
   }
-  let impNueva = false;
+  let impNueva = false, paraNueva = '';
+  // Isidora (3-12): la recepción elige a quién avisa. "Isidora" = solo la ve Isidora (y quien la escribió), no la otra recepcionista.
+  const PARA_T = { equipo: 'La ven las recepcionistas e Isidora.', isidora: 'Solo la ve Isidora. La otra recepcionista no la ve.' };
   function pintarNotas() {
     if (!elN) return;
     if (!N) { elN.innerHTML = `<div class='rn'><div class='pn-skel'></div><div class='pn-skel'></div></div>`; return; }
     const ab = avisosAbiertos(), ls = N.notas.filter(x => x.tipo === 'aviso' && x.lista), inf = N.notas.filter(x => x.tipo === 'info');
-    const prev = elN.querySelector('#rn-txt'), borrador = prev ? prev.value : '';
+    const prev = elN.querySelector('#rn-txt'), borrador = prev ? prev.value : '', elegir = tabN === 'aviso' && !N.admin;
     let h = `<div class='rn'><div class='rn-tabs'><button class='${tabN === 'aviso' ? 'on' : ''}' data-tab='aviso'>Avisos${ab.length ? `<em>${ab.length}</em>` : ''}</button><button class='${tabN === 'info' ? 'on' : ''}' data-tab='info'>Para saber</button></div>
-      <div class='rn-new'><textarea id='rn-txt' class='rn-in' placeholder='${tabN === 'aviso' ? 'Escribe un aviso para el equipo… (ej: mañana llega el proveedor de cera a las 11)' : 'Información que todos deben saber… (ej: clave del wifi, dónde están las llaves, precios de renta)'}'>${esc(borrador)}</textarea>
-        <div class='rn-row'>${tabN === 'aviso' ? `<button class='rn-imp${impNueva ? ' on' : ''}' data-impn>${ICO.alerta}Importante</button>` : ''}<button class='rn-go' data-anotar>Anotar</button></div></div>`;
+      <div class='rn-new'><textarea id='rn-txt' class='rn-in' placeholder='${tabN === 'aviso' ? 'Escribe un aviso… (ej: mañana llega el proveedor de cera a las 11)' : 'Información que todos deben saber… (ej: clave del wifi, dónde están las llaves, precios de renta)'}'>${esc(borrador)}</textarea>
+        ${elegir ? `<div class='rn-para'><button class='${paraNueva === 'equipo' ? 'on' : ''}' data-para='equipo'>Avisar a recepcionistas</button><button class='${paraNueva === 'isidora' ? 'on' : ''}' data-para='isidora'>Avisar a Isidora</button></div><p class='rn-pq'>${paraNueva ? PARA_T[paraNueva] : ''}</p>` : ''}
+        <div class='rn-row'>${tabN === 'aviso' ? `<button class='rn-imp${impNueva ? ' on' : ''}' data-impn>${ICO.alerta}Importante</button>` : ''}<button class='rn-go' data-nanotar>Anotar</button></div></div>`;
     if (tabN === 'aviso') {
       h += `<p class='rn-h'>Por hacer o saber</p>` + (ab.length ? ab.map(notaHTML).join('') : `<div class='rn-vacio'>No hay avisos pendientes. 👌</div>`);
       if (ls.length) h += `<button class='rn-lk' data-verls style='margin-top:12px'>${verListas ? 'Esconder los listos' : 'Ver los listos (' + ls.length + ')'}</button>` + (verListas ? ls.map(notaHTML).join('') : '');
@@ -749,10 +760,17 @@
     elN.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { tabN = b.dataset.tab; pintarNotas(); });
     const im = elN.querySelector('[data-impn]'); if (im) im.onclick = () => { impNueva = !impNueva; im.classList.toggle('on', impNueva); };
     const vl = elN.querySelector('[data-verls]'); if (vl) vl.onclick = () => { verListas = !verListas; pintarNotas(); };
-    elN.querySelector('[data-anotar]').onclick = async e => {
+    const pq = elN.querySelector('.rn-pq');
+    elN.querySelectorAll('[data-para]').forEach(b => b.onclick = () => {
+      paraNueva = b.dataset.para; b.parentNode.classList.remove('falta');
+      elN.querySelectorAll('[data-para]').forEach(o => o.classList.toggle('on', o === b));
+      pq.className = 'rn-pq'; pq.textContent = PARA_T[paraNueva];
+    });
+    elN.querySelector('[data-nanotar]').onclick = async e => {
       const t = elN.querySelector('#rn-txt'); if (t.value.trim().length < 2) return t.focus();
-      const ok = await hacer('notas', { op: 'nueva', tipo: tabN, texto: t.value, importante: tabN === 'aviso' && impNueva }, e.currentTarget);
-      if (ok) { impNueva = false; const t2 = elN.querySelector('#rn-txt'); if (t2) t2.value = ''; }
+      if (elegir && !paraNueva) { elN.querySelector('.rn-para').classList.add('falta'); pq.className = 'rn-pq mal'; pq.textContent = 'Elige a quién avisar.'; return; }
+      const ok = await hacer('notas', { op: 'nueva', tipo: tabN, texto: t.value, importante: tabN === 'aviso' && impNueva, para: elegir ? paraNueva : 'equipo' }, e.currentTarget);
+      if (ok) { impNueva = false; paraNueva = ''; const t2 = elN.querySelector('#rn-txt'); if (t2) t2.value = ''; pintarNotas(); }
     };
     elN.querySelectorAll('[data-no]').forEach(b => b.onclick = () => {
       if (b.dataset.no === 'borrar' && !confirm('¿Borrar esta nota?')) return;
