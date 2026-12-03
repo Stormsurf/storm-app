@@ -146,6 +146,7 @@ async function mp(env, path, opt = {}) {
 /** Lee la orden en Mercado Pago. Isidora 28-11: un link recién creado a veces todavía no aparece (Robbe vio "No encontramos este pago"),
  *  así que se reintenta un par de veces. Si igual no aparece y es un link de pago (LK-), se arma con lo guardado en Storm (tabla links). */
 async function ordenDe(env, id) {
+  if (AV_REF.test(String(id || ''))) return ordenVerano(env, id); // Verano (3-12): sin orden de Mercado Pago
   for (let i = 0; i < 3; i++) {
     const { code, body } = await mp(env, '/v1/orders/' + encodeURIComponent(id));
     if (code === 200 && body && body.id) return body;
@@ -161,9 +162,24 @@ async function ordenDe(env, id) {
     items: [{ title: ps.map(x => x.tipo === 'clase' ? 'Clase de surf' : x.tipo === 'renta' ? 'Renta' : x.detalle).join(' + ').slice(0, 120) || 'Pago Storm', quantity: 1, unit_price: String(L.total) }],
     config: { online: { success_url: o + '/pagar/?listo=link', failure_url: o + '/pagar/?listo=error' } } };
 }
+/** Verano (Isidora 3-12): la inscripción ya no crea una orden en Mercado Pago (se quedaba pegada en "Preparando pago").
+ *  /pagar/?o=AV-... lee el monto y el estado en la planilla Verano (accion 'orden') y se paga con Webpay o Transferencia. */
+const AV_REF = /^AV-\d{6}-\d{6}-\d{3}$/;
+const PAGINA_VERANO = 'https://www.stormsurf.cl/products/academia-de-verano-2027';
+async function ordenVerano(env, ref) {
+  let r = null;
+  for (let i = 0; i < 2 && !r; i++) {
+    try { const x = await fetch(env.VERANO_API || VERANO, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accion: 'orden', ref }), redirect: 'follow' }); r = await x.json(); } catch (_) {}
+  }
+  if (!r || !r.ok || !(r.total > 0)) return null;
+  const quien = (r.alumnos || []).map(a => String(a).split(' ')[0]).join(', ');
+  return { id: ref, external_reference: ref, status: r.estado === 'Pagado' ? 'processed' : /^Pendiente/.test(r.estado) ? 'created' : 'expired', total_amount: String(r.total),
+    description: 'Academia de Verano Storm 2027', items: [{ title: 'Academia de Verano 2027' + (quien ? ' · ' + quien : ''), quantity: 1, unit_price: String(r.total) }],
+    config: { online: { success_url: PAGINA_VERANO + '?ref=' + encodeURIComponent(ref) + '&pago=ok', failure_url: PAGINA_VERANO + '?pago=error' } } };
+}
 /** La orden original, solo si es de Storm (referencia conocida). */
 async function leerOrden(env, id, url) {
-  if (!/^ORD[A-Z0-9]{10,40}$/.test(String(id || ''))) return null;
+  if (!/^ORD[A-Z0-9]{10,40}$/.test(String(id || '')) && !AV_REF.test(String(id || ''))) return null;
   const body = await ordenDe(env, id);
   if (!body || !REF_OK.test(String(body.external_reference || ''))) return null;
   if (/^PRUEBA-/.test(body.external_reference) && !/\.storm-app\.pages\.dev$/.test(url.hostname)) return null;
@@ -249,7 +265,7 @@ async function avisarExterno(env, ref, id, monto, origen, token, tipo) {
 async function revisarFlow(env, token, origen) {
   const st = await flow(env, '/payment/getStatus', { token: String(token || '') });
   if (!st) return {};
-  const op = opcional(st), o = op.o ? (await mp(env, '/v1/orders/' + encodeURIComponent(op.o))).body : null;
+  const op = opcional(st), o = op.o ? await ordenDe(env, op.o) : null;
   const ref = o && o.external_reference;
   if (Number(st.status) !== 2 || !ref || !REF_OK.test(ref) || String(st.commerceOrder).indexOf(ref) !== 0) return { st, o, pagado: false };
   if (Math.round(Number(st.amount)) < Math.round(Number(o.total_amount))) { console.error('Flow monto distinto', ref, st.amount, o.total_amount); return { st, o, pagado: false }; }
