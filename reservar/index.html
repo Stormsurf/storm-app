@@ -155,8 +155,9 @@
   const trErr = m => { if(L !== 'en') return m; const x = ERR_EN.find(e => e[0].test(m)); return x ? x[1] : 'Something went wrong. Please try again or message us on WhatsApp.'; };
   async function post(b){ const r = await fetch(API, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(b)}); let d; try{ d = await r.json(); }catch(_){ throw new Error(trErr('No pudimos conectarnos. Revisa tu internet e intenta de nuevo.')); } if(!d.ok){ const e = new Error(trErr(d.error || 'Algo falló.')); e.orig = d.error || ''; throw e; } return d; }
   const root = $('#rs');
-  const S = { nivel: '', personas: 0, menores: 0, ninos: 0, fecha: '', turnos: [], mes: '', pack: false };
-  // Varias clases (Isidora 3-12): S.turnos = [{fecha, hora}], una por día. S.fecha = el día que se está mirando en el calendario.
+  const S = { nivel: '', personas: 0, menores: 0, ninos: 0, fecha: '', turnos: [], act: null, agregar: false, mes: '', pack: false };
+  // Varias clases (Isidora 3-12): S.turnos = [{fecha, hora}], una por día. S.fecha = el día que se mira en el calendario.
+  // Tocar otro día y hora CAMBIA la clase elegida (S.act); solo con "+ Agregar otra clase" (S.agregar) se suma una nueva. Así nunca quedan 2 por error.
   const turnoDe = f => S.turnos.find(x => x.fecha === f);
   const ordenar = () => S.turnos.sort((x, y) => (x.fecha + x.hora).localeCompare(y.fecha + y.hora));
   const maxTurnos = () => P ? P.quedan : S.pack && S.personas < 4 ? 1 : 10; // comprando un pack: 1 clase hoy y las otras con su link
@@ -263,12 +264,8 @@
       const horas = D.dias[S.fecha] || [];
       const ya = turnoDe(S.fecha);
       h += `<p class='rs-dia'>${fd(S.fecha)}</p>` + (horas.length ? `<div class='rs-horas'>${horas.map(x => `<button data-h='${x}' class='${ya && ya.hora===x?'on':''}'>${x}<small>${t('a', 'to')} ${fin(x)}</small></button>`).join('')}</div>` : `<p class='rs-empty'>${t('Ese día ya no quedan horarios.', 'There are no times left that day.')}</p>`);
-    } else if(!S.turnos.length) h += `<p class='rs-note'>${t('Los días en azul tienen horarios libres. Toca uno para ver las horas.', 'Days in blue have free times. Tap one to see the times.')}</p>`;
-    if(S.turnos.length){
-      const n = S.turnos.length, otra = n < maxTurnos();
-      h += `<div class='rs-sel'><b>${n === 1 ? t('Tu clase', 'Your lesson') : t('Tus ' + n + ' clases', 'Your ' + n + ' lessons')}</b>${S.turnos.map(x => `<div><span>${fd(x.fecha)} · ${x.hora}</span><button data-x='${x.fecha}' aria-label='${t('Quitar', 'Remove')}'>✕</button></div>`).join('')}
-        ${otra ? `<p>${t('¿Quieres otra clase? Toca otro día en el calendario.', 'Want another lesson? Tap another day on the calendar.')}</p>` : ''}<button class='rs-btn2' id='rs-seguir'>${t('Continuar', 'Continue')}</button></div>`;
-    }
+    } else if(S.agregar) h += `<p class='rs-note'><b>${t('Elige el día de tu otra clase.', 'Choose the day of your other lesson.')}</b></p>`;
+    else if(!S.turnos.length) h += `<p class='rs-note'>${t('Los días en azul tienen horarios libres. Toca uno para ver las horas.', 'Days in blue have free times. Tap one to see the times.')}</p>`;
     return h;
   }
 
@@ -295,6 +292,8 @@
       </div>`}
       <div class='rs-card${listo1?'':' off'}' id='rs-paso2'><div class='rs-step'><i>2</i><h2>${t('Elige el día y la hora', 'Choose the day and time')}</h2></div>${listo1 ? calendario() : `<p class='rs-note'>${t('Primero elige cuántas personas son.', 'First choose how many people.')}</p>`}</div>
       <div class='rs-card${listo2?'':' off'}' id='rs-paso3'><div class='rs-step'><i>3</i><h2>${t('Tus datos', 'Your details')}</h2></div>
+        ${listo2 ? `<div class='rs-sel' style='margin:0 0 14px'><b>${S.turnos.length === 1 ? t('Tu clase', 'Your lesson') : t('Tus ' + S.turnos.length + ' clases', 'Your ' + S.turnos.length + ' lessons')}</b>${S.turnos.map(x => `<div><span>${fd(x.fecha)} · ${x.hora}</span>${S.turnos.length > 1 ? `<button data-x='${x.fecha}' aria-label='${t('Quitar', 'Remove')}'>✕</button>` : ''}</div>`).join('')}
+          ${S.turnos.length < maxTurnos() ? `<button class='rs-btn2' id='rs-otra'>+ ${t('Agregar otra clase', 'Add another lesson')}</button>` : ''}</div>` : ''}
         <div class='rs-f'>
           <label for='rs-n'>${t('Nombre y apellido', 'Full name')}</label><input id='rs-n' name='nombre' autocomplete='name' required>
           <label for='rs-t'>${t('Teléfono (WhatsApp)', 'Phone (WhatsApp)')}</label><input id='rs-t' name='telefono' type='tel' inputmode='tel' autocomplete='tel' placeholder='${t('+56 9 …', '+ country code …')}' required>
@@ -316,20 +315,20 @@
     if(P) ['nombre', 'telefono', 'correo'].forEach(k => { if(!guardado[k]) guardado[k] = P[k] || ''; });
     root.querySelectorAll('.rs-f [name]').forEach(i => { if(i.name in guardado){ if(i.type === 'checkbox') i.checked = guardado[i.name]; else i.value = guardado[i.name]; } });
     bindIdioma(pintar);
-    root.querySelectorAll('[data-niv]').forEach(b => b.onclick = () => { if(S.nivel === b.dataset.niv) return; S.nivel = b.dataset.niv; S.menores = 0; S.ninos = 0; S.turnos = []; if(S.personas > maxP()) { S.personas = 0; S.pack = false; } cargar(); });
+    root.querySelectorAll('[data-niv]').forEach(b => b.onclick = () => { if(S.nivel === b.dataset.niv) return; S.nivel = b.dataset.niv; S.menores = 0; S.ninos = 0; S.turnos = []; S.agregar = false; if(S.personas > maxP()) { S.personas = 0; S.pack = false; } cargar(); });
     root.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { const antes = necesita(); S.personas = +b.dataset.p; S.menores = Math.min(S.menores, S.personas); S.ninos = Math.min(S.ninos, S.personas - S.menores); if(!D || necesita() !== antes) cargar(); else pintar(); });
     root.querySelectorAll('[data-kn]').forEach(b => b.onclick = () => { const antes = necesita(); S.ninos = Math.max(0, Math.min(S.personas - S.menores, S.ninos + +b.dataset.kn)); if(necesita() !== antes) cargar(); else pintar(); });
     root.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { const antes = necesita(); S.menores = Math.max(0, Math.min(S.personas, S.menores + +b.dataset.k)); if(necesita() !== antes) cargar(); else pintar(); });
     root.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { S.fecha = b.dataset.f; pintar(); const h = $('.rs-dia'); if(h) h.scrollIntoView({behavior:'smooth', block:'start'}); });
-    // Tocar una hora la elige (una por día; tocarla de nuevo la quita). Comprando un pack se elige 1 sola.
+    // Tocar una hora: cambia la clase elegida (o la de ese día). Solo después de "+ Agregar otra clase" se suma una nueva.
     root.querySelectorAll('[data-h]').forEach(b => b.onclick = () => {
-      const h = b.dataset.h, ya = turnoDe(S.fecha);
-      if(ya && ya.hora === h) S.turnos = S.turnos.filter(x => x !== ya);
-      else if(ya) ya.hora = h;
-      else { if(S.turnos.length >= maxTurnos()) S.turnos = maxTurnos() === 1 ? [] : S.turnos.slice(0, maxTurnos() - 1); S.turnos.push({fecha: S.fecha, hora: h}); }
-      ordenar(); pintar(); const sel = $('.rs-sel'); if(sel) sel.scrollIntoView({behavior:'smooth', block:'nearest'}); });
-    root.querySelectorAll('[data-x]').forEach(b => b.onclick = () => { S.turnos = S.turnos.filter(x => x.fecha !== b.dataset.x); pintar(); });
-    const sg = $('#rs-seguir'); if(sg) sg.onclick = () => $('#rs-paso3').scrollIntoView({behavior:'smooth', block:'start'});
+      const h = b.dataset.h, ya = turnoDe(S.fecha), act = S.turnos.includes(S.act) ? S.act : S.turnos[S.turnos.length - 1];
+      if(ya){ ya.hora = h; S.act = ya; }
+      else if(S.agregar || !act){ S.act = {fecha: S.fecha, hora: h}; S.turnos.push(S.act); }
+      else { act.fecha = S.fecha; act.hora = h; S.act = act; }
+      S.agregar = false; ordenar(); pintar(); $('#rs-paso3').scrollIntoView({behavior:'smooth', block:'start'}); });
+    root.querySelectorAll('[data-x]').forEach(b => b.onclick = () => { S.turnos = S.turnos.filter(x => x.fecha !== b.dataset.x); if(S.fecha === b.dataset.x) S.fecha = ''; pintar(); });
+    const ot = $('#rs-otra'); if(ot) ot.onclick = () => { S.agregar = true; S.fecha = ''; pintar(); $('#rs-paso2').scrollIntoView({behavior:'smooth', block:'start'}); };
     const mv = n => { const [y,m] = S.mes.split('-').map(Number), x = new Date(Date.UTC(y, m-1+n, 1)); S.mes = x.toISOString().slice(0,7); pintar(); };
     const pv = $('#rs-prev'), nx = $('#rs-next'), rt = $('#rs-retry');
     if(pv) pv.onclick = () => mv(-1); if(nx) nx.onclick = () => mv(1); if(rt) rt.onclick = cargar;
