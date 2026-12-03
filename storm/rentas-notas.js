@@ -751,7 +751,7 @@
     let h = `<div class='rn'><div class='rn-tabs'><button class='${tabN === 'aviso' ? 'on' : ''}' data-tab='aviso'>Avisos${ab.length ? `<em>${ab.length}</em>` : ''}</button><button class='${tabN === 'info' ? 'on' : ''}' data-tab='info'>Para saber</button></div>
       <div class='rn-new'><textarea id='rn-txt' class='rn-in' placeholder='${tabN === 'aviso' ? 'Escribe un aviso… (ej: mañana llega el proveedor de cera a las 11)' : 'Información que todos deben saber… (ej: clave del wifi, dónde están las llaves, precios de renta)'}'>${esc(borrador)}</textarea>
         ${elegir ? `<div class='rn-para'><button class='${paraNueva === 'equipo' ? 'on' : ''}' data-para='equipo'>Avisar a recepcionistas</button><button class='${paraNueva === 'isidora' ? 'on' : ''}' data-para='isidora'>Avisar a Isidora</button></div><p class='rn-pq'>${paraNueva ? PARA_T[paraNueva] : ''}</p>` : ''}
-        <div class='rn-row'>${tabN === 'aviso' ? `<button class='rn-imp${impNueva ? ' on' : ''}' data-impn>${ICO.alerta}Importante</button>` : ''}<button class='rn-go' data-anotar>Anotar</button></div></div>`;
+        <div class='rn-row'>${tabN === 'aviso' ? `<button class='rn-imp${impNueva ? ' on' : ''}' data-impn>${ICO.alerta}Importante</button>` : ''}<button class='rn-go' data-nanotar>Anotar</button></div></div>`;
     if (tabN === 'aviso') {
       h += `<p class='rn-h'>Por hacer o saber</p>` + (ab.length ? ab.map(notaHTML).join('') : `<div class='rn-vacio'>No hay avisos pendientes. 👌</div>`);
       if (ls.length) h += `<button class='rn-lk' data-verls style='margin-top:12px'>${verListas ? 'Esconder los listos' : 'Ver los listos (' + ls.length + ')'}</button>` + (verListas ? ls.map(notaHTML).join('') : '');
@@ -766,7 +766,7 @@
       elN.querySelectorAll('[data-para]').forEach(o => o.classList.toggle('on', o === b));
       pq.className = 'rn-pq'; pq.textContent = PARA_T[paraNueva];
     });
-    elN.querySelector('[data-anotar]').onclick = async e => {
+    elN.querySelector('[data-nanotar]').onclick = async e => {
       const t = elN.querySelector('#rn-txt'); if (t.value.trim().length < 2) return t.focus();
       if (elegir && !paraNueva) { elN.querySelector('.rn-para').classList.add('falta'); pq.className = 'rn-pq mal'; pq.textContent = 'Elige a quién avisar.'; return; }
       const ok = await hacer('notas', { op: 'nueva', tipo: tabN, texto: t.value, importante: tabN === 'aviso' && impNueva, para: elegir ? paraNueva : 'equipo' }, e.currentTarget);
