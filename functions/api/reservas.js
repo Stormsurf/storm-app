@@ -49,8 +49,9 @@ const AJUSTES_BASE = {
   verano: { meses: [1, 2], inicio: '2027-01-04', fin: '2027-02-26', dias: [1, 2, 4, 5], desde: '09:00', hasta: '12:00', solo: ['Christopher'], cambios: { '09:00': '09:30', '10:30': '11:00' },
     extra: [{ instructor: 'Diego', dia: 3, desde: '08:00', hasta: '14:00' }, // y en enero también lunes y viernes hasta las 14:00
       { instructor: 'Diego', dia: 1, meses: [1], desde: '08:00', hasta: '14:00' }, { instructor: 'Diego', dia: 5, meses: [1], desde: '08:00', hasta: '14:00' }] },
-  cerrados: ['2026-12-25'], // días que Storm no abre (Isidora 3-12): los clientes no pueden reservar por la app ni la web; ella sí puede anotar a mano
-  abreDesde: { '2027-01-01': '10:30' }, // días que la primera clase para reservar parte más tarde (Isidora 3-12: el 1 de enero desde las 10:30); a mano sí se puede antes
+  cerrados: [], // días que Storm no abre: los clientes no pueden reservar por la app ni la web; ella sí puede anotar a mano
+  abreDesde: { '2026-12-25': '10:30', '2027-01-01': '10:30' }, // días que la primera clase para reservar parte más tarde (Isidora 3-12: el 1 de enero desde las 10:30); a mano sí se puede antes
+  soloCon: { '2026-12-25': ['Emerson'] }, // días que por la app y la web solo se reserva con estos instructores (Isidora 3-12: el 25 de diciembre solo Emerson, desde las 10:30); a mano sigue libre
   horasLink: 24,         // reservas anotadas a mano con link de pago: horas que se guarda el horario        // se juntan las clases en el mismo instructor hasta 2 seguidas
   lugar: 'Playa de Matanzas',
   pack: { clases: 5, descuento: 10, meses: 1 }, // pack (meses: se usa dentro de 1 mes desde que se paga, Isidora 21-11) de clases particulares (Isidora 16-11): 5 clases con 10% de descuento, sin vencimiento por ahora
@@ -198,6 +199,7 @@ async function leerOcupaciones(db, desde, hasta, a, ins) {
   return results.concat(ocupacionesVerano(a, ins, desde, hasta));
 }
 /** Días cerrados (ajustes.cerrados): los clientes no pueden reservar por la app ni la web; desde la Agenda sí se puede anotar y mover. */
+const soloConDia = (a, fecha, inst) => { const l = (a.soloCon || {})[fecha]; return !l || l.includes(inst); };
 const noCerrado = (a, fecha) => { if (((a && a.cerrados) || []).includes(fecha)) throw err('El ' + fechaLarga(fecha) + ' Storm está cerrado. Elige otro día.'); };
 /** Academia de Verano: cada día de academia bloquea a todos los instructores, menos a los que dan particulares en ese rato (verano.solo). */
 function ocupacionesVerano(a, ins, desde, hasta) {
@@ -312,7 +314,7 @@ async function disponibilidad(db, d) {
   const activos = ag.ins.filter(i => i.activo && (!solo || solo.includes(i.nombre)));
   const dias = {};
   for (let f = hoy.fecha; f <= hasta; f = sumarDias(f, 1)) {
-    const horas = horasDia(a, f).filter(h => permitido(a, f, h, hoy) && topeVerano(a, ag, f, h, activos.filter(i => ag.libre(i.nombre, f, h)).map(i => i.nombre)).length >= c.instructores);
+    const horas = horasDia(a, f).filter(h => permitido(a, f, h, hoy) && topeVerano(a, ag, f, h, activos.filter(i => ag.libre(i.nombre, f, h) && soloConDia(a, f, i.nombre)).map(i => i.nombre)).length >= c.instructores);
     if (horas.length) dias[f] = horas;
   }
   return { ok: true, pack: a.pack || AJUSTES_BASE.pack, precios: a.precios, porPersona: a.porPersona, intermedio: a.intermedio.precios, maxInter: maxInter(a), maxWeb: a.maxWeb, duracion: a.duracion, lugar: a.lugar, whatsapp: WHATSAPP, cotizacion: c, dias, hoy: hoy.fecha, hasta };
@@ -422,7 +424,7 @@ async function reservar(env, d, ctx, varias) {
   let elegido = null;
   for (let intento = 0; intento < 3 && !elegido; intento++) {
     const ag = await estadoAgenda(db, a, fecha, fecha);
-    const libres = topeVerano(a, ag, fecha, hora, elegir(ag, a, fecha, hora).filter(n => !solo || solo.includes(n)));
+    const libres = topeVerano(a, ag, fecha, hora, elegir(ag, a, fecha, hora).filter(n => (!solo || solo.includes(n)) && soloConDia(a, fecha, n)));
     if (libres.length < c.instructores) break;
     const r = Object.assign({}, base, { instructores: libres.slice(0, c.instructores) });
     try { await guardarReserva(db, a, r, conPack ? 0 : Date.now() + a.retencionMin * 60000); elegido = r; }
