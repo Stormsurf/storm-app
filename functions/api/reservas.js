@@ -49,7 +49,7 @@ const AJUSTES_BASE = {
   verano: { meses: [1, 2], inicio: '2027-01-04', fin: '2027-02-26', dias: [1, 2, 4, 5], desde: '09:00', hasta: '12:00', solo: ['Christopher'], cambios: { '09:00': '09:30', '10:30': '11:00' },
     extra: [{ instructor: 'Diego', dia: 3, desde: '08:00', hasta: '14:00' }, // y en enero también lunes y viernes hasta las 14:00
       { instructor: 'Diego', dia: 1, meses: [1], desde: '08:00', hasta: '14:00' }, { instructor: 'Diego', dia: 5, meses: [1], desde: '08:00', hasta: '14:00' }] },
-  cerrados: ['2026-12-25'], // días que Storm no abre (Isidora 3-12: el 25 de diciembre no hay clases): nadie puede reservar ni anotar a mano
+  cerrados: ['2026-12-25'], // días que Storm no abre (Isidora 3-12): los clientes no pueden reservar por la app ni la web; ella sí puede anotar a mano
   horasLink: 24,         // reservas anotadas a mano con link de pago: horas que se guarda el horario        // se juntan las clases en el mismo instructor hasta 2 seguidas
   lugar: 'Playa de Matanzas',
   pack: { clases: 5, descuento: 10, meses: 1 }, // pack (meses: se usa dentro de 1 mes desde que se paga, Isidora 21-11) de clases particulares (Isidora 16-11): 5 clases con 10% de descuento, sin vencimiento por ahora
@@ -194,11 +194,9 @@ function soloNivel(a, nivel) {
 /** Academia Anual (todos los instructores) y horas fijas de cada uno (talleres, etc.). */
 async function leerOcupaciones(db, desde, hasta, a, ins) {
   const { results } = await db.prepare("SELECT * FROM ocupaciones WHERE fecha = '' OR fecha BETWEEN ? AND ?").bind(desde, hasta).all();
-  return results.concat(ocupacionesVerano(a, ins, desde, hasta), ocupacionesCerrado(a, desde, hasta));
+  return results.concat(ocupacionesVerano(a, ins, desde, hasta));
 }
-/** Días cerrados (ajustes.cerrados): todo el día ocupado para todos los instructores. */
-const ocupacionesCerrado = (a, desde, hasta) => ((a && a.cerrados) || []).filter(f => esFecha(f) && f >= desde && f <= hasta)
-  .map(f => ({ origen: 'cerrado', instructor: '*', fecha: f, dia: -1, desde: '00:00', hasta: '23:59', motivo: 'Storm cerrado' }));
+/** Días cerrados (ajustes.cerrados): los clientes no pueden reservar por la app ni la web; desde la Agenda sí se puede anotar y mover. */
 const noCerrado = (a, fecha) => { if (((a && a.cerrados) || []).includes(fecha)) throw err('El ' + fechaLarga(fecha) + ' Storm está cerrado. Elige otro día.'); };
 /** Academia de Verano: cada día de academia bloquea a todos los instructores, menos a los que dan particulares en ese rato (verano.solo). */
 function ocupacionesVerano(a, ins, desde, hasta) {
@@ -276,6 +274,7 @@ async function estadoAgenda(db, a, desde, hasta) {
 /** ¿Se puede reservar ese horario ahora? (anticipación y nunca de noche para la mañana) */
 function permitido(a, fecha, hora, ahora = ahoraChile()) {
   const ya = minLocal(ahora.fecha, ahora.hora), clase = minLocal(fecha, hora);
+  if ((a.cerrados || []).includes(fecha)) return false;
   if (clase - ya < a.minHoras * 60) return false;
   if (clase > minLocal(sumarDias(ahora.fecha, a.diasAdelante), '23:59')) return false;
   if (aMin(hora) < aMin(a.horaTarde) && ya > minLocal(sumarDias(fecha, -1), a.cierreNoche)) return false;
@@ -1714,7 +1713,6 @@ async function editar(env, q, d, ctx) {
   if (!r) throw err('No encontramos la reserva.');
   const fecha = d.fecha ? String(d.fecha) : r.fecha, hora = d.hora ? normHora(d.hora) : r.hora;
   if (!esFecha(fecha) || !hora) throw err('Revisa el día y la hora.');
-  if (fecha !== r.fecha) noCerrado(a, fecha);
   const ins = Array.isArray(d.instructores) && d.instructores.length ? d.instructores.map(String) : parseLista(r.instructores);
   const lista = (await instructores(db)).map(i => i.nombre);
   if (ins.some(i => !lista.includes(i))) throw err('Ese instructor no está en la Escuela.');
@@ -1838,7 +1836,6 @@ async function manual(env, q, d, ctx) {
   const db = env.DB, a = await ajustes(db);
   const fecha = String(d.fecha || ''), hora = normHora(d.hora), personas = Math.floor(Number(d.personas));
   if (!esFecha(fecha) || !hora) throw err('Elige el día y la hora.');
-  noCerrado(a, fecha);
   if (!(personas >= 1)) throw err('¿Cuántas personas son?');
   const menores = Math.max(0, Math.min(personas, Math.floor(Number(d.menores) || 0)));
   const ninos = Math.max(0, Math.min(personas - menores, Math.floor(Number(d.ninos) || 0)));
@@ -1863,7 +1860,6 @@ async function manual(env, q, d, ctx) {
     const vistas = new Set([fecha + ' ' + hora]);
     for (const x of filas) {
       if (!esFecha(x.fecha) || !x.hora) throw err('Elige el día y la hora de cada clase del pack.');
-      noCerrado(a, x.fecha);
       if (!(x.personas >= 1 && x.personas <= 3)) throw err('Cada clase del pack es para 1 a 3 personas.');
       if (x.fecha > vence) throw err('El pack se usa hasta el ' + fechaLarga(vence) + ': la clase del ' + fechaLarga(x.fecha) + ' queda fuera.');
       if (vistas.has(x.fecha + ' ' + x.hora)) throw err('Hay dos clases del pack el mismo día y hora (' + fechaLarga(x.fecha) + ' ' + x.hora + ').');
