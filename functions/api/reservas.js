@@ -199,6 +199,7 @@ async function leerOcupaciones(db, desde, hasta, a, ins) {
 /** Días cerrados (ajustes.cerrados): todo el día ocupado para todos los instructores. */
 const ocupacionesCerrado = (a, desde, hasta) => ((a && a.cerrados) || []).filter(f => esFecha(f) && f >= desde && f <= hasta)
   .map(f => ({ origen: 'cerrado', instructor: '*', fecha: f, dia: -1, desde: '00:00', hasta: '23:59', motivo: 'Storm cerrado' }));
+const noCerrado = (a, fecha) => { if (((a && a.cerrados) || []).includes(fecha)) throw err('El ' + fechaLarga(fecha) + ' Storm está cerrado. Elige otro día.'); };
 /** Academia de Verano: cada día de academia bloquea a todos los instructores, menos a los que dan particulares en ese rato (verano.solo). */
 function ocupacionesVerano(a, ins, desde, hasta) {
   const v = a && a.verano, out = [];
@@ -385,6 +386,7 @@ async function reservar(env, d, ctx) {
   const db = env.DB, a = await ajustes(db);
   const fecha = String(d.fecha || ''), hora = normHora(d.hora);
   if (!esFecha(fecha) || !hora || !horasDia(a, fecha).includes(hora)) throw err('Elige un día y un horario.');
+  noCerrado(a, fecha);
   // Agendar con su pack (link personal): mismas personas del pack, sin pagar.
   const conPack = d.pack && d.pack !== 'comprar' ? await packDelLink(db, d.pack, d.k) : null;
   if (conPack) { if (conPack.quedan <= 0) throw err('Ya usaste todas las clases de tu pack.'); if (fecha > conPack.vence) throw err('Tu pack vence el ' + fechaLarga(conPack.vence) + '. Elige un día hasta esa fecha.'); d.personas = conPack.personas; d.menores = conPack.menores || 0; d.ninos = 0; d.nivel = conPack.nivel || ''; }
@@ -1712,6 +1714,7 @@ async function editar(env, q, d, ctx) {
   if (!r) throw err('No encontramos la reserva.');
   const fecha = d.fecha ? String(d.fecha) : r.fecha, hora = d.hora ? normHora(d.hora) : r.hora;
   if (!esFecha(fecha) || !hora) throw err('Revisa el día y la hora.');
+  if (fecha !== r.fecha) noCerrado(a, fecha);
   const ins = Array.isArray(d.instructores) && d.instructores.length ? d.instructores.map(String) : parseLista(r.instructores);
   const lista = (await instructores(db)).map(i => i.nombre);
   if (ins.some(i => !lista.includes(i))) throw err('Ese instructor no está en la Escuela.');
@@ -1835,6 +1838,7 @@ async function manual(env, q, d, ctx) {
   const db = env.DB, a = await ajustes(db);
   const fecha = String(d.fecha || ''), hora = normHora(d.hora), personas = Math.floor(Number(d.personas));
   if (!esFecha(fecha) || !hora) throw err('Elige el día y la hora.');
+  noCerrado(a, fecha);
   if (!(personas >= 1)) throw err('¿Cuántas personas son?');
   const menores = Math.max(0, Math.min(personas, Math.floor(Number(d.menores) || 0)));
   const ninos = Math.max(0, Math.min(personas - menores, Math.floor(Number(d.ninos) || 0)));
@@ -1859,6 +1863,7 @@ async function manual(env, q, d, ctx) {
     const vistas = new Set([fecha + ' ' + hora]);
     for (const x of filas) {
       if (!esFecha(x.fecha) || !x.hora) throw err('Elige el día y la hora de cada clase del pack.');
+      noCerrado(a, x.fecha);
       if (!(x.personas >= 1 && x.personas <= 3)) throw err('Cada clase del pack es para 1 a 3 personas.');
       if (x.fecha > vence) throw err('El pack se usa hasta el ' + fechaLarga(vence) + ': la clase del ' + fechaLarga(x.fecha) + ' queda fuera.');
       if (vistas.has(x.fecha + ' ' + x.hora)) throw err('Hay dos clases del pack el mismo día y hora (' + fechaLarga(x.fecha) + ' ' + x.hora + ').');
