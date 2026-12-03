@@ -411,7 +411,9 @@ async function reservar(env, d, ctx, varias) {
   const base = { ref, ...(varias ? { clave: varias.clave } : {}), creada: t.fecha + ' ' + t.hora, creada_ms: Date.now(), estado: conPack ? 'pagada' : 'pendiente', fecha, hora, personas, menores: c.menores, ninos: c.ninos, nombre, telefono, correo, comentario,
     total: conPack ? clasePack(conPack).total : c.precio, pago_instructor: c.pagoInstructor, medio: conPack ? clasePack(conPack).medio : 'Mercado Pago', nivel: c.nivel, ...(d.idioma === 'en' ? { nota: NOTA_EN } : {}) };
   if (conPack) base.pack = conPack.id;
-  if (comprar) { // compra el pack: paga el pack completo y esta es su 1ª clase
+  if (comprar && varias && varias.packNuevo) { // compra el pack y agenda varias de una vez: las otras van con el pack (se confirman al pagar la 1ª)
+    base.pack = varias.packNuevo; base.total = 0; base.medio = 'Pack';
+  } else if (comprar) { // compra el pack: paga el pack completo y esta es su 1ª clase
     const k = a.pack || AJUSTES_BASE.pack;
     base.total = Math.round(c.precio * k.clases * (100 - k.descuento) / 100 / 100) * 100;
     base.pack = (await crearPack(db, a, null, { web: true, nombre, telefono, correo, personas, menores: c.menores, nivel: c.nivel, total: base.total })).id;
@@ -450,10 +452,12 @@ async function reservarVarias(env, d, ctx) {
   const turnos = d.turnos.map(x => ({ fecha: String((x || {}).fecha || ''), hora: normHora((x || {}).hora) })).filter(x => !vistos.has(x.fecha + x.hora) && vistos.add(x.fecha + x.hora))
     .sort((x, y) => (x.fecha + x.hora).localeCompare(y.fecha + y.hora));
   if (turnos.length > MAX_VARIAS) throw err('Puedes reservar hasta ' + MAX_VARIAS + ' clases de una vez.');
-  if (d.pack === 'comprar') throw err('El pack se compra con una clase. Las otras las agendas después con tu link personal.');
+  const comprar = d.pack === 'comprar', kp = (await ajustes(db)).pack || AJUSTES_BASE.pack;
+  if (comprar && turnos.length > kp.clases) throw err('Tu pack tiene ' + kp.clases + ' clases.');
   const varias = { clave: nuevaClave(), refs: new Set() }, hechas = [];
-  try { for (const x of turnos) hechas.push(await reservar(env, Object.assign({}, d, x), ctx, varias)); }
+  try { for (const x of turnos) { const r = await reservar(env, Object.assign({}, d, x), ctx, varias); hechas.push(r); if (comprar) varias.packNuevo = hechas[0].pack; } }
   catch (x) {
+    if (comprar && varias.packNuevo) await db.prepare("UPDATE packs SET estado = 'anulado' WHERE id = ? AND estado = 'pendiente'").bind(varias.packNuevo).run();
     if (hechas.length) await db.batch(hechas.flatMap(r => [db.prepare('DELETE FROM bloques WHERE ref = ?').bind(r.ref), db.prepare("UPDATE reservas SET estado = 'cancelada', nota = TRIM(COALESCE(nota, '') || ' · Reserva de varias clases que no se completó', ' ·') WHERE ref = ?").bind(r.ref)]));
     const malo = turnos[hechas.length];
     if (x.publico && malo) x.message = fechaLarga(malo.fecha).replace(/^./, c => c.toUpperCase()) + ', ' + malo.hora + ': ' + x.message;
@@ -464,6 +468,14 @@ async function reservarVarias(env, d, ctx) {
     const a = await ajustes(db);
     fin.forEach(r => { tarea(ctx, avisarReserva(env, r, a)); tarea(ctx, pushNueva(env, r, a, true)); });
     return { ok: true, ref: hechas[0].ref, pack: true };
+  }
+  if (comprar) { // compra el pack con varias clases: se paga el pack (en la 1ª clase, como siempre) y al pagarse quedan todas
+    const o = await crearOrden(env, hechas[0]);
+    if (!o) {
+      await db.batch(hechas.flatMap(r => [db.prepare('DELETE FROM bloques WHERE ref = ?').bind(r.ref), db.prepare("UPDATE reservas SET estado = 'cancelada', nota = ? WHERE ref = ?").bind('Mercado Pago no respondió', r.ref)]));
+      throw err('No pudimos conectar con Mercado Pago. Intenta de nuevo en un momento.');
+    }
+    return { ok: true, url: o.url, ref: hechas[0].ref, total: hechas[0].total };
   }
   // Un solo pago: link LK- con cada clase (al pagarse, cada una queda pagada como si se hubiera pagado sola)
   await linkTabla(db);
@@ -553,7 +565,7 @@ async function revisarPago(env, r, ctx) {
   return r.estado;
 }
 
-async function confirmar(env, r, monto, ctx) {
+async function confirmar(env, r, monto, ctx, hermana) {
   const db = env.DB, a = await ajustes(db);
   if (Math.round(monto) < r.total) { await db.prepare("UPDATE reservas SET estado = 'revisar', nota = TRIM(COALESCE(nota, '') || ' · ' || ?, ' ·') WHERE ref = ?").bind('Monto pagado distinto: ' + clp(monto), r.ref).run(); return 'revisar'; }
   const ch = await db.prepare("UPDATE reservas SET estado = 'pagada' WHERE ref = ? AND estado IN ('pendiente', 'vencida')").bind(r.ref).run();
@@ -571,7 +583,12 @@ async function confirmar(env, r, monto, ctx) {
       return 'revisar';
     }
   }
-  if (r.pack) await activarPack(db, r);
+  if (r.pack && !hermana) {
+    await activarPack(db, r);
+    // Pack comprado con varias clases agendadas: las otras (misma clave, $0 'Pack') quedan confirmadas con este pago
+    const otras = (await db.prepare("SELECT * FROM reservas WHERE pack = ? AND clave = ? AND ref != ? AND estado IN ('pendiente', 'vencida')").bind(r.pack, r.clave || '', r.ref).all()).results;
+    for (const o of otras) await confirmar(env, o, 0, ctx, true);
+  }
   const final = Object.assign({}, r, { estado: 'pagada' });
   tarea(ctx, avisarReserva(env, final, a));
   tarea(ctx, pushNueva(env, final, a, true));
@@ -587,7 +604,8 @@ async function estado(env, d, ctx) {
   const r = await env.DB.prepare('SELECT * FROM reservas WHERE ref = ?').bind(String(d.ref || '')).first();
   if (!r) throw err('No encontramos la reserva.');
   const est = await revisarPago(env, r, ctx);
-  return { ok: true, estado: est, fecha: r.fecha, fechaLarga: fechaLarga(r.fecha), hora: r.hora, personas: r.personas, total: r.total, nombre: r.nombre.split(' ')[0], correo: r.correo,
+  const juntas = r.clave ? (await env.DB.prepare("SELECT fecha, hora FROM reservas WHERE clave = ? AND estado IN ('pagada', 'pendiente', 'revisar') ORDER BY fecha, hora").bind(r.clave).all()).results : [];
+  return { ok: true, estado: est, fecha: r.fecha, fechaLarga: fechaLarga(r.fecha), hora: r.hora, personas: r.personas, total: r.total, nombre: r.nombre.split(' ')[0], correo: r.correo, ...(juntas.length > 1 ? { clases: juntas } : {}),
     ficha: est === 'pagada' || est === 'revisar' ? linkFicha(r) : '', ...(r.pack && (est === 'pagada' || est === 'revisar') ? await (async () => { try { const p = (await packsLista(env.DB)).find(x => x.id === r.pack); return p ? { pack: { link: p.link, quedan: p.quedan, clases: p.clases, vence: p.vence, venceLarga: fechaLarga(p.vence), venceEN: dateLong(p.vence) } } : {}; } catch (_) { return {}; } })() : {}) };
 }
 
