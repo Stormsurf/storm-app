@@ -863,6 +863,7 @@
     let listo = false;
     if(!extra) rapidaPrimero('anio', 'anio', () => listo, d => { if(escribiendo(pane)) return; ANIO = d; pintarAnio(); });
     if(!extra) postTuu({accion:'caja'}).then(d => { CAJA = d.verano; ADEL = d.adelantos || []; if(ANIO && !escribiendo(pane)) pintarAnio(); }).catch(() => {});
+    if(!extra) veranoCaja(pane);
     try{ const d = await post(Object.assign({}, auth, {accion:'anio'}, extra || {})); listo = true; const igual = ANIO && JSON.stringify(ANIO) === JSON.stringify(d); ANIO = d; cacheGuardar('anio', d); if(!igual && (extra || !escribiendo(pane))) pintarAnio(); }
     catch(x){ falloCarga(pane, 'Mi año', () => cargarAnio(extra), x); }
   }
@@ -877,31 +878,24 @@
     (ADEL || []).forEach(g => L.push({que: g.nombre, sub: g.gift ? 'Gift card ' + g.gift + ' · sin usar · vale hasta el ' + corta(g.vence) : g.clases + (g.clases === 1 ? ' clase' : ' clases') + ' · ' + (g.desde === g.hasta ? corta(g.desde) : corta(g.desde) + ' al ' + corta(g.hasta)), monto: g.monto}));
     return {L, total: L.reduce((t, x) => t + x.monto, 0), listo: ADEL !== null};
   }
+  // Plata del Verano (Isidora 4-12): se calcula sola desde la planilla del Verano, sin anotar nada a mano.
+  // Lo que pagaron por las inscripciones (con arriendos), menos comisiones, menos los gastos del Verano (los mismos de Finanzas > Academia de Verano).
+  let VCAJA = null;
+  function veranoCaja(pane){
+    const usar = v => { if(!v || !v.meses) return false; VCAJA = v; if(ANIO && !escribiendo(pane)) pintarAnio(); return true; };
+    if(usar(FIN && FIN.verano) || usar((cacheLeer('finanzas') || {}).verano)){}
+    post(Object.assign({}, auth, {accion:'finanzas'}), 45000).then(d => usar(d && d.verano)).catch(() => {});
+  }
   function cajaH(){
-    const v = CAJA;
-    if(!v && !cajaEdit) return `<div class='pn-card'><h3>Plata del Verano</h3><p class='pn-sub'>Anota cuánto hay del Verano en Mercado Pago y en efectivo, para no olvidarlo.</p><div class='pn-acts'><span></span><button class='pn-gbtn' data-cajaed>Anotar</button></div></div>`;
-    if(cajaEdit) return `<div class='pn-card pn-fadd'><h3>Plata del Verano</h3>
-      <p class='pn-sub'>Mercado Pago</p><input inputmode='numeric' id='pn-cjmp' value='${v ? v.mp : ''}' placeholder='Ej: 7172903'>
-      <p class='pn-sub'>Efectivo</p><input inputmode='numeric' id='pn-cjef' value='${v ? v.efectivo : ''}' placeholder='Ej: 500000'>
-      <input id='pn-cjnota' maxlength='300' value='${v ? esc(v.nota || '') : ''}' placeholder='Nota (opcional)'>
-      <div class='pn-acts'><span id='pn-cjmsg'></span><button class='pn-gbtn' data-cajano>Volver</button><button class='pn-ntgo' data-cajago>Guardar</button></div></div>`;
-    return `<div class='pn-card'><h3>Plata del Verano<span class='pn-count'>${clp(v.mp + v.efectivo)}</span></h3>
-      <div class='pn-gmov'><div><span>Mercado Pago</span><b>${clp(v.mp)}</b></div><div><span>Efectivo</span><b>${clp(v.efectivo)}</b></div></div>
-      ${v.nota ? `<p class='pn-sub' style='margin-top:8px'>${esc(v.nota)}</p>` : ''}
-      <p class='pn-sub' style='margin-top:8px'>Está aparte: no se suma en la cuenta de Storm. Actualizado el ${esc(corta(v.fecha))} por ${esc(v.por)}.</p>
-      <div class='pn-acts'><span></span><button class='pn-gbtn' data-cajaed>Actualizar</button></div></div>`;
+    const v = VCAJA;
+    if(!v) return `<div class='pn-card'><h3>Plata del Verano</h3><p class='pn-sub'>Calculando…</p></div>`;
+    const s = k => v.meses.reduce((t, m) => t + (m[k] || 0), 0);
+    const ins = s('ingresos'), com = s('comision'), gas = s('gastosAnotados'), sue = s('sueldos');
+    return `<div class='pn-card'><h3>Plata del Verano<span class='pn-count'>${clp(v.deja)}</span></h3>
+      <div class='pn-gmov'><div><span>Inscripciones</span><b>${clp(ins)}</b></div><div><span>Comisiones</span><b>−${clp(com)}</b></div><div><span>Gastos del Verano</span><b>−${clp(gas)}</b></div>${sue ? `<div><span>Sueldos Isidora y Diego</span><b>−${clp(sue)}</b></div>` : ''}</div>
+      <p class='pn-sub' style='margin-top:8px'>Se calcula sola con cada inscripción y cada gasto del Verano. No se suma en la cuenta de Storm.</p></div>`;
   }
-  function bindCaja(pane){
-    pane.querySelectorAll('[data-cajaed]').forEach(b => b.onclick = () => { cajaEdit = true; pintarAnio(); const i = pane.querySelector('#pn-cjmp'); if(i) i.focus(); });
-    const no = pane.querySelector('[data-cajano]'); if(no) no.onclick = () => { cajaEdit = false; pintarAnio(); };
-    const go = pane.querySelector('[data-cajago]'); if(go) go.onclick = async () => {
-      const val = id => String(pane.querySelector(id).value).replace(/\D/g, ''), msg = pane.querySelector('#pn-cjmsg');
-      if(!val('#pn-cjmp') && !val('#pn-cjef')){ msg.textContent = 'Escribe al menos un monto.'; return; }
-      go.disabled = true; go.textContent = 'Guardando…';
-      try{ const d = await postTuu({accion:'caja', op:'guardar', mp: val('#pn-cjmp'), efectivo: val('#pn-cjef'), nota: pane.querySelector('#pn-cjnota').value}); CAJA = d.verano; ADEL = d.adelantos || ADEL; cajaEdit = false; pintarAnio(); }
-      catch(x){ go.disabled = false; go.textContent = 'Guardar'; msg.textContent = x.message; }
-    };
-  }
+  function bindCaja(){}
   function pintarAnio(){
     const pane = app.querySelector("[data-pane='anio']"); if(!pane || !ANIO) return;
     const a = Object.assign({}, ANIO), neg = n => (n<0?'−':'') + clp(Math.abs(n));
