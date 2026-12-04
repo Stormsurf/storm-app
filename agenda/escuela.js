@@ -480,7 +480,7 @@
   const cobroFila = (nombre, tel) => { const l = porCobrar(nombre, tel); return l.length ? fila('$', l.length === 1 ? 'Cobrar con link de pago' : 'Cobrar sus ' + l.length + ' clases juntas', clp(l.reduce((t, r) => t + debeDe(r), 0)) + (l.length === 1 ? ' · o anotar cómo pagó' : ' · un solo link o un solo pago'), { tag: 'button', at: `data-cobro='${esc(nombre)}' data-tel='${esc(tel || '')}'`, ic: 'pend' }) : ''; };
   // ---------- packs de clases (5 clases con 10% de descuento, se pagan una vez) ----------
   const PK = () => Object.assign({ clases: 5, descuento: 10, meses: 1 }, (E.ajustes || {}).pack || {});
-  const precioPack = p => { const k = PK(), v = Number(((E.ajustes || {}).precios || {})[Math.min(5, Math.max(1, Math.floor(+p || 1)))]) || 0; return Math.round(v * k.clases * (100 - k.descuento) / 100 / 100) * 100; };
+  const precioPack = p => { const k = PK(), v = cotiza(Math.max(1, Math.min(8, Math.floor(+p || 1))), 0).precio || 0; return Math.round(v * k.clases * (100 - k.descuento) / 100 / 100) * 100; };
   const packDe = c => { if (!c) return null; const t = wa(c.telefono), n = String(c.nombre || '').trim().toLowerCase(); return (E.packs || []).find(k => k.quedan > 0 && !k.vencido && (k.nombre.trim().toLowerCase() === n || (t && wa(k.telefono) === t))) || null; };
   const packsDeCliente = c => { const t = wa(c.telefono), n = String(c.nombre || '').trim().toLowerCase(); return (E.packs || []).filter(k => k.nombre.trim().toLowerCase() === n || (t && wa(k.telefono) === t)); };
   // Gift card (Isidora 30-11): pack de 1 clase con código GC-...; su clase cuenta en Finanzas el día que se usa.
@@ -662,8 +662,8 @@
     });
     if (!act.length) {
       if (packVender) h += `<p class='es-gt'>Vender pack</p><div class='es-caja es-ed es-pkv'>
-          <p class='es-edp'>Para 1 a 3 personas. ${k.clases} clases con ${k.descuento}% de descuento, para usar en ${k.meses === 1 ? '1 mes' : k.meses + ' meses'}. Se paga una vez y cada clase que le anotes descuenta una.</p>
-          <div class='es-2'><label><span class='es-lb'>Personas por clase</span><input class='es-in' name='personas' type='number' min='1' max='3' value='1' inputmode='numeric'></label>
+          <p class='es-edp'>Para 1 a 8 personas. ${k.clases} clases con ${k.descuento}% de descuento, para usar en ${k.meses === 1 ? '1 mes' : k.meses + ' meses'}. Se paga una vez y cada clase que le anotes descuenta una.</p>
+          <div class='es-2'><label><span class='es-lb'>Personas por clase</span><input class='es-in' name='personas' type='number' min='1' max='8' value='1' inputmode='numeric'></label>
             <label><span class='es-lb'>Precio del pack</span><input class='es-in' name='total' inputmode='numeric' value='${precioPack(1)}' data-auto='1'></label></div>
           <label><span class='es-lb'>¿Cómo paga?</span><select class='es-in' name='medio'>${MEDIOS.filter(m => m[0] !== 'Mercado Pago').map(([v, t]) => `<option value='${v}'${v === 'Por pagar' ? ' selected' : ''}>${v === 'Por pagar' ? 'Aún no paga' : 'Ya pagó con ' + t}</option>`).join('')}</select></label>
           <p class='es-err vivo'></p><button class='es-big' data-pkgo='${esc(c.nombre)}' data-tel='${esc(c.telefono || '')}' data-mail='${esc(c.correo || '')}'>Vender pack</button><button class='es-no' data-pkno>Cancelar</button></div>`;
@@ -681,7 +681,7 @@
       <div class='es-2'><label><span class='es-lb'>${gc ? 'Para' : 'Nombre'}</span><input class='es-in' name='nombre' value='${esc(p.nombre)}'></label>
         ${gc ? `<label><span class='es-lb'>De (opcional)</span><input class='es-in' name='de' value='${esc(de ? de[1].trim() : '')}'></label>` : `<label><span class='es-lb'>Teléfono</span><input class='es-in' name='telefono' inputmode='tel' value='${esc(p.telefono || '')}'></label>`}</div>
       <div class='es-2'>${gc ? `<label><span class='es-lb'>Teléfono</span><input class='es-in' name='telefono' inputmode='tel' value='${esc(p.telefono || '')}'></label>` : ''}
-        <label><span class='es-lb'>Personas</span><select class='es-in' name='personas'>${[1, 2, 3].map(n => `<option value='${n}'${n === p.personas ? ' selected' : ''}>${n}</option>`).join('')}</select></label></div>
+        <label><span class='es-lb'>Personas</span><select class='es-in' name='personas'>${(gc ? [1, 2, 3] : [1, 2, 3, 4, 5, 6, 7, 8]).map(n => `<option value='${n}'${n === p.personas ? ' selected' : ''}>${n}</option>`).join('')}</select></label></div>
       <div class='es-2'><label><span class='es-lb'>Precio</span><input class='es-in' name='total' inputmode='numeric' value='${p.total || ''}'></label>
         <label><span class='es-lb'>${gc ? 'Válida hasta' : 'Vence'}</span><input class='es-in' type='date' name='vence' value='${esc(p.vence)}'></label></div>
       <label><span class='es-lb'>¿Cómo pagó?</span><select class='es-in' name='medio'>${MEDIOS.filter(m => m[0] !== 'Mercado Pago').map(([v, t]) => `<option value='${v}'${v === p.medio ? ' selected' : ''}>${v === 'Por pagar' ? 'Aún no paga' : 'Ya pagó con ' + t}</option>`).join('')}</select></label>
@@ -770,7 +770,7 @@
     const z = pg.querySelector('[data-pkz]'); if (!z) return;
     const k = PK(), tiene = packDe(c), inp = pg.querySelector('[name=pack]'), tot = pg.querySelector('[name=total]');
     pg._cli = c; pg._mas = pg._mas || [];
-    const precioDe = p => Number(((E.ajustes || {}).precios || {})[Math.min(5, Math.max(1, Math.floor(+p || 1)))]) || 0;
+    const precioDe = p => cotiza(Math.max(1, Math.min(8, Math.floor(+p || 1))), 0).precio || 0;
     // precio del pack: cada clase a su precio según personas (las no agendadas, como la 1ª), menos el descuento
     const precioMix = per => { let t = precioDe(per) * (k.clases - pg._mas.length); pg._mas.forEach(x => { t += precioDe(x.personas || per); }); return Math.round(t * (100 - k.descuento) / 100 / 100) * 100; };
     // Agendar más clases del pack de una vez (Isidora 27-11)
@@ -783,9 +783,9 @@
       m.className = 'es-pkmas';
       m.innerHTML = `<b>Más clases del pack</b><small>Opcional: agenda aquí las otras clases (te ${tope === 1 ? 'queda 1' : 'quedan ' + tope}). Las que no agendes, se agendan después.</small>`
         + (pg._mas.length ? `<div class='es-pkf cab'><span>Día</span><span>Hora</span><span>Personas</span><span></span></div>` : '')
-        + pg._mas.map((x, i) => `<div class='es-pkf'><input class='es-in' type='date' data-pf='${i}' value='${x.fecha}'><select class='es-in' data-ph='${i}'>${hs.map(h => `<option${h === x.hora ? ' selected' : ''}>${h}</option>`).join('')}</select><select class='es-in' data-pp='${i}'>${[1, 2, 3].map(n => `<option value='${n}'${n === +x.personas ? ' selected' : ''}>${n}</option>`).join('')}</select><button type='button' data-px='${i}' aria-label='Quitar'>×</button></div>`).join('')
+        + pg._mas.map((x, i) => `<div class='es-pkf'><input class='es-in' type='date' data-pf='${i}' value='${x.fecha}'><select class='es-in' data-ph='${i}'>${hs.map(h => `<option${h === x.hora ? ' selected' : ''}>${h}</option>`).join('')}</select><select class='es-in' data-pp='${i}'>${[1, 2, 3, 4, 5, 6, 7, 8].map(n => `<option value='${n}'${n === +x.personas ? ' selected' : ''}>${n}</option>`).join('')}</select><button type='button' data-px='${i}' aria-label='Quitar'>×</button></div>`).join('')
         + (pg._mas.length < tope ? `<button type='button' class='es-pkadd' data-pkadd>+ Agregar otra clase del pack</button>` : '');
-      const otra = () => { const ult = pg._mas.length ? pg._mas[pg._mas.length - 1] : { fecha: pg.querySelector('[name=fecha]').value, hora: pg.querySelector('[name=hora]').value }; return { fecha: ult.fecha ? sumar(ult.fecha, 7) : E.hoy, hora: ult.hora || E.horarios[0], personas: Math.min(3, +per || 1) }; };
+      const otra = () => { const ult = pg._mas.length ? pg._mas[pg._mas.length - 1] : { fecha: pg.querySelector('[name=fecha]').value, hora: pg.querySelector('[name=hora]').value }; return { fecha: ult.fecha ? sumar(ult.fecha, 7) : E.hoy, hora: ult.hora || E.horarios[0], personas: Math.min(8, +per || 1) }; };
       const cambio = () => { if (vende && tot.dataset.auto) tot.value = precioMix(pg.querySelector('[name=personas]').value); };
       const add = m.querySelector('[data-pkadd]'); if (add) add.onclick = () => { pg._mas.push(otra()); pintarMas(usa, vende); cambio(); };
       m.querySelectorAll('[data-px]').forEach(b => b.onclick = () => { pg._mas.splice(+b.dataset.px, 1); pintarMas(usa, vende); cambio(); });
@@ -798,7 +798,7 @@
       ? `<label class='es-pkz'><span class='es-rx'><b>${esGift(tiene) ? 'Usar su gift card' : 'Usar su pack'}</b><small>${esc(packTxt(tiene))} · vence el ${esc(fcorta(tiene.vence))}${tiene.medio === 'Por pagar' ? (esGift(tiene) ? ' · la gift card no está pagada' : ' · el pack no está pagado') : ''}</small></span><span class='es-sw'><input type='checkbox' data-pku='${esc(tiene.id)}' checked><span class='es-tg'></span></span></label>`
       : `<label class='es-pkz'><span class='es-rx'><b>Vender pack de ${k.clases} clases</b><small>${k.descuento}% de descuento · se usa en ${k.meses === 1 ? '1 mes' : k.meses + ' meses'} · esta es su 1ª clase</small></span><span class='es-sw'><input type='checkbox' data-pkn><span class='es-tg'></span></span></label>`;
     const aplicar = () => {
-      const n0 = z.querySelector('[data-pkn]'), grande = +pg.querySelector('[name=personas]').value >= 4; // pack solo de 1 a 3 personas (Isidora 21-11)
+      const n0 = z.querySelector('[data-pkn]'), grande = +pg.querySelector('[name=personas]').value > 8; // pack hasta 8 personas (Isidora 4-12; antes 1 a 3)
       if (n0) { n0.closest('.es-pkz').style.display = grande ? 'none' : ''; if (grande) n0.checked = false; }
       const u = z.querySelector('[data-pku]'), n = z.querySelector('[data-pkn]'), usa = u && u.checked, vende = n && n.checked;
       inp.value = usa ? u.dataset.pku : vende ? 'nuevo' : '';
@@ -812,7 +812,7 @@
       tot.value = vende ? precioMix(per) : (cotiza(per, pm).precio || ''); tot.dataset.auto = '1';
     };
     z.querySelectorAll('input').forEach(i => i.onchange = aplicar);
-    if (!pg._pkPer) { pg._pkPer = 1; pg.querySelector('[name=personas]').addEventListener('input', () => { const n = z.querySelector('[data-pkn]'); if (n && (+pg.querySelector('[name=personas]').value >= 4) !== (n.closest('.es-pkz').style.display === 'none')) aplicar(); }); }
+    if (!pg._pkPer) { pg._pkPer = 1; pg.querySelector('[name=personas]').addEventListener('input', () => { const n = z.querySelector('[data-pkn]'); if (n && (+pg.querySelector('[name=personas]').value > 8) !== (n.closest('.es-pkz').style.display === 'none')) aplicar(); }); }
     aplicar();
   }
   // hoja para buscar o crear el cliente (sin volver a pintar la página)

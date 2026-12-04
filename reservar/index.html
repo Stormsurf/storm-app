@@ -160,7 +160,7 @@
   // Tocar otro día y hora CAMBIA la clase elegida (S.act); solo con "+ Agregar otra clase" (S.agregar) se suma una nueva. Así nunca quedan 2 por error.
   const turnoDe = f => S.turnos.find(x => x.fecha === f);
   const ordenar = () => S.turnos.sort((x, y) => (x.fecha + x.hora).localeCompare(y.fecha + y.hora));
-  const maxTurnos = () => P ? P.quedan : S.pack && S.personas < 4 ? PK().clases : 10; // comprando un pack: hasta sus 5 clases ahora; las que falten, después con su link
+  const maxTurnos = () => P ? P.quedan : S.pack ? PK().clases : 10; // comprando un pack: hasta sus 5 clases ahora; las que falten, después con su link
   if(q.get('nivel') === 'intermedio') S.nivel = 'intermedio'; // link desde la web: tarjeta Clases nivel intermedio (Isidora 21-11)
   // Pack de clases: P = el pack del cliente (link personal ?pack=…&k=…); S.pack = comprar un pack al reservar la 1ª clase
   let P = null;
@@ -168,10 +168,10 @@
   const mesesTxt = () => { const m = PK().meses || 1; return m === 1 ? t('1 mes', '1 month') : m + t(' meses', ' months'); };
   // Último día en que se puede usar: el pack del link (P.vence) o, si lo compra ahora, hoy + 1 mes
   const sumarMeses = (f, n) => { const [y, m, d] = f.split('-').map(Number), u = new Date(Date.UTC(y, m - 1 + n + 1, 0)).getUTCDate(); return new Date(Date.UTC(y, m - 1 + n, Math.min(d, u))).toISOString().slice(0, 10); };
-  const tope = () => P ? P.vence : S.pack && S.personas < 4 && D ? sumarMeses(D.hoy, PK().meses || 1) : '';
+  const tope = () => P ? P.vence : S.pack && D ? sumarMeses(D.hoy, PK().meses || 1) : '';
   const precioPack = porClase => Math.round(porClase * PK().clases * (100 - PK().descuento) / 100 / 100) * 100;
   // Ticket del pack (Isidora 21-11): cerrado solo dice "Pack de 5 clases"; al tocarlo se abre con el descuento, el precio y cómo se usa
-  const packOferta = (p, precio, inter) => !p || p >= 4 || !D || !precio ? '' : `<button type='button' class='rs-tk${S.pack ? ' on' : ''}' id='rs-pack' aria-pressed='${S.pack}'>
+  const packOferta = (p, precio, inter) => !p || !D || !precio ? '' : `<button type='button' class='rs-tk${S.pack ? ' on' : ''}' id='rs-pack' aria-pressed='${S.pack}'>
     <span class='rs-tki'>🎟️</span><b>${t('Pack de', 'Pack of')} ${PK().clases} ${t('clases', 'lessons')}</b><span class='rs-tkc'>${S.pack ? '✓' : '+'}</span></button>
     ${S.pack ? `<div class='rs-tkd'>
       <div class='rs-tkp'><span>${PK().descuento}% ${t('de descuento', 'off')}</span><em>${clp(precioPack(precio))}<s>${clp(precio * PK().clases)}</s></em></div>
@@ -269,7 +269,7 @@
     return h;
   }
 
-  const botonTxt = (listo, precio) => P ? (S.turnos.length > 1 ? t('Agendar mis ' + S.turnos.length + ' clases', 'Book my ' + S.turnos.length + ' lessons') : t('Agendar mi clase', 'Book my lesson')) : !listo ? t('Pagar', 'Pay') : S.pack && S.personas < 4 ? t('Pagar pack ', 'Pay pack ') + clp(precioPack(precio)) : t('Pagar ', 'Pay ') + clp(precio * S.turnos.length);
+  const botonTxt = (listo, precio) => P ? (S.turnos.length > 1 ? t('Agendar mis ' + S.turnos.length + ' clases', 'Book my ' + S.turnos.length + ' lessons') : t('Agendar mi clase', 'Book my lesson')) : !listo ? t('Pagar', 'Pay') : S.pack ? t('Pagar pack ', 'Pay pack ') + clp(precioPack(precio)) : t('Pagar ', 'Pay ') + clp(precio * S.turnos.length);
   function pintar(){
     const p = S.personas, G = grupos(p, S.menores, S.ninos), precio = totalDe(p, S.menores, S.ninos), listo1 = p > 0, listo2 = listo1 && S.turnos.length > 0;
     const paso = (txt, sub, val, attr, max) => `<div class='rs-kids'><p>${txt}<small>${sub}</small></p>
@@ -306,7 +306,7 @@
           </details>
           <label class='rs-chk'><input type='checkbox' name='acepta'> ${t('Acepto los términos y condiciones y la Declaración de Conocimiento y Aceptación de Riesgos.', 'I accept the terms and conditions and the Risk Awareness and Acceptance Declaration.')}</label>
         </div>
-        ${listo2 ? `<div class='rs-sum'>${S.turnos.map(x => `<b>${fd(x.fecha)}</b>, ${t('de', 'from')} ${x.hora} ${t('a', 'to')} ${fin(x.hora)}`).join('<br>')}${S.pack && S.personas < 4 && !P ? `<br>🎟️ ${t('Pack de', 'Pack of')} ${PK().clases} ${t('clases', 'lessons')}: ${PK().clases - S.turnos.length ? t('agendas ' + S.turnos.length + ' ahora y te ' + (PK().clases - S.turnos.length === 1 ? 'queda 1' : 'quedan ' + (PK().clases - S.turnos.length)) + ' para después', 'you book ' + S.turnos.length + ' now and ' + (PK().clases - S.turnos.length) + ' left for later') : t('agendas todas ahora', 'you book them all now')}` : ''}${S.turnos.length > 1 && !P && !(S.pack && S.personas < 4) ? `<br>${S.turnos.length} ${t('clases', 'lessons')} × ${clp(precio)} = <b>${clp(precio * S.turnos.length)}</b>` : ''}<br>${inter ? t('Clase intermedia · ', 'Intermediate lesson · ') : ''}${pl(p, 'persona', 'personas', 'person', 'people')}${S.menores ? ' · ' + S.menores + t(' menor' + (S.menores===1?'':'es') + ' de 8', ' under 8') : ''}${S.ninos ? ' · ' + S.ninos + t(' de 7 a 11', ' aged 7 to 11') : ''} · ${esc(D.lugar || 'Playa de Matanzas')}</div>` : ''}
+        ${listo2 ? `<div class='rs-sum'>${S.turnos.map(x => `<b>${fd(x.fecha)}</b>, ${t('de', 'from')} ${x.hora} ${t('a', 'to')} ${fin(x.hora)}`).join('<br>')}${S.pack && !P ? `<br>🎟️ ${t('Pack de', 'Pack of')} ${PK().clases} ${t('clases', 'lessons')}: ${PK().clases - S.turnos.length ? t('agendas ' + S.turnos.length + ' ahora y te ' + (PK().clases - S.turnos.length === 1 ? 'queda 1' : 'quedan ' + (PK().clases - S.turnos.length)) + ' para después', 'you book ' + S.turnos.length + ' now and ' + (PK().clases - S.turnos.length) + ' left for later') : t('agendas todas ahora', 'you book them all now')}` : ''}${S.turnos.length > 1 && !P && !(S.pack) ? `<br>${S.turnos.length} ${t('clases', 'lessons')} × ${clp(precio)} = <b>${clp(precio * S.turnos.length)}</b>` : ''}<br>${inter ? t('Clase intermedia · ', 'Intermediate lesson · ') : ''}${pl(p, 'persona', 'personas', 'person', 'people')}${S.menores ? ' · ' + S.menores + t(' menor' + (S.menores===1?'':'es') + ' de 8', ' under 8') : ''}${S.ninos ? ' · ' + S.ninos + t(' de 7 a 11', ' aged 7 to 11') : ''} · ${esc(D.lugar || 'Playa de Matanzas')}</div>` : ''}
         <button class='rs-go' id='rs-go'${listo2?'':' disabled'}>${botonTxt(listo2, precio)}</button>
         <p class='rs-err' id='rs-err' hidden></p>
         ${P ? '' : `<p class='rs-mp'>🔒 ${t('Pago seguro en línea', 'Secure online payment')}</p>`}
@@ -344,7 +344,7 @@
       if(!f.acepta) return msg(t('Para reservar, acepta los términos y condiciones y la Declaración de Aceptación de Riesgos.', 'To book, please accept the terms and conditions and the Risk Acceptance Declaration.'));
       go.disabled = true; go.textContent = P ? t('Agendando…', 'Booking…') : t('Conectando con el pago…', 'Connecting to payment…'); e.hidden = true;
       try{
-        const r = await post(Object.assign({accion:'reservar', nivel: S.nivel, personas: S.personas, menores: S.menores, ninos: S.ninos, fecha: S.turnos[0].fecha, hora: S.turnos[0].hora, turnos: S.turnos, idioma: L, pack: P ? q.get('pack') : S.pack && S.personas < 4 ? 'comprar' : '', k: P ? q.get('k') : ''}, f));
+        const r = await post(Object.assign({accion:'reservar', nivel: S.nivel, personas: S.personas, menores: S.menores, ninos: S.ninos, fecha: S.turnos[0].fecha, hora: S.turnos[0].hora, turnos: S.turnos, idioma: L, pack: P ? q.get('pack') : S.pack ? 'comprar' : '', k: P ? q.get('k') : ''}, f));
         try{ sessionStorage.setItem('storm-reserva', JSON.stringify({ref: r.ref})); }catch(_){}
         if(r.pack){ try{ history.replaceState(null, '', '/reservar/?ref=' + encodeURIComponent(r.ref) + '&pago=ok'); }catch(_){} window.scrollTo(0, 0); return vuelta(r.ref, 'ok'); }
         location.href = (u => { const m = /[?&]order_id=(ORD[A-Z0-9]+)/.exec(u || ''); return m ? '/pagar/?o=' + m[1] + '&l=' + L : /\/pagar\/\?o=/.test(u || '') ? u + '&l=' + L : u; })(r.url);

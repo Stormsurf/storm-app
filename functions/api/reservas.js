@@ -405,7 +405,7 @@ async function reservar(env, d, ctx, varias) {
   if (!permitido(a, fecha, hora)) throw err('Ese horario ya no se puede reservar. Elige otro.');
   if (!conPack && !env.MP_TOKEN) throw err('Las reservas en línea no están activas en este momento. Escríbenos por WhatsApp.');
   const comprar = d.pack === 'comprar';
-  if (comprar && personas >= 4) throw err('El pack de clases es para 1 a 3 personas.'); // Isidora 21-11
+  // pack para cualquier número de personas que se reserve por la web (Isidora 4-12; antes 1 a 3)
   if (comprar && fecha > sumarMeses(ahoraChile().fecha, await packMeses(db))) throw err('El pack se usa dentro de 1 mes: elige un día hasta el ' + fechaLarga(sumarMeses(ahoraChile().fecha, await packMeses(db))) + '.');
   await limpiarRetenciones(db);
   let ref = nuevaRef(); const t = ahoraChile();
@@ -1063,7 +1063,7 @@ async function packsDelMes(db, mes) {
 }
 const packsVendidos = async (db, mes) => (await packsDelMes(db, mes)).reduce((t, k) => t + (k.total || 0), 0);
 /** Precio de un pack: clases × precio de la tabla para esas personas, menos el descuento (redondeado a $100). */
-const precioPack = (a, personas) => { const k = a.pack || AJUSTES_BASE.pack, p = Number(a.precios[Math.min(5, Math.max(1, personas))]) || 0; return Math.round(p * k.clases * (100 - k.descuento) / 100 / 100) * 100; };
+const precioPack = (a, personas) => { const k = a.pack || AJUSTES_BASE.pack, p = cotizar(a, Math.max(1, Math.min(a.maxWeb, personas)), 0, 0).precio || 0; return Math.round(p * k.clases * (100 - k.descuento) / 100 / 100) * 100; };
 async function crearPack(db, a, q, d) {
   await packTabla(db);
   const t = ahoraChile(), k = a.pack || AJUSTES_BASE.pack, medio = d.web ? 'Por pagar' : MEDIOS.includes(d.medio) && d.medio !== 'Mercado Pago' ? d.medio : 'Por pagar';
@@ -1115,7 +1115,7 @@ async function packAccion(env, q, d) {
     return Object.assign(await panel(env, q), { gift: codigo });
   } else if (d.vender) {
     const nombre = nombrePropio(d.nombre); if (nombre.length < 2) throw err('Elige el cliente.');
-    const personas = Math.max(1, Math.min(3, Math.floor(Number(d.personas) || 1))); // pack: 1 a 3 personas
+    const personas = Math.max(1, Math.min(a.maxWeb, Math.floor(Number(d.personas) || 1))); // pack: hasta 8 personas (Isidora 4-12)
     const total = d.total === '' || d.total == null ? precioPack(a, personas) : Math.round(Number(String(d.total).replace(/\D/g, '')) || 0);
     if (!(total > 0)) throw err('Escribe el precio del pack.');
     await crearPack(db, a, q, { nombre, telefono: String(d.telefono || '').trim(), correo: norm(d.correo), personas, total, medio: d.medio });
@@ -1124,7 +1124,7 @@ async function packAccion(env, q, d) {
     if (!p) throw err('No encontramos ese pack.');
     if (d.editar) { // Editar pack o gift card (Isidora 30-11): para quién, de quién, teléfono, personas, precio, cómo pagó y hasta cuándo vale
       const nombre = nombrePropio(d.nombre); if (nombre.length < 2) throw err('Escribe el nombre.');
-      const personas = Math.floor(Number(d.personas) || 0); if (!(personas >= 1 && personas <= 3)) throw err('Es para 1 a 3 personas.');
+      const tope = esGift(p) ? 3 : a.maxWeb, personas = Math.floor(Number(d.personas) || 0); if (!(personas >= 1 && personas <= tope)) throw err('Es para 1 a ' + tope + ' personas.');
       const total = Math.round(Number(String(d.total || '').replace(/\D/g, '')) || 0); if (!(total > 0)) throw err('Escribe el precio.');
       const v = String(d.vence || ''); if (!esFecha(v)) throw err('Elige hasta cuándo vale.');
       const medio = MEDIOS.includes(d.medio) && d.medio !== 'Mercado Pago' ? d.medio : p.medio;
@@ -1939,7 +1939,7 @@ async function manual(env, q, d, ctx) {
   const pagoManual = d.pagoInstructor === '' || d.pagoInstructor == null ? null : Math.round(Number(String(d.pagoInstructor).replace(/\D/g, '')) || 0);
   // Pack (Isidora 16-11): 'nuevo' = vende un pack ahora y esta es su 1ª clase; o el id de un pack que ya tiene. La clase va en $0 con medio 'Pack'.
   let pack = null;
-  if (d.pack === 'nuevo' && personas >= 4) throw err('El pack de clases es para 1 a 3 personas.');
+  if (d.pack === 'nuevo' && personas > a.maxWeb) throw err('El pack de clases es para 1 a ' + a.maxWeb + ' personas.');
   if (d.pack === 'nuevo') { pack = { nuevo: true }; const v = sumarMeses(ahoraChile().fecha, await packMeses(db)); if (fecha > v) throw err('El pack se usa dentro de 1 mes: la clase tiene que ser hasta el ' + fechaLarga(v) + '.'); }
   else if (d.pack) { await packTabla(db); pack = (await packsLista(db)).find(k => k.id === String(d.pack)); if (!pack) throw err('No encontramos ese pack.'); if (pack.quedan <= 0) throw err('Ese pack ya no tiene clases.'); if (fecha > pack.vence) throw err('Ese pack vence el ' + fechaLarga(pack.vence) + ': la clase tiene que ser hasta ese día.'); }
   // Más clases del pack de una vez (Isidora 27-11): d.mas = [{ fecha, hora, personas }]. Se revisan todas antes de guardar nada.
@@ -1951,7 +1951,7 @@ async function manual(env, q, d, ctx) {
     const vistas = new Set([fecha + ' ' + hora]);
     for (const x of filas) {
       if (!esFecha(x.fecha) || !x.hora) throw err('Elige el día y la hora de cada clase del pack.');
-      if (!(x.personas >= 1 && x.personas <= 3)) throw err('Cada clase del pack es para 1 a 3 personas.');
+      if (!(x.personas >= 1 && x.personas <= a.maxWeb)) throw err('Cada clase del pack es para 1 a ' + a.maxWeb + ' personas.');
       if (x.fecha > vence) throw err('El pack se usa hasta el ' + fechaLarga(vence) + ': la clase del ' + fechaLarga(x.fecha) + ' queda fuera.');
       if (vistas.has(x.fecha + ' ' + x.hora)) throw err('Hay dos clases del pack el mismo día y hora (' + fechaLarga(x.fecha) + ' ' + x.hora + ').');
       vistas.add(x.fecha + ' ' + x.hora);
