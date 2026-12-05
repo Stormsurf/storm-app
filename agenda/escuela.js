@@ -1129,15 +1129,21 @@
   }
 
   // El calendario del mes: en el computador va en el menú de la izquierda (hueco .sp-cal del Panel), en el celular debajo de la agenda
+  // (en el computador está siempre, en todas las pestañas; tocar un día abre Clases › Agenda en ese día)
   function ponerMes() {
-    const hueco = document.querySelector('.sp-cal'), m = pane.querySelector('.es-mes');
-    if (!hueco) return;
-    hueco.innerHTML = '';
-    if (m && matchMedia('(min-width:1000px)').matches) hueco.appendChild(m);
+    const hueco = document.querySelector('.sp-cal');
+    if (!hueco || !E) return;
+    if (!matchMedia('(min-width:1000px)').matches) { hueco.innerHTML = ''; return; }
+    const m = pane.querySelector('.es-mes'); if (m) m.remove();
+    if (!diaVer) diaVer = E.hoy;
+    const admin = E.rol === 'admin' || E.rol === 'recepcion';
+    hueco.innerHTML = mesCal(E.reservas.filter(r => r.estado !== 'cancelada' && (admin || r.instructores.includes(E.yo))));
   }
   function bindMes() {
     const $$ = s => document.querySelectorAll('.es-mes ' + s);
-    $$('[data-mesd]').forEach(b => b.onclick = () => { diaVer = b.dataset.mesd; mesVer = ''; pintar(); if (!b.closest('.sp-cal')) { const w = pane.querySelector('.es-wk'); if (w) w.scrollIntoView({ block: 'start' }); } });
+    $$('[data-mesd]').forEach(b => b.onclick = () => { diaVer = b.dataset.mesd; mesVer = ''; sub = 'dia'; vista = null; pila = []; manualOn = false; msg = '';
+      const area = pane.closest('.sp-area'), ir = area && area.hidden && document.querySelector('.sp-nav [data-area="particulares"]');
+      if (ir) ir.click(); pintar(); if (!b.closest('.sp-cal')) { const w = pane.querySelector('.es-wk'); if (w) w.scrollIntoView({ block: 'start' }); } });
     $$('[data-mesm]').forEach(b => b.onclick = () => { const [y, m] = (mesVer || diaVer.slice(0, 7)).split('-').map(Number); mesVer = new Date(Date.UTC(y, m - 1 + Number(b.dataset.mesm), 1)).toISOString().slice(0, 7); pintar(); });
     $$('[data-mess]').forEach(s => s.onchange = () => { const [y, m] = (mesVer || diaVer.slice(0, 7)).split('-').map(Number), ny = s.dataset.mess === 'y' ? +s.value : y, nm = s.dataset.mess === 'm' ? +s.value : m; mesVer = ny + '-' + String(nm).padStart(2, '0'); pintar(); });
   }
