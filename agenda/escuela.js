@@ -1081,7 +1081,7 @@
         <label class='w'>Lugar (sale en el comprobante)<input id='es-lugar' value='${esc(a.lugar)}'></label></div>
         <div class='es-op'><b>Reservar hasta ${a.minHoras} horas antes</b><p>Estos días no se cierra en la noche: se puede reservar hasta ${a.minHoras} horas antes de la clase.</p>
           <div class='es-chips' style='display:flex;flex-wrap:wrap;gap:6px 16px'>${[1, 2, 3, 4, 5, 6, 0].map(i => `<label class='es-sw' style='color:var(--ink)'><input type='checkbox' data-md='${i}'${MD().dias.includes(i) ? ' checked' : ''}><span class='es-tg'></span>${DIAS[i]}</label>`).join('')}</div>
-          <label class='es-sw' style='color:var(--ink);margin-top:8px'><input type='checkbox' id='es-mdv'${MD().verano ? ' checked' : ''}><span class='es-tg'></span>Todos los días en el Verano (${fechaCorta(a.verano && a.verano.inicio)} al ${fechaCorta(a.verano && a.verano.fin)})</label></div>
+          <label class='es-sw' style='color:var(--ink);margin-top:8px'><input type='checkbox' id='es-mdv'${MD().verano ? ' checked' : ''}><span class='es-tg'></span>Todos los días en el Verano (${fechaCorta(E.verano && E.verano.inicio)} al ${fechaCorta(E.verano && E.verano.fin)})</label></div>
         <details class='es-det'><summary>Opciones avanzadas</summary>
           <div class='es-op'><b>Clases seguidas</b><p>¿Cuántas clases puede hacer un instructor una tras otra sin descanso?</p>
             <select id='es-seg'>${[1, 2, 3, 4].map(n => `<option value='${n}'${+(a.maxSeguidas || 2) === n ? ' selected' : ''}>${n === 1 ? '1 clase (siempre con descanso)' : n + ' clases seguidas'}</option>`).join('')}</select></div>
@@ -1094,7 +1094,7 @@
         <div class='es-acc'><button class='es-btn' data-aj='reglas'>Guardar</button></div><p class='es-err vivo'></p></div>
         <div class='pn-card es-como'><h3>Así funciona hoy</h3><ul>
           <li>${MD().dias.length ? diasTxt(MD().dias) + ' se reserva hasta ' + a.minHoras + ' horas antes. Los otros días, hasta' : 'Todas las clases se reservan hasta'} las ${esc(a.cierreNoche)} del día anterior.</li>
-          ${MD().verano ? `<li>En el Verano (${fechaCorta(a.verano && a.verano.inicio)} al ${fechaCorta(a.verano && a.verano.fin)}) todos los días se reserva hasta ${a.minHoras} horas antes.</li>` : ''}
+          ${MD().verano ? `<li>En el Verano (${fechaCorta(E.verano && E.verano.inicio)} al ${fechaCorta(E.verano && E.verano.fin)}) todos los días se reserva hasta ${a.minHoras} horas antes.</li>` : ''}
           <li>Las 8:30 solo aparecen el domingo.</li>
           <li>La app junta las clases de un instructor una tras otra, hasta ${a.maxSeguidas || 2} seguidas.</li>
           <li>En enero y febrero (lunes, martes, jueves y viernes de 9:00 a 12:00) la web deja 1 solo instructor por la Academia de Verano, y las clases de la mañana parten 9:30 y 11:00. A mano puedes anotar más.</li></ul></div>`;
