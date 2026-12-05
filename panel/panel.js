@@ -1440,6 +1440,42 @@
     const sems = `<span class='pn-sems'>${delMes.map(x => x === vSem ? `<b>S${num(x)}</b>` : `S${num(x)}`).join(' ')}</span>`;
     return (n === 4 ? `<span class='pn-dur pn-dur--mes'>Mes completo</span> ` : `<span class='pn-dur'>${n} semana${n===1?'':'s'}</span> `) + sigue + ' ' + sems + '<br>';
   }
+
+  // Fila de un niño del Verano (Isidora 5-12: ordenado y liviano). Cerrada: nombre, edad, cuánto viene, arriendos y solo los avisos
+  // (salud, falta autorización). Al tocarla se abre el detalle: semanas, apoderado, emergencia y botones.
+  let vAbierto = '';
+  const edadTxt = e => { e = String(e == null ? '' : e).trim(); return !e || e === '0' ? '' : /^\d+$/.test(e) ? e + ' años' : e; };
+  const vieneTxt = a => { if(!vSem || vSem === 'todas') return semanasTxt(a.semanas);
+    const mes = MES_SEM.ene.includes(vSem) ? MES_SEM.ene : MES_SEM.feb, n = mes.filter(x => a.semanas.includes(x)).length;
+    return n === 4 ? 'Mes completo' : n + (n === 1 ? ' semana' : ' semanas'); };
+  const semanasTxt = s => [['Enero', MES_SEM.ene], ['Febrero', MES_SEM.feb]].map(([m, ids]) => { const w = ids.filter(x => (s || []).includes(x)); return w.length ? m + ': ' + (w.length === 4 ? 'mes completo' : w.map(x => x.replace('s', 'S')).join(' ')) : ''; }).filter(Boolean).join(' · ');
+  // Semana elegida: ¿sigue la próxima, vuelve después o es la última del mes?
+  const sigueTxt = a => { if(!vSem || vSem === 'todas' || !a.semanas.includes(vSem)) return '';
+    const num = id => Number(id.slice(1)), act = num(vSem), mes = MES_SEM.ene.includes(vSem) ? MES_SEM.ene : MES_SEM.feb;
+    const desp = a.semanas.filter(x => mes.includes(x) && num(x) > act).sort((x, y) => num(x) - num(y));
+    return a.semanas.includes('s' + (act + 1)) && desp.length ? 'Sigue la semana ' + (act + 1) : desp.length ? 'Vuelve la semana ' + num(desp[0]) : 'Última semana del mes'; };
+  const iniciales = n => esc(String(n).split(/\s+/).slice(0, 2).map(w => w[0] || '').join('').toUpperCase());
+  function vFila(a, admin, rec){
+    const k = 'verano|' + a.nombre, falta = autDe('verano', a.nombre) === null;
+    const abierta = vAbierto === a.nombre || vCambio === a.nombre || ntAbierta === a.nombre || autAbierta === k;
+    const tel = (admin || rec) && wa(a.telefono), nNotas = notasDe(a.nombre).length;
+    const sub = [edadTxt(a.edad), vieneTxt(a), a.tabla && a.traje ? 'tabla y traje' : a.tabla ? 'tabla' : a.traje ? 'traje' : ''].filter(Boolean).map(esc).join(' · ');
+    const dato = (t, v) => v ? `<div><small>${t}</small><span>${v}</span></div>` : '';
+    return `<div class='pn-vf${abierta ? ' on' : ''}' data-autrow='${esc(k)}'>
+      <button class='pn-vfh' data-vab='${esc(a.nombre)}' aria-expanded='${abierta}'><span class='pn-vav'>${iniciales(a.nombre)}</span>
+        <span class='pn-vfn'><b>${esc(a.nombre)}</b><small>${sub}</small></span>
+        <span class='pn-vfa'>${a.salud ? `<em class='pn-vw' title='${esc(a.salud)}'>⚠︎ Salud</em>` : ''}${falta ? `<em class='pn-vw pn-vw--aut'>Falta autorización</em>` : ''}${nNotas ? `<em class='pn-vn'>📝 ${nNotas}</em>` : ''}</span><i class='pn-vfc'>›</i></button>
+      ${abierta ? `<div class='pn-vfd'>
+        ${a.salud ? `<p class='pn-vsal'>⚠︎ ${esc(a.salud)}</p>` : ''}
+        <div class='pn-vdat'>${dato('Semanas', esc(semanasTxt(a.semanas)))}${dato('Esta semana', sigueTxt(a))}
+          ${(admin || rec) && a.apoderado ? dato('Apoderado', esc(a.apoderado) + (a.telefono ? `<br><a href='tel:+${wa(a.telefono)}'>${esc(a.telefono)}</a>` : '') + (rec && a.correo ? '<br>' + esc(a.correo) : '')) : ''}
+          ${a.emergencia ? dato('Emergencia', esc(a.emergencia) + (a.emergenciaTel ? `<br><a href='tel:+${wa(a.emergenciaTel)}'>${esc(a.emergenciaTel)}</a>` : '')) : ''}</div>
+        <div class='pn-vact'>${tel ? `<a class='pn-vwa' target='_blank' rel='noopener' href='https://wa.me/${tel}'>WhatsApp</a>` : ''}${notaBtn(a.nombre)}${falta ? autBtn('verano', a.nombre) : ''}${admin && a.nivel !== 'Federados' && vCambio !== a.nombre ? `<button class='pn-nv' data-cn='${esc(a.nombre)}'>Cambiar nivel</button>` : ''}</div>
+        ${vCambio === a.nombre ? `<div class='pn-nvbox'><p>¿A qué nivel pasa <b>${esc(a.nombre.split(' ')[0])}</b>? Hoy está en ${esc(a.nivel)}.</p>
+          <div class='pn-nvops'>${NIV.filter(x => x !== 'Federados').map(x => `<button data-nv='${x}' class='${x===a.nivel?'act':''}${x===vNuevo?' on':''}'${x===a.nivel?' disabled':''}>${x}</button>`).join('')}</div>
+          <label><input type='checkbox' id='pn-nvav' checked> Avisar a la familia en la app</label>
+          <button class='pn-nvgo' id='pn-nvgo'${vNuevo?'':' disabled'}>Guardar</button><button class='pn-link' id='pn-nvx'>Cancelar</button></div>` : ''}${falta ? autBox('verano', a.nombre) : ''}${notaBox(a.nombre, 'Verano')}</div>` : ''}</div>`;
+  }
   function pintarVerano(pane){
     const v = VER, admin = v.rol !== 'instructor', rec = !admin && !!v.recepcion; // rec: la recepción ve contactos del apoderado, nunca montos ni pagos
     if(!vSem){ const hoy = new Date(), conNinos = v.semanas.filter(s => s.n); vSem = conNinos.length ? conNinos[0].id : 'todas'; if(!admin && (v.miGrupo || []).length) vNiv = v.miGrupo[0]; }
@@ -1459,17 +1495,7 @@
       return c ? `<button class='pn-gbtn${vNiv===n?' on':''}' data-vn='${esc(n)}'>${mio(n, vMios)?'★ ':''}${esc(n)}<small>${c}</small></button>` : ''; }).join('')}</div>
     <div class='pn-card'><h3>${vNiv ? esc(vNiv)+' · ' : ''}${sem ? esc(sem.nombre)+' · '+esc(sem.fechas) : 'Todo el verano'}<span class='pn-count'>${lista.length}</span></h3>
       ${lista.length ? vOrden.map(n => { const g = lista.filter(a => a.nivel === n); if(!g.length) return '';
-        return `<div class='pn-grp'>${grpHead(n, g.length, v.aCargo, vMios)}${g.map(a => `<div class='pn-vk' data-autrow='verano|${esc(a.nombre)}'><div><b class='pn-alb' data-aut='verano|${esc(a.nombre)}'>${esc(a.nombre)}</b>
-          <small>${duracion(a)}${esc(a.edad)}${/^\d+$/.test(String(a.edad).trim()) ? ' años' : ''}${a.tabla?" <span class='pn-tag'>tabla</span>":''}${a.traje?" <span class='pn-tag'>traje</span>":''}${vSem==='todas'?' · '+[['Enero',MES_SEM.ene],['Febrero',MES_SEM.feb]].map(([m,ids]) => { const w = ids.filter(x => a.semanas.includes(x)); return w.length ? m+': '+(w.length===4?'mes completo':w.map(x=>x.replace('s','S')).join(' ')) : ''; }).filter(Boolean).join(' · '):''}${admin?' · '+esc(a.apoderado):''}</small>
-          ${a.salud ? `<span class='pn-salud'>⚠︎ ${esc(a.salud)}</span>` : ''}
-          ${rec && a.apoderado ? `<small>Apoderado: ${esc(a.apoderado)}${a.telefono ? ' · ' + esc(a.telefono) : ''}${a.correo ? ' · ' + esc(a.correo) : ''}</small>` : ''}
-          ${a.emergencia ? `<small>Emergencia: ${esc(a.emergencia)} ${esc(a.emergenciaTel)}</small>` : ''}
-          ${autBtn('verano', a.nombre)}${notaBtn(a.nombre)}${admin && a.nivel !== 'Federados' && vCambio !== a.nombre ? `<button class='pn-nv' data-cn='${esc(a.nombre)}'>Cambiar nivel</button>` : ''}</div>
-          ${(admin || rec) && wa(a.telefono) ? `<a class='pn-wa' target='_blank' rel='noopener' href='https://wa.me/${wa(a.telefono)}'>WhatsApp</a>` : ''}
-          ${vCambio === a.nombre ? `<div class='pn-nvbox'><p>¿A qué nivel pasa <b>${esc(a.nombre.split(' ')[0])}</b>? Hoy está en ${esc(a.nivel)}.</p>
-            <div class='pn-nvops'>${NIV.filter(x => x !== 'Federados').map(x => `<button data-nv='${x}' class='${x===a.nivel?'act':''}${x===vNuevo?' on':''}'${x===a.nivel?' disabled':''}>${x}</button>`).join('')}</div>
-            <label><input type='checkbox' id='pn-nvav' checked> Avisar a la familia en la app</label>
-            <button class='pn-nvgo' id='pn-nvgo'${vNuevo?'':' disabled'}>Guardar</button><button class='pn-link' id='pn-nvx'>Cancelar</button></div>` : ''}${autBox('verano', a.nombre)}${notaBox(a.nombre, 'Verano')}</div>`).join('')}</div>`; }).join('')
+        return `<div class='pn-grp'>${grpHead(n, g.length, v.aCargo, vMios)}${g.map(a => vFila(a, admin, rec)).join('')}</div>`; }).join('')
         : `<p class='pn-empty'>${vNiv ? 'No hay niños de '+esc(vNiv)+' esta semana.' : 'Todavía no hay niños inscritos esta semana.'}</p>`}
     </div>`;
     if(admin){
@@ -1481,6 +1507,7 @@
     pane.innerHTML = h;
     const vf = pane.querySelector('[data-vfin]'); if(vf) vf.onclick = irAFinanzasVerano;
     pane.querySelectorAll('[data-vs]').forEach(b => b.onclick = () => { vSem = b.dataset.vs; pintarVerano(pane); });
+    pane.querySelectorAll('[data-vab]').forEach(b => b.onclick = () => { const n = b.dataset.vab, ab = b.parentNode.classList.contains('on'); vAbierto = ab ? '' : n; if(ab){ if(vCambio === n) vCambio = ''; if(ntAbierta === n) ntAbierta = ''; if(autAbierta === 'verano|' + n) autAbierta = ''; } pintarVerano(pane); });
     pane.querySelectorAll('[data-vn]').forEach(b => b.onclick = () => { vNiv = b.dataset.vn; pintarVerano(pane); });
     bindNotas(pane, () => pintarVerano(pane));
     bindAut(pane, () => pintarVerano(pane));
