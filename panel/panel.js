@@ -1459,12 +1459,12 @@
     const k = 'verano|' + a.nombre, falta = autDe('verano', a.nombre) === null;
     const abierta = vAbierto === a.nombre || vCambio === a.nombre || ntAbierta === a.nombre || autAbierta === k;
     const tel = (admin || rec) && wa(a.telefono), nNotas = notasDe(a.nombre).length;
-    const sub = [edadTxt(a.edad), vieneTxt(a), a.tabla && a.traje ? 'tabla y traje' : a.tabla ? 'tabla' : a.traje ? 'traje' : ''].filter(Boolean).map(esc).join(' · ');
+    const sub = [edadTxt(a.edad), vSem && vSem !== 'todas' ? '' : semanasTxt(a.semanas), a.tabla && a.traje ? 'tabla y traje' : a.tabla ? 'tabla' : a.traje ? 'traje' : ''].filter(Boolean).map(esc).join(' · ');
     const dato = (t, v) => v ? `<div><small>${t}</small><span>${v}</span></div>` : '';
-    return `<div class='pn-vf${abierta ? ' on' : ''}' data-autrow='${esc(k)}'>
-      <button class='pn-vfh' data-vab='${esc(a.nombre)}' aria-expanded='${abierta}'><span class='pn-vav'>${iniciales(a.nombre)}</span>
-        <span class='pn-vfn'><b>${esc(a.nombre)}</b><small>${sub}</small></span>
-        <span class='pn-vfa'>${a.salud ? `<em class='pn-vw' title='${esc(a.salud)}'>⚠︎ Salud</em>` : ''}${falta ? `<em class='pn-vw pn-vw--aut'>Falta autorización</em>` : ''}${nNotas ? `<em class='pn-vn'>📝 ${nNotas}</em>` : ''}</span><i class='pn-vfc'>›</i></button>
+    return `<div class='pn-vf${abierta ? ' on' : ''}' data-autrow='${esc(k)}' data-vq='${esc(nk(a.nombre))}'>
+      <button class='pn-vfh' data-vab='${esc(a.nombre)}' aria-expanded='${abierta}'><span class='pn-vav' data-niv='${esc(a.nivel)}'>${iniciales(a.nombre)}</span>
+        <span class='pn-vfn'><b>${esc(a.nombre.split(' ')[0])} <span>${esc(a.nombre.split(' ').slice(1).join(' '))}</span></b><small>${sub}</small>
+        <span class='pn-vfa'>${a.salud ? `<em class='pn-vw' title='${esc(a.salud)}'>⚠︎ Salud</em>` : ''}${falta ? `<em class='pn-vw pn-vw--aut'>Falta autorización</em>` : ''}${nNotas ? `<em class='pn-vn'>📝 ${nNotas}</em>` : ''}</span></span><i class='pn-vfc'>›</i></button>
       ${abierta ? `<div class='pn-vfd'>
         ${a.salud ? `<p class='pn-vsal'>⚠︎ ${esc(a.salud)}</p>` : ''}
         <div class='pn-vdat'>${dato('Semanas', esc(semanasTxt(a.semanas)))}${dato('Esta semana', sigueTxt(a))}
@@ -1478,24 +1478,31 @@
   }
   function pintarVerano(pane){
     const v = VER, admin = v.rol !== 'instructor', rec = !admin && !!v.recepcion; // rec: la recepción ve contactos del apoderado, nunca montos ni pagos
-    if(!vSem){ const hoy = new Date(), conNinos = v.semanas.filter(s => s.n); vSem = conNinos.length ? conNinos[0].id : 'todas'; if(!admin && (v.miGrupo || []).length) vNiv = v.miGrupo[0]; }
+    if(!vSem){ // parte en la semana de hoy (Verano 2027: semana 1 = lunes 4 de enero); si no, la primera con niños
+      const d = Math.floor((Date.now() - Date.UTC(2027, 0, 4, 3)) / 864e5), w = d >= 0 ? Math.floor(d / 7) + 1 : 0, conNinos = v.semanas.filter(s => s.n);
+      vSem = w >= 1 && w <= 8 && v.semanas.some(s => s.id === 's' + w) ? 's' + w : conNinos.length ? conNinos[0].id : 'todas';
+      if(!admin && (v.miGrupo || []).length) vNiv = v.miGrupo[0]; }
     const vMios = v.miGrupo || [], vOrden = NIV.slice().sort(primeroMio(vMios));
     const enSem = vSem === 'todas' ? v.alumnos : v.alumnos.filter(a => a.semanas.includes(vSem));
     const lista = vNiv ? enSem.filter(a => a.nivel === vNiv) : enSem;
     const sem = v.semanas.find(s => s.id === vSem);
     const fed = v.niveles.find(n => n.nivel === 'Federados');
-    let h = (vMsg ? `<div class='pn-ok'>${esc(vMsg)}</div>` : '') + `<div class='pn-stats'>
-      <div class='pn-stat pn-stat--sun'><small>Niños inscritos</small><b>${v.total}</b><em>${v.tablas} con tabla · ${v.trajes} con traje</em></div>
-      ${admin ? `<div class='pn-stat'><small>Recaudado</small><b>${clp(v.recaudado)}</b><em>antes de comisión</em></div>` : ''}
-      <div class='pn-stat'><small>Federados</small><b>${fed ? fed.n : 0}</b><em>solo enero</em></div>
-    </div>${autResumen('verano', [...new Set(enSem.map(a => a.nombre))])}
-    <div class='pn-days'><button class='pn-day${vSem==='todas'?' on':''}' data-vs='todas'><b>Todas</b><i>${v.total} niños</i></button>${v.semanas.map(s =>
-      `<button class='pn-day${vSem===s.id?' on':''}' data-vs='${s.id}'><b>${esc(s.nombre)}</b><small>${esc(s.fechas)}</small><i>${s.n}${s.cupo ? ' de '+s.cupo : ''} niño${s.n===1?'':'s'}</i></button>`).join('')}</div>
-    <div class='pn-gsel'><button class='pn-gbtn${vNiv?'':' on'}' data-vn=''>Todos<small>${enSem.length}</small></button>${vOrden.map(n => { const c = enSem.filter(a => a.nivel === n).length;
-      return c ? `<button class='pn-gbtn${vNiv===n?' on':''}' data-vn='${esc(n)}'>${mio(n, vMios)?'★ ':''}${esc(n)}<small>${c}</small></button>` : ''; }).join('')}</div>
-    <div class='pn-card'><h3>${vNiv ? esc(vNiv)+' · ' : ''}${sem ? esc(sem.nombre)+' · '+esc(sem.fechas) : 'Todo el verano'}<span class='pn-count'>${lista.length}</span></h3>
+    const chipSem = s => `<button class='pn-vsc${vSem === s.id ? ' on' : ''}${s.n ? '' : ' vacia'}' data-vs='${s.id}' title='${esc(s.nombre + ' · ' + s.fechas)}'>${esc(s.id.slice(1))}</button>`;
+    // Isidora 5-12: arriba simple y claro. Un resumen en una línea, la semana con números y el nivel con su color.
+    let h = (vMsg ? `<div class='pn-ok'>${esc(vMsg)}</div>` : '') + `<div class='pn-vres'><b>${v.total}</b> niños en el Verano<span>${v.tablas} con tabla · ${v.trajes} con traje${fed ? ' · ' + fed.n + ' Federados' : ''}</span>${admin ? `<span>Recaudado ${clp(v.recaudado)} antes de comisión</span>` : ''}</div>
+    ${autResumen('verano', [...new Set(enSem.map(a => a.nombre))])}
+    <div class='pn-vsel'>
+      <div class='pn-vsm'><small>Enero</small>${v.semanas.filter(s => MES_SEM.ene.includes(s.id)).map(chipSem).join('')}</div>
+      <div class='pn-vsm'><small>Febrero</small>${v.semanas.filter(s => MES_SEM.feb.includes(s.id)).map(chipSem).join('')}</div>
+      <button class='pn-vsc pn-vsc--todo${vSem === 'todas' ? ' on' : ''}' data-vs='todas'>Todo</button>
+    </div>
+    <p class='pn-vsemt'>${sem ? `<b>${esc(sem.nombre)}</b> · ${esc(sem.fechas)} · ${enSem.length} niño${enSem.length === 1 ? '' : 's'}${sem.cupo ? ' de ' + sem.cupo : ''}` : `<b>Todo el verano</b> · ${v.total} niños`}</p>
+    <div class='pn-vniv'><button class='${vNiv ? '' : 'on'}' data-vn=''>Todos<small>${enSem.length}</small></button>${vOrden.map(n => { const c = enSem.filter(a => a.nivel === n).length;
+      return c ? `<button class='${vNiv === n ? 'on' : ''}' data-vn='${esc(n)}'><i data-niv='${esc(n)}'></i>${esc(n)}${mio(n, vMios) ? ' ★' : ''}<small>${c}</small></button>` : ''; }).join('')}</div>
+    <div class='pn-card'><h3>${vNiv ? esc(vNiv) : 'Todos los niveles'}<span class='pn-count'>${lista.length}</span></h3>
+      ${vNiv && v.aCargo && v.aCargo[vNiv] ? `<p class='pn-vcargo'>A cargo: ${esc(v.aCargo[vNiv])}</p>` : ''}${lista.length > 6 ? `<input class='pn-vbus' type='search' placeholder='Buscar niño por nombre' data-vbus autocomplete='off'>` : ''}
       ${lista.length ? vOrden.map(n => { const g = lista.filter(a => a.nivel === n); if(!g.length) return '';
-        return `<div class='pn-grp'>${grpHead(n, g.length, v.aCargo, vMios)}${g.map(a => vFila(a, admin, rec)).join('')}</div>`; }).join('')
+        return `<div class='pn-grp'>${vNiv ? '' : grpHead(n, g.length, v.aCargo, vMios)}${g.map(a => vFila(a, admin, rec)).join('')}</div>`; }).join('')
         : `<p class='pn-empty'>${vNiv ? 'No hay niños de '+esc(vNiv)+' esta semana.' : 'Todavía no hay niños inscritos esta semana.'}</p>`}
     </div>`;
     if(admin){
@@ -1507,6 +1514,7 @@
     pane.innerHTML = h;
     const vf = pane.querySelector('[data-vfin]'); if(vf) vf.onclick = irAFinanzasVerano;
     pane.querySelectorAll('[data-vs]').forEach(b => b.onclick = () => { vSem = b.dataset.vs; pintarVerano(pane); });
+    const vb = pane.querySelector('[data-vbus]'); if(vb) vb.oninput = () => { const t = nk(vb.value); pane.querySelectorAll('[data-vq]').forEach(r => { r.hidden = !!t && !r.dataset.vq.split(' ').some(w => w.startsWith(t)) && !r.dataset.vq.includes(t); }); pane.querySelectorAll('.pn-grp').forEach(g => { g.hidden = !g.querySelector('[data-vq]:not([hidden])'); }); };
     pane.querySelectorAll('[data-vab]').forEach(b => b.onclick = () => { const n = b.dataset.vab, ab = b.parentNode.classList.contains('on'); vAbierto = ab ? '' : n; if(ab){ if(vCambio === n) vCambio = ''; if(ntAbierta === n) ntAbierta = ''; if(autAbierta === 'verano|' + n) autAbierta = ''; } pintarVerano(pane); });
     pane.querySelectorAll('[data-vn]').forEach(b => b.onclick = () => { vNiv = b.dataset.vn; pintarVerano(pane); });
     bindNotas(pane, () => pintarVerano(pane));
