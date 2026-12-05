@@ -58,7 +58,6 @@
   .es-db.otra{background:#F3F1EC;color:#6b6a67;border:1.5px dashed #c9c5bd;cursor:default;z-index:1}
   @media (min-width:1000px){.es-db{font-size:1.25rem}.es-db b{font-size:1.4rem}.es-dbh{font-size:1.2rem}} /* computador: letras de las clases levemente más grandes, mismo tamaño de calendario (Isidora 16-11) */
   .es-mes{background:#fff;border:1px solid var(--line);border-radius:18px;padding:10px 10px 6px;margin:0 0 10px}
-  .es-mes.cerrado{display:none}
   .es-mesh{display:flex;align-items:center;gap:4px;margin-bottom:4px}
   .es-mesh>button{flex:none;width:40px;height:40px;border:0;background:none;border-radius:50%;font:inherit;font-size:2.2rem;line-height:1;color:var(--ink);cursor:pointer}
   .es-messel{position:relative;display:flex;align-items:center}
@@ -74,13 +73,13 @@
   .es-md.sel b{background:#0f6e74;color:#fff;font-weight:700;box-shadow:none}
   .es-md i{display:flex;gap:2px;height:5px}.es-md s{width:5px;height:5px;border-radius:50%;background:#0f6e74;opacity:.75}
   .es-md.fuera s{opacity:.3}
-  .es-wkt{flex:1 1 auto!important;border:0!important;background:none!important;font-weight:700!important;font-size:1.45rem!important;text-align:center}
-  .es-wkt i{font-style:normal;font-size:1.1rem;color:#8a8986;margin-left:6px}
-  @media (min-width:1000px){
-    .es-agw{display:grid;grid-template-columns:290px minmax(0,1fr);gap:16px;align-items:start}
-    .es-mes,.es-mes.cerrado{display:block;position:sticky;top:12px}
-    .es-wkt{pointer-events:none}.es-wkt i{display:none}
-  }
+  .es-wk{scroll-margin-top:12px}
+  .es-mes{margin-top:14px}
+  @media (max-width:999px){.sp-shell .es-mes,.es-emb .es-mes{margin-bottom:76px}}
+  .sp-cal .es-mes{margin:0;padding:8px 6px 4px}
+  .sp-cal .es-messel select{font-size:1.4rem;padding-right:18px}
+  .sp-cal .es-mesh>button{width:30px;height:34px;font-size:1.9rem}
+  .sp-cal .es-md{min-height:38px}.sp-cal .es-md b{width:28px;height:28px;font-size:1.25rem}
   .es-ahora{position:absolute;left:0;right:0;border-top:2px solid #e0484e;z-index:3}
   /* cascarón: barra abajo en el celular, menú a la izquierda en el computador */
   .ap-top,.pn-head{display:none}
@@ -333,7 +332,7 @@
   @media (max-width:999px){.sp-shell .es-toast,.es-toast{bottom:calc(150px + env(safe-area-inset-bottom))}}
   `;
 
-  let mesVer = '', mesAbierto = (() => { try { return localStorage.getItem('storm-agenda-mes') !== '0'; } catch (_) { return true; } })();
+  let mesVer = '';
   let linkNuevo = null, E = null, auth = null, pane = null, sub = 'dia', diaVer = '', manualPre = null, filtroIns = '', verPasadas = false, abierta = '', modo = '', sel = [], sumarIns = false, msg = '', calIns = '', calDesde = '', manualOn = false, ajTab = '', vista = null, pila = [], cobroLink = null;
   const KEY = 'storm-agenda-datos';
 
@@ -452,6 +451,7 @@
     else if (vista && vista.t === 'cobro' && admin) h += paginaCobro(vista);
     document.documentElement.style.overflow = (manualOn && admin) || vista ? 'hidden' : '';
     pane.innerHTML = h;
+    ponerMes();
     pane.querySelectorAll('[data-sub]').forEach(b => { b.classList.toggle('on', b.dataset.sub === sub || (b.dataset.sub === 'ajustes' && sub === 'calendario' && admin)); b.onclick = () => { sub = b.dataset.sub; if (sub === 'ajustes') ajTab = ''; msg = ''; pintar(); }; });
     bind(admin);
   }
@@ -933,14 +933,14 @@
     return h + `</div>`;
   }
 
-  // ---------- calendario del mes (arriba en el celular, al lado en el computador): tocar un día lo abre abajo ----------
+  // ---------- calendario del mes (celular: debajo de la agenda del día; computador: en el menú de la izquierda): tocar un día lo abre ----------
   function mesCal(mias) {
     const ym = mesVer || diaVer.slice(0, 7), [y, m] = ym.split('-').map(Number), uno = ym + '-01';
     const ini = sumar(uno, -((dsem(uno) + 6) % 7)), cuenta = {};
     mias.forEach(r => { cuenta[r.fecha] = (cuenta[r.fecha] || 0) + 1; });
     const anios = []; for (let a = Number(E.hoy.slice(0, 4)) - 1; a <= Number(E.hoy.slice(0, 4)) + 1; a++) anios.push(a);
     if (!anios.includes(y)) anios.push(y);
-    let h = `<div class='es-mes${mesAbierto ? '' : ' cerrado'}'><div class='es-mesh'><button data-mesm='-1' aria-label='Mes anterior'>‹</button><span class='es-mest'>
+    let h = `<div class='es-mes'><div class='es-mesh'><button data-mesm='-1' aria-label='Mes anterior'>‹</button><span class='es-mest'>
       <label class='es-messel'><select data-mess='m' aria-label='Mes'>${MESES.map((t, i) => `<option value='${i + 1}'${i + 1 === m ? ' selected' : ''}>${t[0].toUpperCase() + t.slice(1)}</option>`).join('')}</select></label>
       <label class='es-messel'><select data-mess='y' aria-label='Año'>${anios.map(a => `<option${a === y ? ' selected' : ''}>${a}</option>`).join('')}</select></label></span>
       <button data-mesm='1' aria-label='Mes siguiente'>›</button></div><div class='es-mesg'>${['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'].map(d => `<span>${d}</span>`).join('')}`;
@@ -964,8 +964,7 @@
       <button class='es-rt' data-dv='hoy'><i>${ICO_S.cal}</i><b>${hoyN.length}</b><span>${hoyN.length === 1 ? 'clase hoy' : 'clases hoy'}</span>${prox ? `<small>Próxima ${esc(prox.hora)} · ${esc(prox.nombre.split(' ')[0])}</small>` : ''}</button>
       ${admin ? `<button class='es-rt${espera.length ? ' pend' : ''}' data-irv='reservas'><i>${ICO_S.pago}</i><b>${espera.length}</b><span>esperando pago</span></button>` : ''}
       <button class='es-rt${sinFicha.length ? ' pend' : ''}' data-irv='reservas'><i>${ICO_S.ficha}</i><b>${sinFicha.length}</b><span>${sinFicha.length === 1 ? 'clase sin fichas' : 'clases sin fichas'}</span><small>próximos 7 días</small></button></div>`;
-    h += `<div class='es-agw'>${mesCal(mias)}<div class='es-agd'>`;
-    h += `<div class='es-wk' style='margin:6px 0 10px'><button data-dv='-1' aria-label='Día anterior'>‹</button><button class='es-wkt' data-mesab aria-expanded='${mesAbierto}'>${f === E.hoy ? 'Hoy · ' : f === sumar(E.hoy, 1) ? 'Mañana · ' : ''}${esc(flarga(f))}<i>${mesAbierto ? '▴' : '▾'}</i></button><button data-dv='1' aria-label='Día siguiente'>›</button></div>`;
+    h += `<div class='es-wk' style='margin:6px 0 10px'><button data-dv='-1' aria-label='Día anterior'>‹</button><b style='font-size:1.45rem'>${f === E.hoy ? 'Hoy · ' : f === sumar(E.hoy, 1) ? 'Mañana · ' : ''}${esc(flarga(f))}</b><button data-dv='1' aria-label='Día siguiente'>›</button></div>`;
     if (f !== E.hoy) h += `<p style='text-align:center;margin:-4px 0 10px'><button class='pn-link' data-dv='hoy'>Volver a hoy</button></p>`;
     h += `<div class='es-dia-wrap'><div class='es-dia' style='grid-template-columns:44px repeat(${activos.length}, minmax(80px, 1fr))'>`;
     // cabecera
@@ -999,7 +998,7 @@
     h += `</div></div>`;
     h += `<div class='es-ley' style='margin-top:10px'><span><i style='background:#0f6e74'></i>Clase</span><span><i style='background:#fff;border:1.5px solid #ddd'></i>Disponible</span><span><i style='background:#ECEAE6'></i>No disponible</span><span><i style='background:#F3F1EC;border:1.5px dashed #c9c5bd'></i>Academia Anual u otra cosa</span></div>`;
     if (admin) h += `<p class='pn-note'>Toca un espacio libre para anotar una clase a mano con ese instructor y esa hora. Toca una clase para verla en Reservas.</p>`;
-    return h + `</div></div>`;
+    return h + mesCal(mias);
   }
 
   // ---------- pago semanal (lunes a domingo; Isidora transfiere los domingos) ----------
@@ -1129,6 +1128,19 @@
     return h + `</div>`;
   }
 
+  // El calendario del mes: en el computador va en el menú de la izquierda (hueco .sp-cal del Panel), en el celular debajo de la agenda
+  function ponerMes() {
+    const hueco = document.querySelector('.sp-cal'), m = pane.querySelector('.es-mes');
+    if (!hueco) return;
+    hueco.innerHTML = '';
+    if (m && matchMedia('(min-width:1000px)').matches) hueco.appendChild(m);
+  }
+  function bindMes() {
+    const $$ = s => document.querySelectorAll('.es-mes ' + s);
+    $$('[data-mesd]').forEach(b => b.onclick = () => { diaVer = b.dataset.mesd; mesVer = ''; pintar(); if (!b.closest('.sp-cal')) { const w = pane.querySelector('.es-wk'); if (w) w.scrollIntoView({ block: 'start' }); } });
+    $$('[data-mesm]').forEach(b => b.onclick = () => { const [y, m] = (mesVer || diaVer.slice(0, 7)).split('-').map(Number); mesVer = new Date(Date.UTC(y, m - 1 + Number(b.dataset.mesm), 1)).toISOString().slice(0, 7); pintar(); });
+    $$('[data-mess]').forEach(s => s.onchange = () => { const [y, m] = (mesVer || diaVer.slice(0, 7)).split('-').map(Number), ny = s.dataset.mess === 'y' ? +s.value : y, nm = s.dataset.mess === 'm' ? +s.value : m; mesVer = ny + '-' + String(nm).padStart(2, '0'); pintar(); });
+  }
   function bind(admin) {
     const $$ = s => pane.querySelectorAll(s), $ = s => pane.querySelector(s);
     $$('[data-fi]').forEach(b => b.onclick = () => { filtroIns = b.dataset.fi; pintar(); });
@@ -1231,10 +1243,7 @@
     const nomIn = $('[name=nombre][list=es-clientes]');
     if (nomIn) nomIn.onchange = () => { const c = (E.clientes || []).find(x => x.nombre.toLowerCase() === nomIn.value.trim().toLowerCase()); if (!c) return; const f = nomIn.closest('.pn-card, .es-gcv'); if (!f) return; const t = f.querySelector('[name=telefono]'), m = f.querySelector('[name=correo]'); if (t && !t.value) t.value = c.telefono; if (m && !m.value) m.value = c.correo; };
     $$('[data-dv]').forEach(b => b.onclick = () => { diaVer = b.dataset.dv === 'hoy' ? E.hoy : sumar(diaVer, +b.dataset.dv); mesVer = ''; pintar(); });
-    $$('[data-mesd]').forEach(b => b.onclick = () => { diaVer = b.dataset.mesd; mesVer = ''; pintar(); });
-    $$('[data-mesab]').forEach(b => b.onclick = () => { mesAbierto = !mesAbierto; try { localStorage.setItem('storm-agenda-mes', mesAbierto ? '1' : '0'); } catch (_) {} pintar(); });
-    $$('[data-mesm]').forEach(b => b.onclick = () => { const [y, m] = (mesVer || diaVer.slice(0, 7)).split('-').map(Number); mesVer = new Date(Date.UTC(y, m - 1 + Number(b.dataset.mesm), 1)).toISOString().slice(0, 7); pintar(); });
-    $$('[data-mess]').forEach(s => s.onchange = () => { const [y, m] = (mesVer || diaVer.slice(0, 7)).split('-').map(Number), ny = s.dataset.mess === 'y' ? +s.value : y, nm = s.dataset.mess === 'm' ? +s.value : m; mesVer = ny + '-' + String(nm).padStart(2, '0'); pintar(); });
+    bindMes();
     $$('[data-dr]').forEach(b => b.onclick = () => abrir({ t: 'clase', ref: b.dataset.dr }));
     $$('[data-dn]').forEach(b => b.onclick = () => { if (b.classList.contains('no') && !confirm(b.dataset.dn + ' no marcó disponible a esa hora. ¿Anotar igual?')) return; manualPre = { fecha: diaVer, hora: b.dataset.dh, ins: b.dataset.dn }; manualOn = true; pintar(); });
     if (manualPre) { const c = pgN; if (c) { if (manualPre.fecha) c.querySelector('[name=fecha]').value = manualPre.fecha; if (manualPre.hora) c.querySelector('[name=hora]').value = manualPre.hora; const ch = manualPre.ins && c.querySelector(`[data-mi="${CSS.escape(manualPre.ins)}"]`); if (ch) ch.classList.add('on'); if (manualPre.cliente) { hojaCliente(c)(manualPre.cliente); } } manualPre = null; }

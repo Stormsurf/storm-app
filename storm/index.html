@@ -27,6 +27,7 @@ main .pn{max-width:1440px}
 /* plataforma: barra abajo en el celular, menú a la izquierda en el computador */
 .sp-nav{position:fixed;left:0;right:0;bottom:0;z-index:30;display:flex;justify-content:space-around;background:#fff;border-top:1px solid var(--line);padding:6px 4px calc(6px + env(safe-area-inset-bottom));box-shadow:0 -4px 18px rgba(0,0,0,.04)}
 .sp-brand,.sp-yo,.sp-sep,.sp-nav [data-solo-pc]{display:none}
+.sp-side{display:contents}.sp-cal{display:none}
 .sp-ni{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;border:0;background:none;font:inherit;font-size:1.05rem;font-weight:600;color:#8a8986;padding:6px 2px;cursor:pointer;border-radius:12px;min-width:0}
 .sp-ni span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .sp-ni svg{width:24px;height:24px}
@@ -202,7 +203,10 @@ main .pn{max-width:1440px}
 @media (min-width:640px){.sp-tiles{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media (min-width:1000px){
   .sp-app{display:grid;grid-template-columns:240px minmax(0,1fr);gap:28px;align-items:start;margin-top:8px}
-  .sp-nav{position:sticky;top:16px;flex-direction:column;justify-content:flex-start;align-items:stretch;gap:2px;border:1px solid var(--line);border-radius:18px;padding:18px 12px;box-shadow:none}
+  .sp-side{display:flex;flex-direction:column;gap:14px;position:sticky;top:16px;max-height:calc(100vh - 32px);overflow-y:auto;scrollbar-width:none}
+  .sp-cal{display:block}.sp-cal[hidden],.sp-cal:empty{display:none}
+  .sp-side:has(.sp-cal:not([hidden]):not(:empty)){position:static;max-height:none;overflow:visible} /* con el calendario del mes el menú baja con la página, para que se vea entero */
+  .sp-nav{position:static;flex:none;flex-direction:column;justify-content:flex-start;align-items:stretch;gap:2px;border:1px solid var(--line);border-radius:18px;padding:18px 12px;box-shadow:none}
   .sp-brand{display:flex;align-items:center;gap:10px;padding:2px 8px 16px}.sp-brand img{width:84px;height:auto}
   .sp-nav [data-solo-pc]{display:flex}.sp-nav [data-solo-cel]{display:none}
   .sp-sep{display:block;font-size:1.1rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#a9a6a0;padding:14px 12px 4px}
@@ -342,7 +346,7 @@ main .pn{max-width:1440px}
 
   function abrir(){
     if(!auth) return login();
-    root.innerHTML = `<div class='sp-app'>${nav()}<div class='sp-main'>
+    root.innerHTML = `<div class='sp-app'><div class='sp-side'>${nav()}<div class='sp-cal' hidden></div></div><div class='sp-main'>
       <div class='sp-top'><div><h1></h1><p></p></div><button class='st-ref sp-ref' data-actualizar aria-label='Actualizar' title='Actualizar'><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg></button><button class='sp-anot' data-anotar aria-label='Anotar gasto o ingreso' title='Anotar gasto o ingreso' hidden>${I.mas2}<span>Anotar</span></button><button class='sp-yo-cel' data-cuenta aria-label='Mi cuenta'>${esc((auth.email || '?')[0].toUpperCase())}</button><div class='sp-bus'><span>${I.lupa}</span><input id='sp-q' type='search' placeholder='Buscar alumno o cliente' autocomplete='off'><div class='sp-res' hidden></div></div></div>
       <div class='sp-seg' hidden></div>
       <div class='sp-area' data-a='hoy'></div>
@@ -406,6 +410,7 @@ main .pn{max-width:1440px}
     bindNav(); marcar();
     const panel = ['anual', 'verano', 'adultos', 'guia', 'finanzas', 'anio', 'sueldos'].includes(a);
     root.querySelectorAll('.sp-area').forEach(x => x.hidden = !(x.dataset.a === a || (panel && x.dataset.a === 'panel')));
+    const cal = root.querySelector('.sp-cal'); if(cal) cal.hidden = a !== 'particulares'; // calendario del mes (Agenda) en el menú del computador
     if(a === 'finanzas' || a === 'anio' || a === 'sueldos'){ StormPanel.fsub(a === 'sueldos' ? 'gastos' : a); StormPanel.ir('finanzas'); }
     else if(panel) StormPanel.ir(a);
     root.querySelector('.sp-top h1').textContent = TIT[a];
