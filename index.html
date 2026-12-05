@@ -626,7 +626,7 @@ body:has(.mc-hero--login) .ap-top{display:none}
   const hayVerano = () => !!(D.verano && D.verano.hijos && D.verano.hijos.length);
   const hayAdultos = () => !!(D.adultos && D.adultos.alumno);
   function selector(){
-    const vs = [hayAnual() && ['anual','Academia Anual'], hayVerano() && ['verano','Academia de Verano'], hayAdultos() && ['adultos','Adultos']].filter(Boolean);
+    const vs = [hayAnual() && ['anual','Anual'], hayVerano() && ['verano','Verano'], hayAdultos() && ['adultos','Adultos']].filter(Boolean);
     if(vs.length < 2) return '';
     return `<div class='mc-sw'>` + vs.map(v => `<button data-vista='${v[0]}'${vista===v[0]?" class='on'":''}>${v[1]}</button>`).join('') + `</div>`;
   }
