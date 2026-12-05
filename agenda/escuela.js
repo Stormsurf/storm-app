@@ -476,7 +476,7 @@
     if (verPasadas) lista.reverse();
     if (admin) {
       const fut = E.reservas.filter(r => r.fecha >= E.hoy);
-      h += `<div class='es-chips'><button class='es-chip${filtroIns ? '' : ' on'}' data-fi=''>Todos<small>${fut.length}</small></button>${E.instructores.filter(i => i.activo).map(i => `<button class='es-chip${filtroIns === i.nombre ? ' on' : ''}' data-fi='${esc(i.nombre)}'>${esc(i.nombre)}<small>${fut.filter(r => r.instructores.includes(i.nombre)).length}</small></button>`).join('')}</div>`;
+      h += `<div class='es-chips' style='display:flex;flex-wrap:wrap;gap:6px 16px'><button class='es-chip${filtroIns ? '' : ' on'}' data-fi=''>Todos<small>${fut.length}</small></button>${E.instructores.filter(i => i.activo).map(i => `<button class='es-chip${filtroIns === i.nombre ? ' on' : ''}' data-fi='${esc(i.nombre)}'>${esc(i.nombre)}<small>${fut.filter(r => r.instructores.includes(i.nombre)).length}</small></button>`).join('')}</div>`;
     }
     // agrupadas por día (en el computador, cada día en dos columnas)
     const porDia = []; lista.forEach(r => { const u = porDia[porDia.length - 1]; if (u && u.f === r.fecha) u.l.push(r); else porDia.push({ f: r.fecha, l: [r] }); });
@@ -505,6 +505,11 @@
   const cobroFila = (nombre, tel) => { const l = porCobrar(nombre, tel); return l.length ? fila('$', l.length === 1 ? 'Cobrar con link de pago' : 'Cobrar sus ' + l.length + ' clases juntas', clp(l.reduce((t, r) => t + debeDe(r), 0)) + (l.length === 1 ? ' · o anotar cómo pagó' : ' · un solo link o un solo pago'), { tag: 'button', at: `data-cobro='${esc(nombre)}' data-tel='${esc(tel || '')}'`, ic: 'pend' }) : ''; };
   // ---------- packs de clases (5 clases con 10% de descuento, se pagan una vez) ----------
   const PK = () => Object.assign({ clases: 5, descuento: 10, meses: 1 }, (E.ajustes || {}).pack || {});
+  // Días que se reserva hasta minHoras antes, sin cierre de la noche (Isidora 5-12: sábados y domingos; en el Verano, todos los días)
+  const MD = () => Object.assign({ dias: [0, 6], verano: true }, (E.ajustes || {}).mismoDia || {});
+  const MESC = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+  const fechaCorta = f => f ? +f.slice(8, 10) + ' de ' + MESC[+f.slice(5, 7) - 1] : '';
+  const diasTxt = l => { const n = [1, 2, 3, 4, 5, 6, 0].filter(i => l.includes(i)).map(i => DIAS[i].toLowerCase() + 's').map(x => x.replace('ss', 's')); const t = n.length > 1 ? n.slice(0, -1).join(', ') + ' y ' + n[n.length - 1] : n[0]; return t[0].toUpperCase() + t.slice(1); };
   const precioPack = p => { const k = PK(), v = cotiza(Math.max(1, Math.min(8, Math.floor(+p || 1))), 0).precio || 0; return Math.round(v * k.clases * (100 - k.descuento) / 100 / 100) * 100; };
   const packDe = c => { if (!c) return null; const t = wa(c.telefono), n = String(c.nombre || '').trim().toLowerCase(); return (E.packs || []).find(k => k.quedan > 0 && !k.vencido && (k.nombre.trim().toLowerCase() === n || (t && wa(k.telefono) === t))) || null; };
   const packsDeCliente = c => { const t = wa(c.telefono), n = String(c.nombre || '').trim().toLowerCase(); return (E.packs || []).filter(k => k.nombre.trim().toLowerCase() === n || (t && wa(k.telefono) === t)); };
@@ -894,7 +899,7 @@
     const inst = admin ? (activos.includes(calIns) ? calIns : (calIns = activos[0] || '')) : E.yo;
     if (!calDesde || calDesde < E.hoy) calDesde = E.hoy;
     let h = '';
-    if (admin) h += `<div class='es-chips'>${activos.map(n => `<button class='es-chip${inst === n ? ' on' : ''}' data-ci='${esc(n)}'>${esc(n)}</button>`).join('')}</div>`;
+    if (admin) h += `<div class='es-chips' style='display:flex;flex-wrap:wrap;gap:6px 16px'>${activos.map(n => `<button class='es-chip${inst === n ? ' on' : ''}' data-ci='${esc(n)}'>${esc(n)}</button>`).join('')}</div>`;
     if (!inst) return h + `<div class='pn-card'><p class='pn-empty'>Agrega instructores en Ajustes.</p></div>`;
     h += `<div class='es-2c'><div class='pn-card'><h3>${admin ? 'Calendario de ' + esc(inst) : 'Mi calendario'}</h3><p class='pn-sub'>Elige rápido Todo, Mañana, Tarde o No, o toca una hora para cambiarla sola. Se guarda al instante. Las clases reservadas salen en azul.</p>
       <div class='es-ley'><span><i style='background:#effaf3;border:1.5px solid #bfe0cc'></i>Disponible</span><span><i style='background:#fff;border:1.5px solid #ddd'></i>No disponible</span><span><i style='background:#0f6e74'></i>Clase reservada</span><span><i style='background:#F3F1EC;border:1.5px solid #e3e0da'></i>Academia Anual u otra cosa</span></div>
@@ -1074,6 +1079,9 @@
         <label>Se puede reservar con hasta… días de anticipación<input id='es-dias' type='number' min='1' value='${a.diasAdelante}'></label>
         <label class='w'>Horas en que parten las clases (separadas por coma)<input id='es-hor' value='${esc(a.horarios.join(', '))}'></label>
         <label class='w'>Lugar (sale en el comprobante)<input id='es-lugar' value='${esc(a.lugar)}'></label></div>
+        <div class='es-op'><b>Reservar hasta ${a.minHoras} horas antes</b><p>Estos días no se cierra en la noche: se puede reservar hasta ${a.minHoras} horas antes de la clase.</p>
+          <div class='es-chips' style='display:flex;flex-wrap:wrap;gap:6px 16px'>${[1, 2, 3, 4, 5, 6, 0].map(i => `<label class='es-sw' style='color:var(--ink)'><input type='checkbox' data-md='${i}'${MD().dias.includes(i) ? ' checked' : ''}><span class='es-tg'></span>${DIAS[i]}</label>`).join('')}</div>
+          <label class='es-sw' style='color:var(--ink);margin-top:8px'><input type='checkbox' id='es-mdv'${MD().verano ? ' checked' : ''}><span class='es-tg'></span>Todos los días en el Verano (${fechaCorta(a.verano && a.verano.inicio)} al ${fechaCorta(a.verano && a.verano.fin)})</label></div>
         <details class='es-det'><summary>Opciones avanzadas</summary>
           <div class='es-op'><b>Clases seguidas</b><p>¿Cuántas clases puede hacer un instructor una tras otra sin descanso?</p>
             <select id='es-seg'>${[1, 2, 3, 4].map(n => `<option value='${n}'${+(a.maxSeguidas || 2) === n ? ' selected' : ''}>${n === 1 ? '1 clase (siempre con descanso)' : n + ' clases seguidas'}</option>`).join('')}</select></div>
@@ -1085,7 +1093,8 @@
         </details>
         <div class='es-acc'><button class='es-btn' data-aj='reglas'>Guardar</button></div><p class='es-err vivo'></p></div>
         <div class='pn-card es-como'><h3>Así funciona hoy</h3><ul>
-          <li>Todas las clases se reservan hasta las ${esc(a.cierreNoche)} del día anterior.</li>
+          <li>${MD().dias.length ? diasTxt(MD().dias) + ' se reserva hasta ' + a.minHoras + ' horas antes. Los otros días, hasta' : 'Todas las clases se reservan hasta'} las ${esc(a.cierreNoche)} del día anterior.</li>
+          ${MD().verano ? `<li>En el Verano (${fechaCorta(a.verano && a.verano.inicio)} al ${fechaCorta(a.verano && a.verano.fin)}) todos los días se reserva hasta ${a.minHoras} horas antes.</li>` : ''}
           <li>Las 8:30 solo aparecen el domingo.</li>
           <li>La app junta las clases de un instructor una tras otra, hasta ${a.maxSeguidas || 2} seguidas.</li>
           <li>En enero y febrero (lunes, martes, jueves y viernes de 9:00 a 12:00) la web deja 1 solo instructor por la Academia de Verano, y las clases de la mañana parten 9:30 y 11:00. A mano puedes anotar más.</li></ul></div>`;
@@ -1333,7 +1342,7 @@
         const precios = {}, pagos = {}, pack = {}; $$('[data-pr]').forEach(i => precios[i.dataset.pr] = i.value); $$('[data-pa]').forEach(i => pagos[i.dataset.pa] = i.value); $$('[data-pk]').forEach(i => pack[i.dataset.pk] = i.value);
         if (await accion({ accion: 'ajustes', precios, pagos, pack, porPersona: ($('[data-pp]') || {}).value }, b)) { msg = 'Precios guardados. La página para reservar ya muestra los nuevos.'; pintar(); }
       }
-      if (t === 'reglas' && await accion({ accion: 'ajustes', horarios: $('#es-hor').value.split(/[,\s]+/).filter(Boolean), minHoras: $('#es-min').value, maxSeguidas: $('#es-seg').value, diasAdelante: $('#es-dias').value, horaTarde: $('#es-mismo').checked ? $('#es-tarde').value : '23:59', cierreNoche: $('#es-noche').value, lugar: $('#es-lugar').value }, b)) { msg = 'Horarios y reglas guardados.'; pintar(); }
+      if (t === 'reglas' && await accion({ accion: 'ajustes', horarios: $('#es-hor').value.split(/[,\s]+/).filter(Boolean), minHoras: $('#es-min').value, maxSeguidas: $('#es-seg').value, diasAdelante: $('#es-dias').value, horaTarde: $('#es-mismo').checked ? $('#es-tarde').value : '23:59', cierreNoche: $('#es-noche').value, mismoDia: { dias: [...document.querySelectorAll('[data-md]')].filter(x => x.checked).map(x => +x.dataset.md), verano: $('#es-mdv').checked }, lugar: $('#es-lugar').value }, b)) { msg = 'Horarios y reglas guardados.'; pintar(); }
       if (t === 'resenas' && await accion({ accion: 'ajustes', linkResena: $('#es-glink').value.trim() }, b)) { msg = 'Link guardado.'; pintar(); }
       if (t === 'admins' && await accion({ accion: 'ajustes', admins: $('#es-adm').value.split(/[,\s]+/).filter(Boolean), recepcion: $('#es-rec').value.split(/[,\s]+/).filter(Boolean) }, b)) { msg = 'Accesos guardados.'; pintar(); }
       if (t === 'instructores') {

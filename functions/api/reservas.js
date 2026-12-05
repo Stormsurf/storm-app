@@ -38,6 +38,9 @@ const AJUSTES_BASE = {
   minHoras: 3,           // anticipación mínima
   horaTarde: '23:59',    // clases antes de esta hora se reservan hasta cierreNoche del día anterior (hoy: todas; en verano se puede bajar a 13:00)
   cierreNoche: '20:00',  // las de la mañana se reservan hasta esta hora del día anterior
+  // Isidora (5-12): sábados y domingos siempre hay alguien en la mañana → esos días se reserva hasta minHoras antes (sin cierre de la noche).
+  // En la temporada de Verano (verano.inicio a verano.fin) pasa lo mismo todos los días.
+  mismoDia: { dias: [0, 6], verano: true },
   diasAdelante: 60,
   retencionMin: 30,      // minutos que se guarda el horario mientras pagan
   maxWeb: 8,             // más personas = por WhatsApp. Armada (24-11): 1 instructor cada 4 alumnos → de 5 a 8 van 2 instructores
@@ -281,9 +284,11 @@ function permitido(a, fecha, hora, ahora = ahoraChile()) {
   if ((a.abreDesde || {})[fecha] && aMin(hora) < aMin(a.abreDesde[fecha])) return false;
   if (clase - ya < a.minHoras * 60) return false;
   if (clase > minLocal(sumarDias(ahora.fecha, a.diasAdelante), '23:59')) return false;
-  if (aMin(hora) < aMin(a.horaTarde) && ya > minLocal(sumarDias(fecha, -1), a.cierreNoche)) return false;
+  if (!mismoDiaLibre(a, fecha) && aMin(hora) < aMin(a.horaTarde) && ya > minLocal(sumarDias(fecha, -1), a.cierreNoche)) return false;
   return true;
 }
+/** ¿Ese día se puede reservar hasta minHoras antes, sin el cierre de la noche? (fines de semana y temporada de Verano) */
+const mismoDiaLibre = (a, fecha) => { const m = a.mismoDia || {}; return (m.dias || []).includes(diaSemana(fecha)) || (!!m.verano && enVerano(a, fecha)); };
 
 /** Tope de la Academia de Verano: si la clase cae en ese rato, solo pueden darla los instructores que ya tienen particulares ahí,
  *  más los que falten para llegar al tope (1). lista = nombres ya ordenados; devuelve la lista recortada. */
@@ -930,7 +935,7 @@ async function panel(env, q) {
     reservas: reservas.map(r => Object.assign(filaPanel(r, todo), { fichas: fichasPor[r.ref] || [], linkFicha: linkFicha(r) })), link: PAGINA,
     vacaciones: (await vacacionesLista(db, hoy)).filter(v => todo || v.instructor === q.yo) };
   if (admin) {
-    out.ajustes = { precios: a.precios, pagos: a.pagos, horarios: a.horarios, minHoras: a.minHoras, maxSeguidas: a.maxSeguidas, horaTarde: a.horaTarde, cierreNoche: a.cierreNoche, diasAdelante: a.diasAdelante, maxWeb: a.maxWeb, porPersona: a.porPersona, lugar: a.lugar, admins: a.admins, recepcion: a.recepcion || [], pack: a.pack };
+    out.ajustes = { precios: a.precios, pagos: a.pagos, horarios: a.horarios, minHoras: a.minHoras, maxSeguidas: a.maxSeguidas, horaTarde: a.horaTarde, cierreNoche: a.cierreNoche, mismoDia: a.mismoDia, diasAdelante: a.diasAdelante, maxWeb: a.maxWeb, porPersona: a.porPersona, lugar: a.lugar, admins: a.admins, recepcion: a.recepcion || [], pack: a.pack };
     const mes = hoy.slice(0, 7);
     const m = await db.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(total),0) AS total, COALESCE(SUM(pago_instructor),0) AS pago FROM reservas WHERE substr(fecha,1,7) = ? AND estado = 'pagada'").bind(mes).first();
     m.total += await packsVendidos(db, mes); // los packs cuentan el mes en que se pagan (sus clases van en $0)
@@ -2036,6 +2041,7 @@ async function guardarAjustes(env, q, d) {
   if (d.horarios) { const h = [...new Set(d.horarios.map(normHora).filter(Boolean))].sort(); if (!h.length) throw err('Deja al menos un horario.'); st.push(['horarios', h]); }
   ['minHoras', 'diasAdelante', 'maxWeb', 'maxSeguidas'].forEach(k => { if (d[k] != null && d[k] !== '') st.push([k, Math.max(0, Number(d[k]) || 0)]); });
   ['horaTarde', 'cierreNoche'].forEach(k => { if (d[k]) { const h = normHora(d[k]); if (h) st.push([k, h]); } });
+  if (d.mismoDia && typeof d.mismoDia === 'object') st.push(['mismoDia', { dias: [...new Set((d.mismoDia.dias || []).map(Number).filter(x => x >= 0 && x <= 6))].sort(), verano: !!d.mismoDia.verano }]);
   if (d.lugar) st.push(['lugar', String(d.lugar).trim()]);
   if (d.admins) { const l = d.admins.map(norm).filter(x => /@/.test(x)); if (!l.includes(q.email)) l.push(q.email); st.push(['admins', l]); }
   if (d.linkResena != null) { const l = String(d.linkResena).trim(); if (l && !/^https:\/\/\S+$/.test(l)) throw err('El link de Google debe empezar con https://'); st.push(['linkResena', l]); }
