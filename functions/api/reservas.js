@@ -39,8 +39,11 @@ const AJUSTES_BASE = {
   horaTarde: '23:59',    // clases antes de esta hora se reservan hasta cierreNoche del día anterior (hoy: todas; en verano se puede bajar a 13:00)
   cierreNoche: '20:00',  // las de la mañana se reservan hasta esta hora del día anterior
   // Isidora (5-12): sábados y domingos siempre hay alguien en la mañana → esos días se reserva hasta minHoras antes (sin cierre de la noche).
-  // En la temporada de Verano (verano.inicio a verano.fin) pasa lo mismo todos los días.
-  mismoDia: { dias: [0, 6], verano: true },
+  // En temporada alta (Isidora 5-12: ya empezó en diciembre, hasta fin del Verano) pasa lo mismo todos los días. Sin fechas = sin temporada alta.
+  mismoDia: { dias: [0, 6], desde: '2026-12-05', hasta: '2027-02-28' },
+  // Isidora (5-12): cuando un instructor está en la escuela (lo prende él o la recepción en la Agenda), la web deja reservar con él hasta
+  // escuela.minHoras antes, solo ese día y solo clases que terminan antes de que se vaya. Lo prendido se guarda en 'enEscuela' { fecha, lista: { nombre: 'se va a las' } }.
+  escuela: { minHoras: 1, seVa: '16:30' },
   diasAdelante: 60,
   retencionMin: 30,      // minutos que se guarda el horario mientras pagan
   maxWeb: 8,             // más personas = por WhatsApp. Armada (24-11): 1 instructor cada 4 alumnos → de 5 a 8 van 2 instructores
@@ -287,8 +290,17 @@ function permitido(a, fecha, hora, ahora = ahoraChile()) {
   if (!mismoDiaLibre(a, fecha) && aMin(hora) < aMin(a.horaTarde) && ya > minLocal(sumarDias(fecha, -1), a.cierreNoche)) return false;
   return true;
 }
+/** ¿Con quiénes se puede reservar ese horario ahora? null = con todos (regla normal); lista = solo con los que están en la escuela; [] = con nadie. */
+function quienesPuede(a, fecha, hora, ahora = ahoraChile()) {
+  if (permitido(a, fecha, hora, ahora)) return null;
+  const ee = a.enEscuela || {}, min = Number((a.escuela || AJUSTES_BASE.escuela).minHoras);
+  if (!ee.fecha || ee.fecha !== fecha || fecha !== ahora.fecha || (a.cerrados || []).includes(fecha)) return [];
+  if ((a.abreDesde || {})[fecha] && aMin(hora) < aMin(a.abreDesde[fecha])) return [];
+  if (aMin(hora) - aMin(ahora.hora) < (isFinite(min) ? min : 1) * 60) return [];
+  return Object.keys(ee.lista || {}).filter(n => aMin(hora) + a.duracion <= aMin(ee.lista[n]));
+}
 /** ¿Ese día se puede reservar hasta minHoras antes, sin el cierre de la noche? (fines de semana y temporada de Verano) */
-const mismoDiaLibre = (a, fecha) => { const m = a.mismoDia || {}; return (m.dias || []).includes(diaSemana(fecha)) || (!!m.verano && enVerano(a, fecha)); };
+const mismoDiaLibre = (a, fecha) => { const m = a.mismoDia || {}; return (m.dias || []).includes(diaSemana(fecha)) || (!!m.desde && !!m.hasta && fecha >= m.desde && fecha <= m.hasta); };
 
 /** Tope de la Academia de Verano: si la clase cae en ese rato, solo pueden darla los instructores que ya tienen particulares ahí,
  *  más los que falten para llegar al tope (1). lista = nombres ya ordenados; devuelve la lista recortada. */
@@ -319,7 +331,8 @@ async function disponibilidad(db, d) {
   const activos = ag.ins.filter(i => i.activo && (!solo || solo.includes(i.nombre)));
   const dias = {};
   for (let f = hoy.fecha; f <= hasta; f = sumarDias(f, 1)) {
-    const horas = horasDia(a, f).filter(h => permitido(a, f, h, hoy) && topeVerano(a, ag, f, h, activos.filter(i => ag.libre(i.nombre, f, h) && soloConDia(a, f, i.nombre)).map(i => i.nombre)).length >= c.instructores);
+    const horas = horasDia(a, f).filter(h => { const qp = quienesPuede(a, f, h, hoy); if (qp && !qp.length) return false;
+      return topeVerano(a, ag, f, h, activos.filter(i => (qp ? qp.includes(i.nombre) && ag.sinChoque(i.nombre, f, h) : ag.libre(i.nombre, f, h)) && soloConDia(a, f, i.nombre)).map(i => i.nombre)).length >= c.instructores; });
     if (horas.length) dias[f] = horas;
   }
   return { ok: true, pack: a.pack || AJUSTES_BASE.pack, precios: a.precios, porPersona: a.porPersona, intermedio: a.intermedio.precios, maxInter: maxInter(a), maxWeb: a.maxWeb, duracion: a.duracion, lugar: a.lugar, whatsapp: WHATSAPP, cotizacion: c, dias, hoy: hoy.fecha, hasta };
@@ -334,7 +347,7 @@ const shuffle = arr => { const x = arr.slice(); for (let i = x.length - 1; i > 0
 /** Instructores libres a esa hora: primero los que ya tienen una clase justo antes o justo después (clases seguidas, sin esperar en el agua);
  *  entre iguales, al azar. */
 /** aMano: Isidora anota a cualquier hora; sirve cualquier instructor sin otra clase, primero los que marcaron disponible. */
-function elegir(ag, a, fecha, hora, aMano, dur) {
+function elegir(ag, a, fecha, hora, aMano, dur, enEscuela) {
   const antes = deMin(aMin(hora) - BLOQUE), despues = deMin(Math.floor(aMin(hora) / BLOQUE) * BLOQUE + Math.ceil(a.duracion / BLOQUE) * BLOQUE);
   const tiene = (n, m) => ag.ocupado.has(n + '|' + fecha + '|' + deMin(m));
   const pegado = n => {
@@ -347,7 +360,7 @@ function elegir(ag, a, fecha, hora, aMano, dur) {
   };
   // clases que ya tiene ese día: si nadie tiene una pegada, va al que tiene menos (así trabajan todos)
   const nDia = n => new Set(ag.bloques.filter(b => b.instructor === n && b.fecha === fecha).map(b => b.ref)).size;
-  const sirve = aMano ? (n, f, h) => ag.sinChoque(n, f, h, dur) : ag.libre, marco = n => ag.disponible(n, fecha, hora) ? 1 : 0;
+  const sirve = aMano ? (n, f, h) => ag.sinChoque(n, f, h, dur) : enEscuela ? (n, f, h) => enEscuela.includes(n) && ag.sinChoque(n, f, h) : ag.libre, marco = n => ag.disponible(n, fecha, hora) ? 1 : 0;
   return shuffle(ag.ins.filter(i => i.activo && sirve(i.nombre, fecha, hora)).map(i => i.nombre)).sort((x, y) => (aMano ? marco(y) - marco(x) : 0) || pegado(y) - pegado(x) || nDia(x) - nDia(y));
 }
 /** Tarifas propias por instructor (ej. Diego cobra más). Vacío = tabla general. */
@@ -407,7 +420,8 @@ async function reservar(env, d, ctx, varias) {
   if (telefono.replace(/\D/g, '').length < 8) throw err('Revisa tu teléfono.');
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(correo)) throw err('Revisa tu correo.');
   if (!d.acepta) throw err('Para reservar, acepta las condiciones.');
-  if (!permitido(a, fecha, hora)) throw err('Ese horario ya no se puede reservar. Elige otro.');
+  const qp = quienesPuede(a, fecha, hora); // lista = solo con los instructores que están en la escuela
+  if (qp && !qp.length) throw err('Ese horario ya no se puede reservar. Elige otro.');
   if (!conPack && !env.MP_TOKEN) throw err('Las reservas en línea no están activas en este momento. Escríbenos por WhatsApp.');
   const comprar = d.pack === 'comprar';
   // pack para cualquier número de personas que se reserve por la web (Isidora 4-12; antes 1 a 3)
@@ -429,7 +443,7 @@ async function reservar(env, d, ctx, varias) {
   let elegido = null;
   for (let intento = 0; intento < 3 && !elegido; intento++) {
     const ag = await estadoAgenda(db, a, fecha, fecha);
-    const libres = topeVerano(a, ag, fecha, hora, elegir(ag, a, fecha, hora).filter(n => (!solo || solo.includes(n)) && soloConDia(a, fecha, n)));
+    const libres = topeVerano(a, ag, fecha, hora, elegir(ag, a, fecha, hora, false, 0, qp).filter(n => (!qp || qp.includes(n)) && (!solo || solo.includes(n)) && soloConDia(a, fecha, n)));
     if (libres.length < c.instructores) break;
     const r = Object.assign({}, base, { instructores: libres.slice(0, c.instructores) });
     try { await guardarReserva(db, a, r, conPack ? 0 : Date.now() + a.retencionMin * 60000); elegido = r; }
@@ -929,13 +943,14 @@ async function panel(env, q) {
     semana: sem.results.map(s => ({ instructor: s.instructor, dia: s.dia, horas: parseLista(s.horas) })).filter(s => todo || s.instructor === q.yo),
     soloParticulares: SOLO_PARTICULARES,
     verano: a.verano,
+    enEscuela: (a.enEscuela || {}).fecha === hoy ? (a.enEscuela.lista || {}) : {},
     ocupaciones: ocu.filter(o => todo || leToca(o, q.yo)).map(o => ({ id: o.id, origen: o.origen, instructor: o.instructor, fecha: o.fecha, dia: o.dia, desde: o.desde, hasta: o.hasta, motivo: o.motivo })),
     anualSync: sync ? JSON.parse(sync.valor) : null,
     excepciones: exc.results.filter(e => todo || e.instructor === q.yo).map(e => ({ instructor: e.instructor, fecha: e.fecha, hora: e.hora, libre: !!e.libre })),
     reservas: reservas.map(r => Object.assign(filaPanel(r, todo), { fichas: fichasPor[r.ref] || [], linkFicha: linkFicha(r) })), link: PAGINA,
     vacaciones: (await vacacionesLista(db, hoy)).filter(v => todo || v.instructor === q.yo) };
   if (admin) {
-    out.ajustes = { precios: a.precios, pagos: a.pagos, horarios: a.horarios, minHoras: a.minHoras, maxSeguidas: a.maxSeguidas, horaTarde: a.horaTarde, cierreNoche: a.cierreNoche, mismoDia: a.mismoDia, diasAdelante: a.diasAdelante, maxWeb: a.maxWeb, porPersona: a.porPersona, lugar: a.lugar, admins: a.admins, recepcion: a.recepcion || [], pack: a.pack };
+    out.ajustes = { precios: a.precios, pagos: a.pagos, horarios: a.horarios, minHoras: a.minHoras, maxSeguidas: a.maxSeguidas, horaTarde: a.horaTarde, cierreNoche: a.cierreNoche, mismoDia: a.mismoDia, escuela: a.escuela, diasAdelante: a.diasAdelante, maxWeb: a.maxWeb, porPersona: a.porPersona, lugar: a.lugar, admins: a.admins, recepcion: a.recepcion || [], pack: a.pack };
     const mes = hoy.slice(0, 7);
     const m = await db.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(total),0) AS total, COALESCE(SUM(pago_instructor),0) AS pago FROM reservas WHERE substr(fecha,1,7) = ? AND estado = 'pagada'").bind(mes).first();
     m.total += await packsVendidos(db, mes); // los packs cuentan el mes en que se pagan (sus clases van en $0)
@@ -2041,7 +2056,8 @@ async function guardarAjustes(env, q, d) {
   if (d.horarios) { const h = [...new Set(d.horarios.map(normHora).filter(Boolean))].sort(); if (!h.length) throw err('Deja al menos un horario.'); st.push(['horarios', h]); }
   ['minHoras', 'diasAdelante', 'maxWeb', 'maxSeguidas'].forEach(k => { if (d[k] != null && d[k] !== '') st.push([k, Math.max(0, Number(d[k]) || 0)]); });
   ['horaTarde', 'cierreNoche'].forEach(k => { if (d[k]) { const h = normHora(d[k]); if (h) st.push([k, h]); } });
-  if (d.mismoDia && typeof d.mismoDia === 'object') st.push(['mismoDia', { dias: [...new Set((d.mismoDia.dias || []).map(Number).filter(x => x >= 0 && x <= 6))].sort(), verano: !!d.mismoDia.verano }]);
+  if (d.mismoDia && typeof d.mismoDia === 'object') st.push(['mismoDia', { dias: [...new Set((d.mismoDia.dias || []).map(Number).filter(x => x >= 0 && x <= 6))].sort(), ...(esFecha(d.mismoDia.desde) && esFecha(d.mismoDia.hasta) && d.mismoDia.desde <= d.mismoDia.hasta ? { desde: d.mismoDia.desde, hasta: d.mismoDia.hasta } : {}) }]);
+  if (d.escuela && typeof d.escuela === 'object') { const m = Number(d.escuela.minHoras); st.push(['escuela', { minHoras: m >= 0 && m <= 6 ? m : 1, seVa: normHora(d.escuela.seVa) || (a.escuela || AJUSTES_BASE.escuela).seVa }]); }
   if (d.lugar) st.push(['lugar', String(d.lugar).trim()]);
   if (d.admins) { const l = d.admins.map(norm).filter(x => /@/.test(x)); if (!l.includes(q.email)) l.push(q.email); st.push(['admins', l]); }
   if (d.linkResena != null) { const l = String(d.linkResena).trim(); if (l && !/^https:\/\/\S+$/.test(l)) throw err('El link de Google debe empezar con https://'); st.push(['linkResena', l]); }
@@ -2049,6 +2065,19 @@ async function guardarAjustes(env, q, d) {
   if (d.recepcion) st.push(['recepcion', d.recepcion.map(norm).filter(x => /@/.test(x))]);
   if (st.length) await db.batch(st.map(([k, v]) => db.prepare('INSERT OR REPLACE INTO ajustes (clave, valor) VALUES (?, ?)').bind(k, JSON.stringify(v))));
   await anotar(db, q, 'ajustes ' + st.map(x => x[0]).join(','));
+  return panel(env, q);
+}
+
+/** Instructor en la escuela (Isidora 5-12): lo prende él mismo, la recepción o Isidora. Vale solo para hoy; apagado = se fue. */
+async function enEscuelaAccion(env, q, d) {
+  const db = env.DB, a = await ajustes(db), hoy = ahoraChile().fecha, nombre = String(d.instructor || '').trim();
+  if (q.rol === 'instructor' && nombre !== q.yo) throw err('Solo puedes marcarte a ti.');
+  if (!(await instructores(db)).some(i => i.nombre === nombre && i.activo)) throw err('No encontramos a ese instructor.');
+  const ee = (a.enEscuela || {}).fecha === hoy ? a.enEscuela : { fecha: hoy, lista: {} };
+  ee.lista = ee.lista || {};
+  if (d.on) ee.lista[nombre] = normHora(d.seVa) || ee.lista[nombre] || (a.escuela || AJUSTES_BASE.escuela).seVa; else delete ee.lista[nombre];
+  await db.prepare('INSERT OR REPLACE INTO ajustes (clave, valor) VALUES (?, ?)').bind('enEscuela', JSON.stringify(ee)).run();
+  await anotar(db, q, 'en la escuela ' + nombre + (d.on ? ' hasta ' + ee.lista[nombre] : ' se fue'));
   return panel(env, q);
 }
 
@@ -2462,6 +2491,7 @@ export async function onRequest(context) {
     const q = await quien(env, d);
     if (acc === 'fichas') return json(await fichasLeer(env, q, d));
     if (acc === 'escuela') return json(await panel(env, q));
+    if (acc === 'en-escuela') return json(await enEscuelaAccion(env, q, d));
     if (acc === 'pagos-semana') return json(await pagosSemana(env, q, d));
     if (acc === 'disponible') return json(await disponible(env, q, d));
     if (acc === 'semana') return json(await semanaTipo(env, q, d));
