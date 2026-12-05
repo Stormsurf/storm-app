@@ -1036,7 +1036,7 @@
   // Botón "Notas" + cajita con las notas y para escribir una nueva.
   function notaBtn(nombre){
     const n = notasDe(nombre).length;
-    return ntAbierta === nombre ? '' : `<button class='pn-nt' data-nt='${esc(nombre)}'>📝 Notas${n ? `<i>${n}</i>` : ''}</button>`;
+    return ntAbierta === nombre ? '' : `<button class='pn-nt' data-nt='${esc(nombre)}'>Notas${n ? `<i>${n}</i>` : ''}</button>`;
   }
   function notaBox(nombre, academia){
     if(ntAbierta !== nombre) return '';
@@ -1077,7 +1077,7 @@
   }
   function claseBtn(nombre){
     if(!clasesDe(nombre) || clAbierta === nombre) return '';
-    return `<button class='pn-nt' data-cl='${esc(nombre)}'>📅 Clases</button>`;
+    return `<button class='pn-nt' data-cl='${esc(nombre)}'>Clases</button>`;
   }
   function claseBox(nombre){
     if(clAbierta !== nombre) return '';
