@@ -290,14 +290,22 @@ function permitido(a, fecha, hora, ahora = ahoraChile()) {
   if (!mismoDiaLibre(a, fecha) && aMin(hora) < aMin(a.horaTarde) && ya > minLocal(sumarDias(fecha, -1), a.cierreNoche)) return false;
   return true;
 }
-/** ¿Con quiénes se puede reservar ese horario ahora? null = con todos (regla normal); lista = solo con los que están en la escuela; [] = con nadie. */
-function quienesPuede(a, fecha, hora, ahora = ahoraChile()) {
+/** ¿Con quiénes se puede reservar ese horario ahora? null = con todos (regla normal); lista = solo con los que están en la escuela; [] = con nadie.
+ *  Están en la escuela: los que se prendieron hoy en la Agenda, y (Isidora 5-12) los que ya tienen una clase pagada justo antes o justo después. */
+function quienesPuede(a, fecha, hora, ahora = ahoraChile(), ag = null) {
   if (permitido(a, fecha, hora, ahora)) return null;
   const ee = a.enEscuela || {}, min = Number((a.escuela || AJUSTES_BASE.escuela).minHoras);
-  if (!ee.fecha || ee.fecha !== fecha || fecha !== ahora.fecha || (a.cerrados || []).includes(fecha)) return [];
+  if (fecha !== ahora.fecha || (a.cerrados || []).includes(fecha)) return [];
   if ((a.abreDesde || {})[fecha] && aMin(hora) < aMin(a.abreDesde[fecha])) return [];
   if (aMin(hora) - aMin(ahora.hora) < (isFinite(min) ? min : 1) * 60) return [];
-  return Object.keys(ee.lista || {}).filter(n => aMin(hora) + a.duracion <= aMin(ee.lista[n]));
+  const ini = aMin(hora), fin = ini + a.duracion;
+  const out = new Set(ee.fecha === fecha ? Object.keys(ee.lista || {}).filter(n => fin <= aMin(ee.lista[n])) : []);
+  // clase pagada pegada: termina justo cuando parte esta, o parte justo cuando termina esta
+  const clases = {}; ((ag && ag.bloques) || []).filter(b => b.fecha === fecha && !Number(b.hasta)).forEach(b => {
+    const k = b.instructor + '|' + b.ref, m = aMin(b.hora); const c = clases[k] || (clases[k] = { n: b.instructor, d: m, h: m + BLOQUE });
+    c.d = Math.min(c.d, m); c.h = Math.max(c.h, m + BLOQUE); });
+  Object.values(clases).forEach(c => { if (c.h === ini || c.d === fin) out.add(c.n); });
+  return [...out];
 }
 /** ¿Ese día se puede reservar hasta minHoras antes, sin el cierre de la noche? (fines de semana y temporada de Verano) */
 const mismoDiaLibre = (a, fecha) => { const m = a.mismoDia || {}; return (m.dias || []).includes(diaSemana(fecha)) || (!!m.desde && !!m.hasta && fecha >= m.desde && fecha <= m.hasta); };
@@ -331,7 +339,7 @@ async function disponibilidad(db, d) {
   const activos = ag.ins.filter(i => i.activo && (!solo || solo.includes(i.nombre)));
   const dias = {};
   for (let f = hoy.fecha; f <= hasta; f = sumarDias(f, 1)) {
-    const horas = horasDia(a, f).filter(h => { const qp = quienesPuede(a, f, h, hoy); if (qp && !qp.length) return false;
+    const horas = horasDia(a, f).filter(h => { const qp = quienesPuede(a, f, h, hoy, ag); if (qp && !qp.length) return false;
       return topeVerano(a, ag, f, h, activos.filter(i => (qp ? qp.includes(i.nombre) && ag.sinChoque(i.nombre, f, h) : ag.libre(i.nombre, f, h)) && soloConDia(a, f, i.nombre)).map(i => i.nombre)).length >= c.instructores; });
     if (horas.length) dias[f] = horas;
   }
@@ -420,7 +428,7 @@ async function reservar(env, d, ctx, varias) {
   if (telefono.replace(/\D/g, '').length < 8) throw err('Revisa tu teléfono.');
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(correo)) throw err('Revisa tu correo.');
   if (!d.acepta) throw err('Para reservar, acepta las condiciones.');
-  const qp = quienesPuede(a, fecha, hora); // lista = solo con los instructores que están en la escuela
+  const qp = quienesPuede(a, fecha, hora, ahoraChile(), await estadoAgenda(db, a, fecha, fecha)); // lista = solo con los instructores que están en la escuela
   if (qp && !qp.length) throw err('Ese horario ya no se puede reservar. Elige otro.');
   if (!conPack && !env.MP_TOKEN) throw err('Las reservas en línea no están activas en este momento. Escríbenos por WhatsApp.');
   const comprar = d.pack === 'comprar';
