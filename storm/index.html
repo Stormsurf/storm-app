@@ -228,7 +228,7 @@ main .pn{max-width:1440px}
 <section class='storm-section color-scheme-1 gradient'>
   <div class='storm-wrap pn'><div id='st'><div class='pn-skel'></div><div class='pn-skel'></div></div></div>
 </section>
-<script src="/panel/panel.js?v=45"></script>
+<script src="/panel/panel.js?v=46"></script>
 <script src="/storm/rentas-notas.js?v=18"></script>
 <script>
 (()=>{
@@ -264,12 +264,13 @@ main .pn{max-width:1440px}
     nota: sv("<path d='M5 4h14v12l-4 4H5z'/><path d='M15 20v-4h4M8.5 9h7M8.5 12.5h5'/>"),
     grupo: sv("<circle cx='9' cy='8' r='3.2'/><path d='M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6'/><path d='M17 11v6M14 14h6'/>")
   };
+  const soloVerTit = a => a === 'verano' && esRecep() ? 'Academia de Verano' : TIT[a];
   const TIT = { rentas: 'Tienda', notas: 'Notas', hoy: 'Hoy en Storm', particulares: 'Clases particulares', anual: 'Academias', verano: 'Academias', adultos: 'Academias', guia: 'Recursos', finanzas: 'Plata', anio: 'Plata', sueldos: 'Plata' };
   const GRUPO = { anual: 'academias', verano: 'academias', adultos: 'academias', finanzas: 'plata', anio: 'plata', sueldos: 'plata' };
   const SEG = { academias: [['anual', 'Anual'], ['verano', 'Verano'], ['adultos', 'Adultos']], plata: [['finanzas', 'Este mes'], ['anio', 'Mi año'], ['sueldos', 'Sueldos'], ['particulares:pagos', 'Pagos particulares']] };
   let ultimo = (() => { try{ return JSON.parse(sessionStorage.getItem('storm-ultimo') || 'null') || {}; }catch(_){ return {}; } })();
   // Verano: los instructores lo ven desde el 15 de diciembre (cuando termina la Anual) hasta fin de febrero
-  const veranoVisible = () => { if(esAdmin()) return true; const d = new Date(), m = d.getMonth(); return m === 0 || m === 1 || (m === 11 && d.getDate() >= 15); };
+  const veranoVisible = () => { if(esAdmin() || esRecep()) return true; const d = new Date(), m = d.getMonth(); return m === 0 || m === 1 || (m === 11 && d.getDate() >= 15); };
   if(!ultimo.academias) ultimo.academias = [0, 1].includes(new Date().getMonth()) ? 'verano' : 'anual';
   if(!ultimo.plata) ultimo.plata = 'finanzas';
 
@@ -320,7 +321,7 @@ main .pn{max-width:1440px}
   const esAdmin = () => { const E = StormEscuela.datos(); if(E) return E.rol === 'admin'; const d = StormPanel.datos(); return d ? d.rol !== 'instructor' : true; };
 
   const esRecep = () => (StormEscuela.datos() || {}).rol === 'recepcion';
-  const RECEP = ['particulares', 'rentas', 'notas']; // lo que ve la recepción
+  const RECEP = ['particulares', 'verano', 'rentas', 'notas']; // lo que ve la recepción (Verano sin montos ni pagos: Isidora 5-12)
   // Academia de Adultos: solo la ven los administradores y el instructor que la da
   const INST_ADULTOS = ['Emerson'];
   const adultosVisible = () => { if(esAdmin()) return true; const E = StormEscuela.datos(); return !!(E && INST_ADULTOS.includes(E.yo)); };
@@ -329,7 +330,7 @@ main .pn{max-width:1440px}
   function nav(){
     const adm = esAdmin(), ac = '<div class="sp-sep">';
     const nAv = StormRN.avisos(), bAv = nAv ? `<em class='sp-badge'>${nAv}</em>` : '';
-    if(esRecep()) return `<nav class='sp-nav sp-nav--recep'><div class='sp-brand'><img src='/img/storm-logo.png' alt='Storm'></div><button class='sp-ni' data-area='particulares'>${I.particulares}<span>Agenda</span></button><button class='sp-ni' data-area='rentas'>${I.tienda}<span>Tienda</span></button><button class='sp-ni' data-area='notas'>${I.nota}<span>Notas</span>${bAv}</button><div class='sp-yo'>${esc(auth.email)}<button data-salir>Salir</button></div></nav>`;
+    if(esRecep()) return `<nav class='sp-nav sp-nav--recep'><div class='sp-brand'><img src='/img/storm-logo.png' alt='Storm'></div><button class='sp-ni' data-area='particulares'>${I.particulares}<span>Agenda</span></button><button class='sp-ni' data-area='verano'>${I.verano}<span>Verano</span></button><button class='sp-ni' data-area='rentas'>${I.tienda}<span>Tienda</span></button><button class='sp-ni' data-area='notas'>${I.nota}<span>Notas</span>${bAv}</button><div class='sp-yo'>${esc(auth.email)}<button data-salir>Salir</button></div></nav>`;
     const b = (k, t, ico, extra) => `<button class='sp-ni' data-area='${k}'${extra || ''}>${ico}<span>${t}</span></button>`;
     return `<nav class='sp-nav'><div class='sp-brand'><img src='/img/storm-logo.png' alt='Storm'></div>
       ${adm ? `<button class='sp-mas-pc' data-anotar>${I.mas2}<span>Anotar</span></button>` : ''}
@@ -413,10 +414,11 @@ main .pn{max-width:1440px}
     const cal = root.querySelector('.sp-cal'); if(cal) cal.hidden = a !== 'particulares'; // calendario del mes (Agenda) en el menú del computador
     if(a === 'finanzas' || a === 'anio' || a === 'sueldos'){ StormPanel.fsub(a === 'sueldos' ? 'gastos' : a); StormPanel.ir('finanzas'); }
     else if(panel) StormPanel.ir(a);
-    root.querySelector('.sp-top h1').textContent = TIT[a];
+    root.querySelector('.sp-top h1').textContent = soloVerTit(a);
     root.querySelector('.sp-top p').textContent = a === 'hoy' ? hoyLargo() : '';
     const seg = root.querySelector('.sp-seg');
-    seg.hidden = !g; seg.dataset.g = g || '';
+    const soloVer = esRecep(); // la recepción ve solo la Academia de Verano: sin selector Anual / Verano / Adultos
+    seg.hidden = !g || soloVer; seg.dataset.g = g || '';
     if(g){
       seg.innerHTML = SEG[g].filter(([k]) => (k !== 'verano' || veranoVisible()) && (k !== 'adultos' || adultosVisible())).map(([k, t]) => `<button class='${k === a ? 'on' : ''}' data-seg='${k}'>${t}</button>`).join('');
       seg.querySelectorAll('[data-seg]').forEach(b => b.onclick = () => { const [x, sub] = b.dataset.seg.split(':'); ir(x); if(sub) StormEscuela.ir(sub); });
@@ -572,7 +574,8 @@ main .pn{max-width:1440px}
     }
     const adm = esAdmin();
     const V = veranoVisible() && StormPanel.verano();
-    if(V && V.alumnos) V.alumnos.forEach(a => { add(a.nombre, 'Verano', [a.nivel, semanasTxt(a.semanas)].filter(Boolean).join(' · '), 'verano', adm ? a.telefono : ''); if(adm && a.apoderado) add(a.apoderado, 'Apoderado', 'de ' + V.alumnos.filter(b => norm(b.apoderado) === norm(a.apoderado)).map(b => b.nombre).join(' y '), 'verano', a.telefono); });
+    const vc = adm || !!(V && V.recepcion); // la recepción atiende a los apoderados del Verano
+    if(V && V.alumnos) V.alumnos.forEach(a => { add(a.nombre, 'Verano', [a.nivel, semanasTxt(a.semanas)].filter(Boolean).join(' · '), 'verano', vc ? a.telefono : ''); if(vc && a.apoderado) add(a.apoderado, 'Apoderado', 'de ' + V.alumnos.filter(b => norm(b.apoderado) === norm(a.apoderado)).map(b => b.nombre).join(' y '), 'verano', a.telefono); });
     const A = adultosVisible() && StormPanel.adultos();
     if(A && A.alumnos) A.alumnos.forEach(a => add(a.nombre, 'Adultos', aduEstado(a), 'adultos', adm ? a.telefono : ''));
     return out;
@@ -623,10 +626,11 @@ main .pn{max-width:1440px}
     }
     // Verano: el niño, o los hijos si es el apoderado
     const V = veranoVisible() && StormPanel.verano();
-    const ver = V && V.alumnos ? V.alumnos.filter(a => norm(a.nombre) === n || (adm && x.tipo === 'Apoderado' && norm(a.apoderado) === n)) : [];
+    const vc = adm || !!(V && V.recepcion);
+    const ver = V && V.alumnos ? V.alumnos.filter(a => norm(a.nombre) === n || (vc && x.tipo === 'Apoderado' && norm(a.apoderado) === n)) : [];
     const A = adultosVisible() && StormPanel.adultos();
     const adu = A && A.alumnos ? A.alumnos.filter(a => norm(a.nombre) === n) : [];
-    const tel = x.tel || (mismas[0] && mismas[0].telefono) || (adm && ver[0] && ver[0].telefono) || (adm && adu[0] && adu[0].telefono) || '';
+    const tel = x.tel || (mismas[0] && mismas[0].telefono) || (vc && ver[0] && ver[0].telefono) || (adm && adu[0] && adu[0].telefono) || '';
     const k = [...x.n].reduce((k, ch) => (k * 31 + ch.charCodeAt(0)) % 997, 0);
     const est = r => r.estado === 'cancelada' ? ['gris', 'Cancelada'] : r.estado === 'pendiente' || r.medio === 'Por pagar' || (r.saldos || []).some(x => !x.medio) ? ['pend', 'Falta pagar'] : ['ok', 'Pagada'];
     const w = document.createElement('div'); w.className = 'sp-mas sp-fi';
@@ -638,7 +642,7 @@ main .pn{max-width:1440px}
       ${a.hijos ? '' : `<div class='sp-fc' style='margin-top:8px'>${adm ? `<a href='#' data-alu='nivel'>${I.anual}<span>Cambiar nivel</span></a>` : ''}<a href='#' data-alu='notas'>${I.ficha}<span>Notas${a.nt ? ' (' + a.nt + ')' : ''}</span></a>${a.qd != null ? `<a href='#' data-alu='clases'>${I.anual}<span>${adm ? 'Ver y mover clases' : 'Ver clases'}</span></a>` : ''}</div>`}
       <button class='sp-fgo' data-fgo='anual:${a.debe ? 'pagos' : 'alumnos'}'>Ver en Academia Anual ›</button>`).join('')}
 
-      ${ver.map(a => `<p class='sp-h3'>Academia de Verano${x.tipo === 'Apoderado' ? ' · ' + esc(a.nombre) : ''}</p><div class='sp-fb anual'><div><small>Nivel</small><b>${esc(a.nivel || '')}</b></div>${semanasTxt(a.semanas) ? `<div><small>Viene</small><b>${esc(semanasTxt(a.semanas))}</b></div>` : ''}${a.edad ? `<div><small>Edad</small><b>${esc(a.edad)}</b></div>` : ''}${a.tabla || a.traje ? `<div><small>Arrienda</small><b>${[a.tabla ? 'tabla' : '', a.traje ? 'traje' : ''].filter(Boolean).join(' y ')}</b></div>` : ''}${adm && a.apoderado && x.tipo !== 'Apoderado' ? `<div><small>Apoderado</small><b>${esc(a.apoderado)}</b></div>` : ''}${a.salud ? `<div><small>Salud</small><b class='pend'>⚠︎ ${esc(a.salud)}</b></div>` : ''}${a.emergencia ? `<div><small>Emergencia</small><b>${esc(a.emergencia)} ${esc(a.emergenciaTel || '')}</b></div>` : ''}</div>`).join('')}
+      ${ver.map(a => `<p class='sp-h3'>Academia de Verano${x.tipo === 'Apoderado' ? ' · ' + esc(a.nombre) : ''}</p><div class='sp-fb anual'><div><small>Nivel</small><b>${esc(a.nivel || '')}</b></div>${semanasTxt(a.semanas) ? `<div><small>Viene</small><b>${esc(semanasTxt(a.semanas))}</b></div>` : ''}${a.edad ? `<div><small>Edad</small><b>${esc(a.edad)}</b></div>` : ''}${a.tabla || a.traje ? `<div><small>Arrienda</small><b>${[a.tabla ? 'tabla' : '', a.traje ? 'traje' : ''].filter(Boolean).join(' y ')}</b></div>` : ''}${vc && a.apoderado && x.tipo !== 'Apoderado' ? `<div><small>Apoderado</small><b>${esc(a.apoderado)}${a.telefono ? ' · ' + esc(a.telefono) : ''}</b></div>` : ''}${a.salud ? `<div><small>Salud</small><b class='pend'>⚠︎ ${esc(a.salud)}</b></div>` : ''}${a.emergencia ? `<div><small>Emergencia</small><b>${esc(a.emergencia)} ${esc(a.emergenciaTel || '')}</b></div>` : ''}</div>`).join('')}
       ${ver.length ? `<button class='sp-fgo' data-fgo='verano'>Ver en Academia de Verano ›</button>` : ''}
       ${adu.map(a => `<p class='sp-h3'>Academia de Adultos</p><div class='sp-fb anual'><div><small>Clases</small><b class='${a.debe ? 'pend' : 'ok'}'>${a.debe ? '● ' : ''}${esc(aduEstado(a))}</b></div></div><button class='sp-fgo' data-fgo='adultos'>Ver en Academia de Adultos ›</button>`).join('')}
 

@@ -1441,7 +1441,7 @@
     return (n === 4 ? `<span class='pn-dur pn-dur--mes'>Mes completo</span> ` : `<span class='pn-dur'>${n} semana${n===1?'':'s'}</span> `) + sigue + ' ' + sems + '<br>';
   }
   function pintarVerano(pane){
-    const v = VER, admin = v.rol !== 'instructor';
+    const v = VER, admin = v.rol !== 'instructor', rec = !admin && !!v.recepcion; // rec: la recepción ve contactos del apoderado, nunca montos ni pagos
     if(!vSem){ const hoy = new Date(), conNinos = v.semanas.filter(s => s.n); vSem = conNinos.length ? conNinos[0].id : 'todas'; if(!admin && (v.miGrupo || []).length) vNiv = v.miGrupo[0]; }
     const vMios = v.miGrupo || [], vOrden = NIV.slice().sort(primeroMio(vMios));
     const enSem = vSem === 'todas' ? v.alumnos : v.alumnos.filter(a => a.semanas.includes(vSem));
@@ -1460,11 +1460,12 @@
     <div class='pn-card'><h3>${vNiv ? esc(vNiv)+' · ' : ''}${sem ? esc(sem.nombre)+' · '+esc(sem.fechas) : 'Todo el verano'}<span class='pn-count'>${lista.length}</span></h3>
       ${lista.length ? vOrden.map(n => { const g = lista.filter(a => a.nivel === n); if(!g.length) return '';
         return `<div class='pn-grp'>${grpHead(n, g.length, v.aCargo, vMios)}${g.map(a => `<div class='pn-vk' data-autrow='verano|${esc(a.nombre)}'><div><b class='pn-alb' data-aut='verano|${esc(a.nombre)}'>${esc(a.nombre)}</b>
-          <small>${duracion(a)}${esc(a.edad)}${a.tabla?" <span class='pn-tag'>tabla</span>":''}${a.traje?" <span class='pn-tag'>traje</span>":''}${vSem==='todas'?' · '+[['Enero',MES_SEM.ene],['Febrero',MES_SEM.feb]].map(([m,ids]) => { const w = ids.filter(x => a.semanas.includes(x)); return w.length ? m+': '+(w.length===4?'mes completo':w.map(x=>x.replace('s','S')).join(' ')) : ''; }).filter(Boolean).join(' · '):''}${admin?' · '+esc(a.apoderado):''}</small>
+          <small>${duracion(a)}${esc(a.edad)}${/^\d+$/.test(String(a.edad).trim()) ? ' años' : ''}${a.tabla?" <span class='pn-tag'>tabla</span>":''}${a.traje?" <span class='pn-tag'>traje</span>":''}${vSem==='todas'?' · '+[['Enero',MES_SEM.ene],['Febrero',MES_SEM.feb]].map(([m,ids]) => { const w = ids.filter(x => a.semanas.includes(x)); return w.length ? m+': '+(w.length===4?'mes completo':w.map(x=>x.replace('s','S')).join(' ')) : ''; }).filter(Boolean).join(' · '):''}${admin?' · '+esc(a.apoderado):''}</small>
           ${a.salud ? `<span class='pn-salud'>⚠︎ ${esc(a.salud)}</span>` : ''}
+          ${rec && a.apoderado ? `<small>Apoderado: ${esc(a.apoderado)}${a.telefono ? ' · ' + esc(a.telefono) : ''}${a.correo ? ' · ' + esc(a.correo) : ''}</small>` : ''}
           ${a.emergencia ? `<small>Emergencia: ${esc(a.emergencia)} ${esc(a.emergenciaTel)}</small>` : ''}
           ${autBtn('verano', a.nombre)}${notaBtn(a.nombre)}${admin && a.nivel !== 'Federados' && vCambio !== a.nombre ? `<button class='pn-nv' data-cn='${esc(a.nombre)}'>Cambiar nivel</button>` : ''}</div>
-          ${admin && wa(a.telefono) ? `<a class='pn-wa' target='_blank' rel='noopener' href='https://wa.me/${wa(a.telefono)}'>WhatsApp</a>` : ''}
+          ${(admin || rec) && wa(a.telefono) ? `<a class='pn-wa' target='_blank' rel='noopener' href='https://wa.me/${wa(a.telefono)}'>WhatsApp</a>` : ''}
           ${vCambio === a.nombre ? `<div class='pn-nvbox'><p>¿A qué nivel pasa <b>${esc(a.nombre.split(' ')[0])}</b>? Hoy está en ${esc(a.nivel)}.</p>
             <div class='pn-nvops'>${NIV.filter(x => x !== 'Federados').map(x => `<button data-nv='${x}' class='${x===a.nivel?'act':''}${x===vNuevo?' on':''}'${x===a.nivel?' disabled':''}>${x}</button>`).join('')}</div>
             <label><input type='checkbox' id='pn-nvav' checked> Avisar a la familia en la app</label>
