@@ -506,7 +506,7 @@
   // ---------- packs de clases (5 clases con 10% de descuento, se pagan una vez) ----------
   const PK = () => Object.assign({ clases: 5, descuento: 10, meses: 1 }, (E.ajustes || {}).pack || {});
   // Días que se reserva hasta minHoras antes, sin cierre de la noche (Isidora 5-12: sábados y domingos; en el Verano, todos los días)
-  const MD = () => Object.assign({ dias: [0, 6] }, (E.ajustes || {}).mismoDia || {});
+  const MD = () => Object.assign({ dias: [] }, (E.ajustes || {}).mismoDia || {});
   const ESC = () => Object.assign({ minHoras: 1, seVa: '16:30' }, (E.ajustes || {}).escuela || {});
   const SEVA = ['12:00', '13:30', '15:00', '16:30', '18:00', '19:30']; // a qué hora se va (= cuando termina una clase)
   const MESC = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
@@ -1093,9 +1093,8 @@
         <label>Se puede reservar con hasta… días de anticipación<input id='es-dias' type='number' min='1' value='${a.diasAdelante}'></label>
         <label class='w'>Horas en que parten las clases (separadas por coma)<input id='es-hor' value='${esc(a.horarios.join(', '))}'></label>
         <label class='w'>Lugar (sale en el comprobante)<input id='es-lugar' value='${esc(a.lugar)}'></label></div>
-        <div class='es-op'><b>Reservar hasta ${a.minHoras} horas antes</b><p>Estos días no se cierra en la noche: se puede reservar hasta ${a.minHoras} horas antes de la clase.</p>
-          <div class='es-chips' style='display:flex;flex-wrap:wrap;gap:6px 16px'>${[1, 2, 3, 4, 5, 6, 0].map(i => `<label class='es-sw' style='color:var(--ink)'><input type='checkbox' data-md='${i}'${MD().dias.includes(i) ? ' checked' : ''}><span class='es-tg'></span>${DIAS[i]}</label>`).join('')}</div>
-          <label class='es-sw' style='color:var(--ink);margin-top:10px'><input type='checkbox' id='es-mdt'${MD().desde ? ' checked' : ''}><span class='es-tg'></span><b>Temporada alta:</b>&nbsp;todos los días</label>
+        <div class='es-op'><b>Temporada alta</b><p>En estas fechas siempre hay alguien en la escuela: todos los días se puede reservar hasta ${a.minHoras} horas antes (no se cierra en la noche).</p>
+          <label class='es-sw' style='color:var(--ink);margin-top:10px'><input type='checkbox' id='es-mdt'${MD().desde ? ' checked' : ''}><span class='es-tg'></span>Temporada alta</label>
           <div class='es-f es-mdt'${MD().desde ? '' : " style='display:none'"}><label>Desde<input type='date' id='es-mdd' value='${esc(MD().desde || E.hoy)}'></label><label>Hasta<input type='date' id='es-mdh' value='${esc(MD().hasta || '')}'></label></div></div>
         <div class='es-op'><b>Instructor en la escuela</b><p>Cuando un instructor está en la escuela, se prende en la Agenda (Hoy). Mientras esté prendido, la web deja reservar con él hasta…</p>
           <div class='es-f'><label>Reservar hasta<select id='es-escmin'>${[[0.5, '30 minutos'], [1, '1 hora'], [2, '2 horas']].map(([v, t]) => `<option value='${v}'${+ESC().minHoras === v ? ' selected' : ''}>${t} antes</option>`).join('')}</select></label>
@@ -1111,7 +1110,7 @@
         </details>
         <div class='es-acc'><button class='es-btn' data-aj='reglas'>Guardar</button></div><p class='es-err vivo'></p></div>
         <div class='pn-card es-como'><h3>Así funciona hoy</h3><ul>
-          <li>${MD().dias.length ? diasTxt(MD().dias) + ' se reserva hasta ' + a.minHoras + ' horas antes. Los otros días, hasta' : 'Todas las clases se reservan hasta'} las ${esc(a.cierreNoche)} del día anterior.</li>
+          <li>${MD().dias.length ? diasTxt(MD().dias) + ' se reserva hasta ' + a.minHoras + ' horas antes. Los otros días, hasta' : 'Las clases se reservan hasta'} las ${esc(a.cierreNoche)} del día anterior.</li>
           ${MD().desde ? `<li>Temporada alta (${fechaCorta(MD().desde)} al ${fechaCorta(MD().hasta)}): todos los días se reserva hasta ${a.minHoras} horas antes.</li>` : ''}
           <li>Si un instructor está prendido como "en la escuela", con él se reserva hasta ${ESC().minHoras === 0.5 ? '30 minutos' : ESC().minHoras + (ESC().minHoras == 1 ? ' hora' : ' horas')} antes.</li>
           <li>Las 8:30 solo aparecen el domingo.</li>
@@ -1370,7 +1369,7 @@
         const precios = {}, pagos = {}, pack = {}; $$('[data-pr]').forEach(i => precios[i.dataset.pr] = i.value); $$('[data-pa]').forEach(i => pagos[i.dataset.pa] = i.value); $$('[data-pk]').forEach(i => pack[i.dataset.pk] = i.value);
         if (await accion({ accion: 'ajustes', precios, pagos, pack, porPersona: ($('[data-pp]') || {}).value }, b)) { msg = 'Precios guardados. La página para reservar ya muestra los nuevos.'; pintar(); }
       }
-      if (t === 'reglas' && await accion({ accion: 'ajustes', horarios: $('#es-hor').value.split(/[,\s]+/).filter(Boolean), minHoras: $('#es-min').value, maxSeguidas: $('#es-seg').value, diasAdelante: $('#es-dias').value, horaTarde: $('#es-mismo').checked ? $('#es-tarde').value : '23:59', cierreNoche: $('#es-noche').value, mismoDia: Object.assign({ dias: [...document.querySelectorAll('[data-md]')].filter(x => x.checked).map(x => +x.dataset.md) }, $('#es-mdt').checked ? { desde: $('#es-mdd').value, hasta: $('#es-mdh').value } : {}), escuela: { minHoras: $('#es-escmin').value, seVa: $('#es-escva').value }, lugar: $('#es-lugar').value }, b)) { msg = 'Horarios y reglas guardados.'; pintar(); }
+      if (t === 'reglas' && await accion({ accion: 'ajustes', horarios: $('#es-hor').value.split(/[,\s]+/).filter(Boolean), minHoras: $('#es-min').value, maxSeguidas: $('#es-seg').value, diasAdelante: $('#es-dias').value, horaTarde: $('#es-mismo').checked ? $('#es-tarde').value : '23:59', cierreNoche: $('#es-noche').value, mismoDia: Object.assign({ dias: MD().dias }, $('#es-mdt').checked ? { desde: $('#es-mdd').value, hasta: $('#es-mdh').value } : {}), escuela: { minHoras: $('#es-escmin').value, seVa: $('#es-escva').value }, lugar: $('#es-lugar').value }, b)) { msg = 'Horarios y reglas guardados.'; pintar(); }
       if (t === 'resenas' && await accion({ accion: 'ajustes', linkResena: $('#es-glink').value.trim() }, b)) { msg = 'Link guardado.'; pintar(); }
       if (t === 'admins' && await accion({ accion: 'ajustes', admins: $('#es-adm').value.split(/[,\s]+/).filter(Boolean), recepcion: $('#es-rec').value.split(/[,\s]+/).filter(Boolean) }, b)) { msg = 'Accesos guardados.'; pintar(); }
       if (t === 'instructores') {

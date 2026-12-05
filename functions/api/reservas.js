@@ -38,9 +38,9 @@ const AJUSTES_BASE = {
   minHoras: 3,           // anticipación mínima
   horaTarde: '23:59',    // clases antes de esta hora se reservan hasta cierreNoche del día anterior (hoy: todas; en verano se puede bajar a 13:00)
   cierreNoche: '20:00',  // las de la mañana se reservan hasta esta hora del día anterior
-  // Isidora (5-12): sábados y domingos siempre hay alguien en la mañana → esos días se reserva hasta minHoras antes (sin cierre de la noche).
-  // En temporada alta (Isidora 5-12: desde el 28 de diciembre siempre hay gente en la escuela, hasta fin del Verano) pasa lo mismo todos los días. Sin fechas = sin temporada alta.
-  mismoDia: { dias: [0, 6], desde: '2026-12-28', hasta: '2027-02-26' },
+  // Temporada alta (Isidora 5-12: desde el 28 de diciembre siempre hay gente en la escuela, hasta fin del Verano): todos los días se reserva hasta
+  // minHoras antes, sin el cierre de la noche. Sin fechas = sin temporada alta. (dias: días de la semana con la misma regla; hoy ninguno, el resto del año va el botón "En la escuela")
+  mismoDia: { dias: [], desde: '2026-12-28', hasta: '2027-02-26' },
   // Isidora (5-12): cuando un instructor está en la escuela (lo prende él o la recepción en la Agenda), la web deja reservar con él hasta
   // escuela.minHoras antes, solo ese día y solo clases que terminan antes de que se vaya. Lo prendido se guarda en 'enEscuela' { fecha, lista: { nombre: 'se va a las' } }.
   escuela: { minHoras: 1, seVa: '16:30' },
