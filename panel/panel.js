@@ -1459,7 +1459,7 @@
     const k = 'verano|' + a.nombre, falta = autDe('verano', a.nombre) === null;
     const abierta = vAbierto === a.nombre || vCambio === a.nombre || ntAbierta === a.nombre || autAbierta === k;
     const tel = (admin || rec) && wa(a.telefono), nNotas = notasDe(a.nombre).length;
-    const sub = [edadTxt(a.edad), vSem && vSem !== 'todas' ? '' : semanasTxt(a.semanas), a.tabla && a.traje ? 'tabla y traje' : a.tabla ? 'tabla' : a.traje ? 'traje' : ''].filter(Boolean).map(esc).join(' · ');
+    const sub = [edadTxt(a.edad), !vSem || vSem === 'todas' ? semanasTxt(a.semanas) : MES_SEM[vSem] ? (w => w.length === 4 ? 'mes completo' : (w.length === 1 ? 'semana ' : 'semanas ') + w.map(x => x.slice(1)).join(', '))(a.semanas.filter(x => MES_SEM[vSem].includes(x)).sort()) : '', a.tabla && a.traje ? 'tabla y traje' : a.tabla ? 'tabla' : a.traje ? 'traje' : ''].filter(Boolean).map(esc).join(' · ');
     const dato = (t, v) => v ? `<div><small>${t}</small><span>${v}</span></div>` : '';
     return `<div class='pn-vf${abierta ? ' on' : ''}' data-autrow='${esc(k)}' data-vq='${esc(nk(a.nombre))}'>
       <button class='pn-vfh' data-vab='${esc(a.nombre)}' aria-expanded='${abierta}'><span class='pn-vav' data-niv='${esc(a.nivel)}'>${iniciales(a.nombre)}</span>
@@ -1480,10 +1480,10 @@
     const v = VER, admin = v.rol !== 'instructor', rec = !admin && !!v.recepcion; // rec: la recepción ve contactos del apoderado, nunca montos ni pagos
     if(!vSem){ // parte en la semana de hoy (Verano 2027: semana 1 = lunes 4 de enero); si no, la primera con niños
       const d = Math.floor((Date.now() - Date.UTC(2027, 0, 4, 3)) / 864e5), w = d >= 0 ? Math.floor(d / 7) + 1 : 0, conNinos = v.semanas.filter(s => s.n);
-      vSem = w >= 1 && w <= 8 && v.semanas.some(s => s.id === 's' + w) ? 's' + w : conNinos.length ? conNinos[0].id : 'todas';
+      vSem = w >= 1 && w <= 8 && v.semanas.some(s => s.id === 's' + w) ? 's' + w : conNinos.length ? conNinos[0].id : 'ene'; // Isidora 5-12: sin 'todo el verano', solo por mes o semana
       if(!admin && (v.miGrupo || []).length) vNiv = v.miGrupo[0]; }
     const vMios = v.miGrupo || [], vOrden = NIV.slice().sort(primeroMio(vMios));
-    const enSem = vSem === 'todas' ? v.alumnos : v.alumnos.filter(a => a.semanas.includes(vSem));
+    const enSem = vSem === 'todas' ? v.alumnos : MES_SEM[vSem] ? v.alumnos.filter(a => a.semanas.some(x => MES_SEM[vSem].includes(x))) : v.alumnos.filter(a => a.semanas.includes(vSem));
     const lista = vNiv ? enSem.filter(a => a.nivel === vNiv) : enSem;
     const sem = v.semanas.find(s => s.id === vSem);
     const fed = v.niveles.find(n => n.nivel === 'Federados');
@@ -1492,11 +1492,10 @@
     let h = (vMsg ? `<div class='pn-ok'>${esc(vMsg)}</div>` : '') + `<div class='pn-vres'><b>${v.total}</b> niños en el Verano<span>${v.tablas} con tabla · ${v.trajes} con traje${fed ? ' · ' + fed.n + ' Federados' : ''}</span>${admin ? `<span>Recaudado ${clp(v.recaudado)} antes de comisión</span>` : ''}</div>
     ${autResumen('verano', [...new Set(enSem.map(a => a.nombre))])}
     <div class='pn-vsel'>
-      <div class='pn-vsm'><small>Enero</small>${v.semanas.filter(s => MES_SEM.ene.includes(s.id)).map(chipSem).join('')}</div>
-      <div class='pn-vsm'><small>Febrero</small>${v.semanas.filter(s => MES_SEM.feb.includes(s.id)).map(chipSem).join('')}</div>
-      <button class='pn-vsc pn-vsc--todo${vSem === 'todas' ? ' on' : ''}' data-vs='todas'>Todo</button>
+      <div class='pn-vsm'><small>Enero</small><button class='pn-vsc pn-vsc--todo${vSem === 'ene' ? ' on' : ''}' data-vs='ene'>Todo</button>${v.semanas.filter(s => MES_SEM.ene.includes(s.id)).map(chipSem).join('')}</div>
+      <div class='pn-vsm'><small>Febrero</small><button class='pn-vsc pn-vsc--todo${vSem === 'feb' ? ' on' : ''}' data-vs='feb'>Todo</button>${v.semanas.filter(s => MES_SEM.feb.includes(s.id)).map(chipSem).join('')}</div>
     </div>
-    <p class='pn-vsemt'>${sem ? `<b>${esc(sem.nombre)}</b> · ${esc(sem.fechas)} · ${enSem.length} niño${enSem.length === 1 ? '' : 's'}${sem.cupo ? ' de ' + sem.cupo : ''}` : `<b>Todo el verano</b> · ${v.total} niños`}</p>
+    <p class='pn-vsemt'>${sem ? `<b>${esc(sem.nombre)}</b> · ${esc(sem.fechas)} · ${enSem.length} niño${enSem.length === 1 ? '' : 's'}${sem.cupo ? ' de ' + sem.cupo : ''}` : MES_SEM[vSem] ? `<b>Todo ${vSem === 'ene' ? 'enero' : 'febrero'}</b> · ${enSem.length} niño${enSem.length === 1 ? '' : 's'}` : `<b>Todo el verano</b> · ${v.total} niños`}</p>
     <div class='pn-vniv'><button class='${vNiv ? '' : 'on'}' data-vn=''>Todos<small>${enSem.length}</small></button>${vOrden.map(n => { const c = enSem.filter(a => a.nivel === n).length;
       return c ? `<button class='${vNiv === n ? 'on' : ''}' data-vn='${esc(n)}'><i data-niv='${esc(n)}'></i>${esc(n)}${mio(n, vMios) ? ' ★' : ''}<small>${c}</small></button>` : ''; }).join('')}</div>
     <div class='pn-card'><h3>${vNiv ? esc(vNiv) : 'Todos los niveles'}<span class='pn-count'>${lista.length}</span></h3>
