@@ -1244,6 +1244,9 @@ async function rnTablas(db) {
   try { await db.prepare('ALTER TABLE rentas ADD COLUMN dias INTEGER NOT NULL DEFAULT 1').run(); } catch (_) {} // Isidora (25-11): día completo por varios días (1 tabla × 3 días)
   try { await db.prepare('ALTER TABLE rentas ADD COLUMN aparte INTEGER NOT NULL DEFAULT 0').run(); } catch (_) {} // Isidora (30-11): lo ya pagado en ventas propias al editar la renta
   try { await db.prepare("ALTER TABLE rentas ADD COLUMN pagado TEXT NOT NULL DEFAULT ''").run(); } catch (_) {} // Isidora (30-11): día en que se pagó (una renta 'Falta pagar' cuenta el día que paga, no el día que salió)
+  // Isidora (6-12): hoja de renta firmada con el dedo en la app. La firma va aparte (rentas_hojas) para que la lista siga liviana.
+  try { await db.prepare('ALTER TABLE rentas ADD COLUMN firmada_ms INTEGER NOT NULL DEFAULT 0').run(); } catch (_) {}
+  await db.prepare("CREATE TABLE IF NOT EXISTS rentas_hojas (id TEXT PRIMARY KEY, firmada_ms INTEGER NOT NULL, documento TEXT NOT NULL DEFAULT '', telefono TEXT NOT NULL DEFAULT '', equipo TEXT NOT NULL DEFAULT '', carnet INTEGER NOT NULL DEFAULT 0, texto TEXT NOT NULL DEFAULT '{}', firma TEXT NOT NULL, por TEXT NOT NULL DEFAULT '')").run();
   // Isidora (3-12): cada aviso va a "recepcionistas" (lo ve todo el equipo) o "isidora" (solo los administradores y quien lo escribió).
   try { await db.prepare("ALTER TABLE notas ADD COLUMN para TEXT NOT NULL DEFAULT 'equipo'").run(); } catch (_) {}
   try { await db.prepare("ALTER TABLE notas ADD COLUMN por_email TEXT NOT NULL DEFAULT ''").run(); } catch (_) {}
@@ -1252,6 +1255,13 @@ async function rnTablas(db) {
 }
 // Productos de la tienda (los que se vendían en Tuu). Isidora los cambia en el Panel (Rentas y tienda > Editar productos).
 const PRODUCTOS_BASE = [['Cera', 4000], ['Solarez Azul', 17000], ['Surfmud 125gr', 22000]];
+// Hoja de renta (Isidora 6-12, igual que "Hoja de renta - Storm.pdf"): lo que el cliente acepta al firmar. Se guarda una copia con cada firma.
+const HOJA_RENTA = {
+  declaro: ['Ya he surfeado antes.', 'Me explicaron la zona: si viene un bote me muevo hacia el sur, y al norte, en el ex muelle, hay fierros que no se ven.', 'Recibo el equipo en buen estado y lo devuelvo igual, a la hora acordada.', 'Soy responsable del equipo mientras lo tenga. Si se daña o se pierde, pago según esta tabla.'],
+  danos: [['Quilla quebrada o perdida (cada una)', 20000], ['Reparación pequeña', 30000], ['Reparación grande', 80000], ['Tapón o riel de quilla', 50000]],
+  nueva: [['Tabla soft', 230000], ['Tabla de fibra 6 pies', 300000], ['Tabla de fibra 7 pies', 400000], ['Longboard', 1200000]]
+};
+const FIBRAS_HOJA = ['Fibra 6 pies', 'Fibra 7 pies', 'Longboard'];
 // Precio de renta por tabla o traje (se puede cambiar al anotar).
 // Isidora (23-11): tabla soft y traje $10.000 medio día / $20.000 día completo; tabla de fibra $20.000 medio día / $40.000 día completo.
 const PRECIO_RENTA = { tablas: { medio: 10000, dia: 20000 }, fibras: { medio: 20000, dia: 40000 }, trajes: { medio: 10000, dia: 20000 } };
@@ -1273,7 +1283,7 @@ async function rentasLista(env) {
   const db = env.DB, desde = Date.now() - 35 * 86400000;
   const r = (await db.prepare("SELECT * FROM rentas WHERE estado = 'activa' AND (devuelta_ms = 0 OR devuelta_ms > ?) ORDER BY creada_ms DESC LIMIT 300").bind(desde).all()).results;
   return r.map(x => ({ id: x.id, fecha: x.fecha, hora: x.hora, nombre: x.nombre, telefono: x.telefono, tablas: x.tablas, fibras: x.fibras || 0, trajes: x.trajes, tiempo: x.tiempo, dias: x.tiempo === 'dia' ? x.dias || 1 : 1, pago: x.pago, monto: x.monto || 0, aparte: x.aparte || 0, nota: x.nota, por: x.por,
-    devuelta: !!x.devuelta_ms, devueltaHora: x.devuelta_hora, devueltaPor: x.devuelta_por }));
+    devuelta: !!x.devuelta_ms, devueltaHora: x.devuelta_hora, devueltaPor: x.devuelta_por, firmada: !!x.firmada_ms }));
 }
 /** Anota una renta nueva (desde Nueva renta o desde el carro de Cobrar). Devuelve su id. */
 async function crearRenta(env, q, d, yo) {
@@ -1343,6 +1353,12 @@ async function rentasAccion(env, q, d) {
   const db = env.DB; await rnTablas(db);
   const t = ahoraChile(), op = d.op || 'ver', yo = op === 'ver' ? '' : await quienNombre(env, q.email);
   let nuevo = '';
+  if (op === 'hoja') { // ver la hoja firmada de una renta
+    const h = await db.prepare('SELECT * FROM rentas_hojas WHERE id = ?').bind(String(d.id || '')).first();
+    if (!h) throw err('Esta renta no tiene hoja firmada.');
+    let texto = {}; try { texto = JSON.parse(h.texto); } catch (_) {}
+    return { ok: true, hoja: { id: h.id, firmada: ahoraChile(h.firmada_ms), documento: h.documento, telefono: h.telefono, equipo: h.equipo, carnet: !!h.carnet, texto, firma: h.firma, por: h.por } };
+  }
   if (op === 'nueva') {
     if (d.pago === 'Link de pago') throw err('Las rentas se cobran con POS, efectivo o transferencia.');
     nuevo = await crearRenta(env, q, d, yo);
@@ -1356,10 +1372,23 @@ async function rentasAccion(env, q, d) {
       await linkTabla(db); for (const L of (await db.prepare("SELECT * FROM links WHERE estado = 'pendiente'").all()).results) if (partesDe(L).some(y => y.id === x.id)) await db.prepare("UPDATE links SET estado = 'anulada' WHERE ref = ?").bind(L.ref).run(); }
     else if (op === 'borrar') await db.batch([db.prepare("UPDATE rentas SET estado = 'borrada' WHERE id = ?").bind(x.id), db.prepare("UPDATE ventas SET estado = 'borrada' WHERE id LIKE ?").bind(x.id + '-V%')]);
     else if (op === 'editar') await editarRenta(env, x, d, t, yo);
+    else if (op === 'firmar') {
+      const documento = String(d.documento || '').trim().slice(0, 40), firma = String(d.trazo || ''); // 'firma' es la de la sesión
+      if (documento.replace(/[^0-9a-z]/gi, '').length < 5) throw err('Escribe el RUT o pasaporte.');
+      if (!/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(firma) || firma.length < 400) throw err('Falta la firma.');
+      if (firma.length > 400000) throw err('La firma quedó muy pesada. Bórrala y firma de nuevo.');
+      const equipo = (Array.isArray(d.equipo) ? d.equipo : []).map(e => String(e).trim().slice(0, 60)).filter(Boolean).slice(0, 12).join(' · ');
+      if (!equipo) throw err('Falta el equipo que recibe.');
+      const telefono = String(d.telefono || x.telefono || '').trim().slice(0, 30);
+      await db.batch([
+        db.prepare('INSERT OR REPLACE INTO rentas_hojas (id, firmada_ms, documento, telefono, equipo, carnet, texto, firma, por) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(x.id, Date.now(), documento, telefono, equipo, d.carnet ? 1 : 0, JSON.stringify(HOJA_RENTA), firma, yo),
+        db.prepare('UPDATE rentas SET firmada_ms = ?, telefono = CASE WHEN telefono = \'\' THEN ? ELSE telefono END WHERE id = ?').bind(Date.now(), telefono, x.id)
+      ]);
+    }
     else throw err('Acción desconocida');
     await anotar(db, q, 'renta ' + x.id + ' ' + op);
   }
-  const o = Object.assign({ ok: true, hoy: t.fecha, rentas: await rentasLista(env), nuevo }, await tiendaLista(env, q));
+  const o = Object.assign({ ok: true, hoy: t.fecha, rentas: await rentasLista(env), nuevo, hoja: HOJA_RENTA }, await tiendaLista(env, q));
   if (op === 'ver' || op === 'nueva') o.clientes = await clientesLista(env); // para buscar a quien arrienda
   return o;
 }
@@ -1375,6 +1404,7 @@ async function tiendaAccion(env, q, d) {
   if (!['admin', 'recepcion'].includes(q.rol)) throw err('Solo la recepción y los administradores anotan ventas.');
   const db = env.DB; await rnTablas(db);
   const t = ahoraChile(), op = d.op || 'ver', num = v => Math.max(0, Math.round(Number(String(v == null ? '' : v).replace(/\D/g, '')) || 0));
+  let nuevas = [];
   if (op === 'venta') {
     const pago = VENTA_PAGOS.includes(d.pago) ? d.pago : ''; if (!pago) throw err('Elige cómo pagó.');
     const prods = (await db.prepare('SELECT * FROM productos').all()).results, lineas = [];
@@ -1388,7 +1418,7 @@ async function tiendaAccion(env, q, d) {
     const partes = lineas.map(l => Object.assign({ tipo: 'tienda' }, l)).concat(otras.map(o => ({ tipo: o.tipo, id: o.id, detalle: o.detalle, monto: o.monto })));
     if (!partes.length && !rentasCarro(d).length) throw err('Elige qué se cobra.');
     const yo = await quienNombre(env, q.email);
-    const nuevas = await guardarRentasCarro(env, q, d, pago, yo); // las rentas armadas en el carro se guardan ya pagadas con esta forma de pago
+    nuevas = await guardarRentasCarro(env, q, d, pago, yo); // las rentas armadas en el carro se guardan ya pagadas con esta forma de pago
     if (otras.length) { // si estaban en un link esperando pago, ese link se anula (ya se pagó aquí)
       await linkTabla(db);
       const viejos = (await db.prepare("SELECT * FROM links WHERE estado = 'pendiente'").all()).results.filter(L => partesDe(L).some(p => p.id && ids.has(p.id)));
@@ -1411,7 +1441,7 @@ async function tiendaAccion(env, q, d) {
     }
     await anotar(db, q, 'producto ' + op + ' ' + (d.nombre || d.id));
   } else if (op !== 'ver') throw err('Acción desconocida');
-  return Object.assign({ ok: true, hoy: t.fecha, rentas: await rentasLista(env) }, await tiendaLista(env, q));
+  return Object.assign({ ok: true, hoy: t.fecha, rentas: await rentasLista(env), nuevas, hoja: HOJA_RENTA }, await tiendaLista(env, q));
 }
 // Un aviso "para Isidora" lo ven solo los administradores y la persona que lo escribió (no la otra recepcionista).
 const notaVisible = (x, q) => x.para !== 'isidora' || q.rol === 'admin' || (!!x.por_email && x.por_email === q.email);
