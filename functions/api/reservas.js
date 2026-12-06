@@ -453,16 +453,19 @@ async function reservar(env, d, ctx, varias) {
     base.pack = (await crearPack(db, a, null, { web: true, nombre, telefono, correo, personas, menores: c.menores, nivel: c.nivel, total: base.total })).id;
   }
   // Instructor al azar entre los libres; si dos personas reservan a la vez, el segundo intenta con otro.
+  // Pack: primero el mismo instructor de sus otras clases (Isidora 6-12); si no puede, otro.
+  const delPack = conPack ? await instructorPack(db, conPack.id) : varias && varias.instructor || '';
   let elegido = null;
   for (let intento = 0; intento < 3 && !elegido; intento++) {
     const ag = await estadoAgenda(db, a, fecha, fecha);
     const libres = topeVerano(a, ag, fecha, hora, elegir(ag, a, fecha, hora, false, 0, qp).filter(n => (!qp || qp.includes(n)) && (!solo || solo.includes(n)) && soloConDia(a, fecha, n)));
     if (libres.length < c.instructores) break;
-    const r = Object.assign({}, base, { instructores: libres.slice(0, c.instructores) });
+    const r = Object.assign({}, base, { instructores: primero(libres, delPack).slice(0, c.instructores) });
     try { await guardarReserva(db, a, r, conPack ? 0 : Date.now() + a.retencionMin * 60000); elegido = r; }
     catch (x) { if (!/UNIQUE|constraint/i.test(String(x.message))) throw x; }
   }
   if (!elegido) throw err('Ese horario se acaba de ocupar. Elige otro.');
+  if (varias && (comprar || conPack) && !varias.instructor) varias.instructor = elegido.instructores[0]; // las otras clases del pack, con el mismo
   if (varias) return elegido; // varias clases: los avisos y el pago los arma reservarVarias
   if (conPack) {
     const fin = Object.assign({}, elegido, { instructores: JSON.stringify(elegido.instructores) });
@@ -1070,6 +1073,14 @@ async function packTabla(db) {
 const venceDe = (p, meses) => p.vence || sumarMeses(p.fecha_pago || String(p.creada || '').slice(0, 10), meses || 1); // p.vence: fecha a mano (ej. alargar un pack, Isidora 27-11)
 /** Gift card (Isidora 30-11): un pack de 1 clase cuyo id es el código de la tarjeta (GC-...). Se paga al venderla, pero la venta
  *  entra a Finanzas el día de la clase (clase exenta) o, si vence sin usarse, el mes en que vence. Mientras tanto es "cobrado por adelantado". */
+/** Instructor del pack (Isidora 6-12): el que más clases le ha hecho (empate: el de la 1ª clase). Las próximas clases van con él si está libre. */
+async function instructorPack(db, id) {
+  if (!id) return '';
+  const { results } = await db.prepare("SELECT instructores FROM reservas WHERE pack = ? AND estado IN ('pagada', 'pendiente', 'revisar') ORDER BY fecha, hora").bind(id).all();
+  const n = {}; results.forEach((r, i) => parseLista(r.instructores).forEach(x => { if (!n[x]) n[x] = { c: 0, i }; n[x].c++; }));
+  return Object.keys(n).sort((x, y) => n[y].c - n[x].c || n[x].i - n[y].i)[0] || '';
+}
+const primero = (lista, quien) => quien && lista.includes(quien) ? [quien].concat(lista.filter(x => x !== quien)) : lista;
 const esGift = p => /^GC-/.test(String((p && typeof p === 'object' ? p.id : p) || ''));
 /** Clase agendada con un pack: los packs van en $0 (su venta cuenta al pagarse); la gift card lleva su valor (cuenta el día de la clase). */
 const clasePack = p => esGift(p) ? { total: Math.round((p.total || 0) / (p.clases || 1)), medio: 'Gift card' } : { total: 0, medio: 'Pack' };
@@ -2042,7 +2053,8 @@ async function manual(env, q, d, ctx) {
   const duracion = duracionDe(d, a);
   const ag = await estadoAgenda(db, a, fecha, fecha);
   // Los que eligió Isidora + (si faltan) los que elige la app entre los libres
-  const ins = elegidos.concat(elegir(ag, a, fecha, hora, true, duracion || a.duracion).filter(i => !elegidos.includes(i))).slice(0, nIns);
+  const delPack = !elegidos.length && pack && !pack.nuevo ? await instructorPack(db, pack.id) : '';
+  const ins = elegidos.concat(primero(elegir(ag, a, fecha, hora, true, duracion || a.duracion), delPack).filter(i => !elegidos.includes(i))).slice(0, nIns);
   if (ins.length < nIns) throw err('Solo hay ' + ins.length + ' instructor' + (ins.length === 1 ? '' : 'es') + ' libre' + (ins.length === 1 ? '' : 's') + ' a esa hora. Elige otra hora o menos instructores.');
   if (!ins.length) throw err('No hay instructores libres a esa hora. Elige uno a mano.');
   const t = ahoraChile();
@@ -2062,6 +2074,8 @@ async function manual(env, q, d, ctx) {
   await anotar(db, q, 'manual ' + r.ref + (conLink ? ' con link' : ''));
   const fallas = [];
   for (const x of mas) {
+    // mismo instructor de la clase principal si está libre ese día (Isidora 6-12)
+    if (!elegidos.length && x.ins.length === 1 && ins[0] && x.ins[0] !== ins[0]) { const lib = elegir(await estadoAgenda(db, a, x.fecha, x.fecha), a, x.fecha, x.hora, true, x.duracion || a.duracion); if (lib.includes(ins[0])) x.ins = [ins[0]]; }
     const t2 = ahoraChile(), r2 = Object.assign({}, r, { ref: nuevaRef(), creada: t2.fecha + ' ' + t2.hora, creada_ms: Date.now(), fecha: x.fecha, hora: x.hora, personas: x.personas, menores: x.menores, ninos: 0, instructores: x.ins, pagoManual: null, duracion: x.duracion, clave: '' });
     try { await guardarReserva(db, a, r2, 0); await anotar(db, q, 'manual ' + r2.ref + ' pack ' + r.pack); tarea(ctx, pushNueva(env, Object.assign({}, r2, { instructores: JSON.stringify(x.ins) }), a, false)); }
     catch (x2) { fallas.push(fechaLarga(x.fecha) + ' ' + x.hora); }
