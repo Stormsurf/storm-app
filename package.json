@@ -1,0 +1,8 @@
+{
+  "name": "storm-app",
+  "private": true,
+  "description": "App Storm (Cloudflare Pages). Antes de subir: npm ci (las funciones usan el SDK de Claude para el chat de Dudas).",
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.17.0"
+  }
+}
