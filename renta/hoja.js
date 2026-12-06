@@ -1,0 +1,84 @@
+/* Storm · Hoja de renta (Isidora 6-12-2026)
+   La misma hoja que "Hoja de renta - Storm.pdf": datos, equipo que recibe, declaro que y precios por daño.
+   Isidora (6-12): sin firma con el dedo; basta marcar "Acepto" (queda guardado con nombre, RUT, fecha y hora).
+   La usan la recepción (en su celular o tablet, desde Tienda) y el cliente (en su propio celular, con el link que le mandan).
+   StormHoja.montar(el, renta, textos, alCambiar) → { falta(), datos() } · StormHoja.vista(hoja, nombre) → html de la hoja aceptada */
+(() => {
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const clp = n => '$' + Math.round(n || 0).toLocaleString('es-CL');
+  const DIAS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+  const fechaC = f => { const [y, m, d] = String(f).split('-'); return DIAS[new Date(+y, m - 1, +d).getDay()] + ' ' + (+d) + '/' + (+m); };
+  const sumarD = (f, n) => { const [y, m, d] = f.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10); };
+  const dias = x => x.tiempo === 'dia' ? Math.max(1, x.dias || 1) : 1;
+  // Cada día de renta son 24 horas (Isidora 25-11)
+  const tiempoT = x => x.tiempo !== 'dia' ? 'Medio día' : (dias(x) > 1 ? dias(x) + ' días completos' : 'Día completo') + ' · vuelve ' + fechaC(sumarD(x.fecha, dias(x))) + ' ' + x.hora;
+  const FIBRAS = ['Fibra 6 pies', 'Fibra 7 pies', 'Longboard'];
+  const CSS = `
+  .rh{--line:rgba(44,44,43,.12);color:#2C2C2B}
+  .rh-t{margin:14px 0 6px;font-size:1.2rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#2C2C2B;padding-bottom:5px;border-bottom:2px solid #f2c94c}
+  .rh-d{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:1.4rem}.rh-d span{color:#8a8986}.rh-d b{font-weight:600;min-width:0;overflow-wrap:anywhere}
+  .rh-in{display:block;width:100%;box-sizing:border-box;border:1px solid #d9d6d0;border-radius:12px;padding:12px;font:inherit;font-size:1.6rem;margin-top:8px;background:#fff;color:#2C2C2B}
+  .rh-in:focus{outline:none;border-color:#0f6e74}
+  .rh-eq{margin:0;padding:0;list-style:none;font-size:1.45rem}.rh-eq li{padding:6px 0;border-bottom:1px solid var(--line)}.rh-eq li:last-child{border:0}
+  .rh-eq .rh-in{margin-top:6px;padding:9px 12px;font-size:1.5rem}
+  .rh-ch{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+  .rh-ch button{border:1.5px solid var(--line);background:#fff;border-radius:999px;padding:8px 12px;font:inherit;font-size:1.3rem;font-weight:600;color:#2C2C2B;cursor:pointer}
+  .rh-ch button.on{background:#0f6e74;border-color:#0f6e74;color:#fff}
+  .rh-ol{margin:0;padding-left:22px;font-size:1.4rem;line-height:1.45}.rh-ol li{margin:4px 0}
+  .rh-p{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--line);font-size:1.35rem}.rh-p b{white-space:nowrap}
+  .rh-sub{margin:10px 0 2px;font-size:1.1rem;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#8a8986}
+  .rh-ck{display:flex;align-items:center;gap:10px;width:100%;margin-top:8px;border:1.5px solid var(--line);background:#fff;border-radius:12px;padding:11px 12px;font:inherit;font-size:1.45rem;color:#2C2C2B;text-align:left;cursor:pointer}
+  .rh-ck i{flex:none;width:22px;height:22px;border-radius:6px;border:2px solid #b9b6b0;display:grid;place-items:center;font-style:normal;font-size:1.4rem;color:#fff}
+  .rh-ck.on{border-color:#0f6e74}.rh-ck.on i{background:#0f6e74;border-color:#0f6e74}
+  .rh-ok{margin-top:16px;border-width:2px;font-weight:600}
+  .rh-pie{font-size:1.25rem;color:#6d6c68;margin:6px 0 0}`;
+  const css = () => { if (!document.getElementById('rh-css')) { const s = document.createElement('style'); s.id = 'rh-css'; s.textContent = CSS; document.head.appendChild(s); } };
+  const declaro = h => `<p class='rh-t'>Declaro que</p><ol class='rh-ol'>${(h.declaro || []).map(t => `<li>${esc(t)}</li>`).join('')}</ol>`;
+  const precios = h => `<p class='rh-t'>Si se daña o se pierde</p>${(h.danos || []).map(([t, m]) => `<div class='rh-p'><span>${esc(t)}</span><b>${clp(m)}</b></div>`).join('')}
+    <p class='rh-sub'>Tabla quebrada o perdida: valor de una tabla nueva</p>${(h.nueva || []).map(([t, m]) => `<div class='rh-p'><span>${esc(t)}</span><b>${clp(m)}</b></div>`).join('')}`;
+
+  /** Hoja para firmar. alCambiar() avisa cuando cambia algo (para habilitar el botón Firmar). */
+  function montar(el, x, h, alCambiar) {
+    css(); alCambiar = alCambiar || (() => {});
+    const f = { doc: '', tel: x.telefono || '', fib: [], talla: '', carnet: x.tiempo === 'dia' };
+    el.classList.add('rh');
+    el.innerHTML = `<p class='rh-t'>Datos</p><div class='rh-d'><span>Nombre</span><b>${esc(x.nombre)}</b><span>Fecha</span><b>${fechaC(x.fecha)} · ${esc(x.hora)}</b></div>
+      <input data-doc class='rh-in' placeholder='RUT o pasaporte' autocomplete='off' autocapitalize='characters'>
+      <input data-tel class='rh-in' placeholder='Teléfono' inputmode='tel' autocomplete='tel' value='${esc(f.tel)}'>
+      <p class='rh-t'>Equipo que recibo</p><ul class='rh-eq'>
+        ${x.tablas ? `<li>${x.tablas} × Tabla soft</li>` : ''}
+        ${x.fibras ? `<li>${x.fibras} × Tabla de fibra<div class='rh-ch'>${FIBRAS.map(t => `<button type='button' data-fib='${t}'>${t}</button>`).join('')}</div></li>` : ''}
+        ${x.trajes ? `<li>${x.trajes} × Traje<input data-talla class='rh-in' placeholder='Talla (ej: M)' autocomplete='off' autocapitalize='characters'></li>` : ''}
+        <li style='color:#6d6c68'>${esc(tiempoT(x))}</li></ul>
+      <button type='button' class='rh-ck${f.carnet ? ' on' : ''}' data-carnet><i>✓</i>Dejo mi carnet</button>
+      ${declaro(h)}${precios(h)}
+      <button type='button' class='rh-ck rh-ok' data-acepto><i>✓</i>Acepto lo de esta hoja</button>`;
+    const q = s => el.querySelector(s);
+    let acepto = false;
+    q('[data-doc]').oninput = e => { f.doc = e.target.value; alCambiar(); };
+    q('[data-tel]').oninput = e => { f.tel = e.target.value; };
+    if (q('[data-talla]')) q('[data-talla]').oninput = e => { f.talla = e.target.value; };
+    el.onclick = e => {
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.fib) { f.fib = f.fib.includes(b.dataset.fib) ? f.fib.filter(t => t !== b.dataset.fib) : (x.fibras > 1 ? f.fib.concat(b.dataset.fib) : [b.dataset.fib]); el.querySelectorAll('[data-fib]').forEach(y => y.classList.toggle('on', f.fib.includes(y.dataset.fib))); alCambiar(); }
+      else if (b.dataset.carnet !== undefined) { f.carnet = !f.carnet; b.classList.toggle('on', f.carnet); }
+      else if (b.dataset.acepto !== undefined) { acepto = !acepto; b.classList.toggle('on', acepto); alCambiar(); }
+    };
+    const equipo = () => [x.tablas ? x.tablas + ' × Tabla soft' : '', x.fibras ? x.fibras + ' × ' + (f.fib.length ? f.fib.join(', ') : 'Tabla de fibra') : '', x.trajes ? x.trajes + ' × Traje' + (f.talla.trim() ? ', talla ' + f.talla.trim().toUpperCase() : '') : ''].filter(Boolean);
+    return {
+      falta: () => f.doc.replace(/[^0-9a-z]/gi, '').length < 5 ? 'Escribe tu RUT o pasaporte' : x.fibras && !f.fib.length ? 'Elige qué tabla de fibra' : !acepto ? 'Marca "Acepto" al final' : '',
+      empezada: () => !!(acepto || f.doc.trim()),
+      equipo, carnet: () => f.carnet,
+      datos: () => ({ documento: f.doc.trim().toUpperCase(), telefono: f.tel.trim(), carnet: f.carnet, equipo: equipo(), acepto: true })
+    };
+  }
+  /** Hoja ya firmada (solo para ver). */
+  function vista(H, nombre) {
+    css(); const h = H.texto || {};
+    return `<div class='rh'><p class='rh-t'>Datos</p><div class='rh-d'><span>Nombre</span><b>${esc(nombre || '')}</b><span>RUT o pasaporte</span><b>${esc(H.documento)}</b>${H.telefono ? `<span>Teléfono</span><b>${esc(H.telefono)}</b>` : ''}<span>Fecha</span><b>${fechaC(H.firmada.fecha)} · ${esc(H.firmada.hora)}</b></div>
+      <p class='rh-t'>Equipo que recibo</p><ul class='rh-eq'>${String(H.equipo).split(' · ').map(e => `<li>${esc(e)}</li>`).join('')}<li>${H.carnet ? '☑ Dejó su carnet' : '☐ No dejó carnet'}</li></ul>
+      ${declaro(h)}${precios(h)}
+      <p class='rh-t'>Aceptada</p><p class='rh-pie' style='font-size:1.4rem;color:#2C2C2B'>☑ ${esc(nombre || 'El cliente')} aceptó esta hoja el ${fechaC(H.firmada.fecha)} a las ${esc(H.firmada.hora)}${H.por ? ' · ' + (H.por === 'Link' ? 'en su celular, con el link' : 'atendió ' + esc(H.por)) : ''}.</p></div>`;
+  }
+  window.StormHoja = { montar, vista };
+})();

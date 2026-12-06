@@ -1244,7 +1244,7 @@ async function rnTablas(db) {
   try { await db.prepare('ALTER TABLE rentas ADD COLUMN dias INTEGER NOT NULL DEFAULT 1').run(); } catch (_) {} // Isidora (25-11): día completo por varios días (1 tabla × 3 días)
   try { await db.prepare('ALTER TABLE rentas ADD COLUMN aparte INTEGER NOT NULL DEFAULT 0').run(); } catch (_) {} // Isidora (30-11): lo ya pagado en ventas propias al editar la renta
   try { await db.prepare("ALTER TABLE rentas ADD COLUMN pagado TEXT NOT NULL DEFAULT ''").run(); } catch (_) {} // Isidora (30-11): día en que se pagó (una renta 'Falta pagar' cuenta el día que paga, no el día que salió)
-  // Isidora (6-12): hoja de renta firmada con el dedo en la app. La firma va aparte (rentas_hojas) para que la lista siga liviana.
+  // Isidora (6-12): hoja de renta aceptada en la app (casilla "Acepto", sin firma con el dedo), en recepción o con un link en el celular del cliente.
   try { await db.prepare('ALTER TABLE rentas ADD COLUMN firmada_ms INTEGER NOT NULL DEFAULT 0').run(); } catch (_) {}
   await db.prepare("CREATE TABLE IF NOT EXISTS rentas_hojas (id TEXT PRIMARY KEY, firmada_ms INTEGER NOT NULL, documento TEXT NOT NULL DEFAULT '', telefono TEXT NOT NULL DEFAULT '', equipo TEXT NOT NULL DEFAULT '', carnet INTEGER NOT NULL DEFAULT 0, texto TEXT NOT NULL DEFAULT '{}', firma TEXT NOT NULL, por TEXT NOT NULL DEFAULT '')").run();
   // Isidora (3-12): cada aviso va a "recepcionistas" (lo ve todo el equipo) o "isidora" (solo los administradores y quien lo escribió).
@@ -1255,6 +1255,33 @@ async function rnTablas(db) {
 }
 // Productos de la tienda (los que se vendían en Tuu). Isidora los cambia en el Panel (Rentas y tienda > Editar productos).
 const PRODUCTOS_BASE = [['Cera', 4000], ['Solarez Azul', 17000], ['Surfmud 125gr', 22000]];
+/** Clave del link de la hoja de renta (no se puede adivinar ni sirve para otra renta). */
+async function hojaClave(env, id) { return (await firmar(env.CLAVE_WEB || 'storm', 'hoja-renta', id)).slice(0, 24); }
+/** Guarda la hoja aceptada: RUT o pasaporte, teléfono, equipo, carnet y una copia del texto y precios aceptados. */
+async function guardarHoja(env, x, d, por) {
+  const db = env.DB, documento = String(d.documento || '').trim().slice(0, 40);
+  if (documento.replace(/[^0-9a-z]/gi, '').length < 5) throw err('Escribe tu RUT o pasaporte.');
+  if (d.acepto !== true) throw err('Marca "Acepto" al final de la hoja.');
+  const equipo = (Array.isArray(d.equipo) ? d.equipo : []).map(e => String(e).trim().slice(0, 60)).filter(Boolean).slice(0, 12).join(' · ');
+  if (!equipo) throw err('Falta el equipo que recibe.');
+  const telefono = String(d.telefono || x.telefono || '').trim().slice(0, 30), ms = Date.now();
+  await db.batch([
+    db.prepare("INSERT OR REPLACE INTO rentas_hojas (id, firmada_ms, documento, telefono, equipo, carnet, texto, firma, por) VALUES (?, ?, ?, ?, ?, ?, ?, '', ?)").bind(x.id, ms, documento, telefono, equipo, d.carnet ? 1 : 0, JSON.stringify(HOJA_RENTA), por),
+    db.prepare("UPDATE rentas SET firmada_ms = ?, telefono = CASE WHEN telefono = '' THEN ? ELSE telefono END WHERE id = ?").bind(ms, telefono, x.id)
+  ]);
+}
+/** Página /renta/ (sin sesión): el cliente ve su hoja y la acepta con el link que le mandó la recepción. */
+async function hojaPublica(env, d, aceptar) {
+  const db = env.DB; await rnTablas(db);
+  const id = String(d.r || ''), x = id && await db.prepare("SELECT * FROM rentas WHERE id = ? AND estado = 'activa'").bind(id).first();
+  if (!x || String(d.k || '') !== await hojaClave(env, x.id)) throw err('Este link no es válido. Pídele uno nuevo a la recepción de Storm.');
+  if (aceptar && !x.firmada_ms) await guardarHoja(env, x, d, 'Link');
+  const y = aceptar ? await db.prepare('SELECT * FROM rentas WHERE id = ?').bind(id).first() : x;
+  const h = y.firmada_ms ? await db.prepare('SELECT * FROM rentas_hojas WHERE id = ?').bind(id).first() : null;
+  let texto = HOJA_RENTA; if (h) try { texto = JSON.parse(h.texto); } catch (_) {}
+  return { ok: true, hoja: HOJA_RENTA, renta: { nombre: y.nombre, fecha: y.fecha, hora: y.hora, telefono: y.telefono, tablas: y.tablas, fibras: y.fibras || 0, trajes: y.trajes, tiempo: y.tiempo, dias: y.dias || 1 },
+    aceptada: h ? { firmada: ahoraChile(h.firmada_ms), documento: h.documento, telefono: h.telefono, equipo: h.equipo, carnet: !!h.carnet, texto, por: h.por } : null };
+}
 // Hoja de renta (Isidora 6-12, igual que "Hoja de renta - Storm.pdf"): lo que el cliente acepta al firmar. Se guarda una copia con cada firma.
 const HOJA_RENTA = {
   declaro: ['Ya he surfeado antes.', 'Me explicaron la zona: si viene un bote me muevo hacia el sur, y al norte, en el ex muelle, hay fierros que no se ven.', 'Recibo el equipo en buen estado y lo devuelvo igual, a la hora acordada.', 'Soy responsable del equipo mientras lo tenga. Si se daña o se pierde, pago según esta tabla.'],
@@ -1355,9 +1382,14 @@ async function rentasAccion(env, q, d) {
   let nuevo = '';
   if (op === 'hoja') { // ver la hoja firmada de una renta
     const h = await db.prepare('SELECT * FROM rentas_hojas WHERE id = ?').bind(String(d.id || '')).first();
-    if (!h) throw err('Esta renta no tiene hoja firmada.');
+    if (!h) throw err('Esta renta no tiene la hoja aceptada.');
     let texto = {}; try { texto = JSON.parse(h.texto); } catch (_) {}
-    return { ok: true, hoja: { id: h.id, firmada: ahoraChile(h.firmada_ms), documento: h.documento, telefono: h.telefono, equipo: h.equipo, carnet: !!h.carnet, texto, firma: h.firma, por: h.por } };
+    return { ok: true, hoja: { id: h.id, firmada: ahoraChile(h.firmada_ms), documento: h.documento, telefono: h.telefono, equipo: h.equipo, carnet: !!h.carnet, texto, por: h.por } };
+  }
+  if (op === 'linkhoja') { // link para que el cliente acepte la hoja en su propio celular
+    const x = await db.prepare("SELECT id FROM rentas WHERE id = ? AND estado = 'activa'").bind(String(d.id || '')).first();
+    if (!x) throw err('No encontramos esa renta.');
+    return { ok: true, link: PAGINA.replace(/reservar\/$/, '') + 'renta/?r=' + encodeURIComponent(x.id) + '&k=' + await hojaClave(env, x.id) };
   }
   if (op === 'nueva') {
     if (d.pago === 'Link de pago') throw err('Las rentas se cobran con POS, efectivo o transferencia.');
@@ -1372,19 +1404,7 @@ async function rentasAccion(env, q, d) {
       await linkTabla(db); for (const L of (await db.prepare("SELECT * FROM links WHERE estado = 'pendiente'").all()).results) if (partesDe(L).some(y => y.id === x.id)) await db.prepare("UPDATE links SET estado = 'anulada' WHERE ref = ?").bind(L.ref).run(); }
     else if (op === 'borrar') await db.batch([db.prepare("UPDATE rentas SET estado = 'borrada' WHERE id = ?").bind(x.id), db.prepare("UPDATE ventas SET estado = 'borrada' WHERE id LIKE ?").bind(x.id + '-V%')]);
     else if (op === 'editar') await editarRenta(env, x, d, t, yo);
-    else if (op === 'firmar') {
-      const documento = String(d.documento || '').trim().slice(0, 40), firma = String(d.trazo || ''); // 'firma' es la de la sesión
-      if (documento.replace(/[^0-9a-z]/gi, '').length < 5) throw err('Escribe el RUT o pasaporte.');
-      if (!/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(firma) || firma.length < 400) throw err('Falta la firma.');
-      if (firma.length > 400000) throw err('La firma quedó muy pesada. Bórrala y firma de nuevo.');
-      const equipo = (Array.isArray(d.equipo) ? d.equipo : []).map(e => String(e).trim().slice(0, 60)).filter(Boolean).slice(0, 12).join(' · ');
-      if (!equipo) throw err('Falta el equipo que recibe.');
-      const telefono = String(d.telefono || x.telefono || '').trim().slice(0, 30);
-      await db.batch([
-        db.prepare('INSERT OR REPLACE INTO rentas_hojas (id, firmada_ms, documento, telefono, equipo, carnet, texto, firma, por) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(x.id, Date.now(), documento, telefono, equipo, d.carnet ? 1 : 0, JSON.stringify(HOJA_RENTA), firma, yo),
-        db.prepare('UPDATE rentas SET firmada_ms = ?, telefono = CASE WHEN telefono = \'\' THEN ? ELSE telefono END WHERE id = ?').bind(Date.now(), telefono, x.id)
-      ]);
-    }
+    else if (op === 'firmar') await guardarHoja(env, x, d, yo);
     else throw err('Acción desconocida');
     await anotar(db, q, 'renta ' + x.id + ' ' + op);
   }
@@ -2611,6 +2631,8 @@ export async function onRequest(context) {
     if (acc === 'ficha-guardar') return json(await fichasGuardar(env, d, request, [{ n: d.n, datos: d.datos, firma: d.firma }]));
     if (acc === 'fichas-guardar') return json(await fichasGuardar(env, d, request, d.fichas));
     if (acc === 'resena') return json(await resenaGuardar(env, d, context));
+    if (acc === 'renta-hoja') return json(await hojaPublica(env, d, false));
+    if (acc === 'renta-aceptar') return json(await hojaPublica(env, d, true));
     const q = await quien(env, d);
     if (acc === 'fichas') return json(await fichasLeer(env, q, d));
     if (acc === 'escuela') return json(await panel(env, q));

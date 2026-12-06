@@ -189,24 +189,8 @@
   .rn-ci>div{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);font-size:1.45rem}.rn-ci>div:last-child{border-bottom:0}
   .rn-ok{color:#2f9a6a;font-weight:700}.rn-mal{color:#a6402c;font-weight:700}
   .rn-big{font-size:2rem;text-align:center;font-weight:700;margin-top:10px}
-  /* hoja de renta (Isidora 6-12): el cliente lee, completa y firma con el dedo */
-  .rh-t{margin:14px 0 6px;font-size:1.2rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#2C2C2B;padding-bottom:5px;border-bottom:2px solid #f2c94c}
-  .rh-d{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:1.4rem}.rh-d span{color:#8a8986}.rh-d b{font-weight:600;min-width:0;overflow-wrap:anywhere}
-  .rh-eq{margin:0;padding:0;list-style:none;font-size:1.45rem}.rh-eq li{padding:6px 0;border-bottom:1px solid var(--line)}.rh-eq li:last-child{border:0}
-  .rh-eq .rn-ch{margin-top:6px}.rh-eq .rn-ch button{padding:8px 12px;font-size:1.3rem}
-  .rh-eq .rn-in{margin-top:6px;padding:9px 12px;font-size:1.4rem}
-  .rh-ol{margin:0;padding-left:22px;font-size:1.4rem;line-height:1.45}.rh-ol li{margin:4px 0}
-  .rh-p{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--line);font-size:1.35rem}.rh-p b{white-space:nowrap}
-  .rh-sub{margin:10px 0 2px;font-size:1.1rem;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#8a8986}
-  .rh-ck{display:flex;align-items:center;gap:10px;width:100%;margin-top:8px;border:1.5px solid var(--line);background:#fff;border-radius:12px;padding:11px 12px;font:inherit;font-size:1.45rem;color:var(--ink);text-align:left;cursor:pointer}
-  .rh-ck i{flex:none;width:22px;height:22px;border-radius:6px;border:2px solid #b9b6b0;display:grid;place-items:center;font-style:normal;font-size:1.4rem;color:#fff}
-  .rh-ck.on{border-color:#0f6e74}.rh-ck.on i{background:#0f6e74;border-color:#0f6e74}
-  .rh-fz{position:relative;margin-top:8px;border:1.5px dashed #b9b6b0;border-radius:14px;background:#fcfbf8;height:170px;touch-action:none}
-  .rh-fz canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair}
-  .rh-fz p{position:absolute;left:0;right:0;bottom:12px;margin:0;text-align:center;color:#b9b6b0;font-size:1.3rem;pointer-events:none;border-top:1px solid #dedad3;margin:0 18px;padding-top:6px}
-  .rh-fz.listo p{display:none}
-  .rh-img{display:block;width:100%;max-height:170px;object-fit:contain;margin-top:8px;border-bottom:1px solid #2C2C2B}
-  .rh-pie{font-size:1.25rem;color:#6d6c68;margin:6px 0 0}
+  .rn-tx .rn-fh{color:#b5662b;font-weight:600}
+  .rn-hj svg{width:18px;height:18px;vertical-align:-3px}
   .rn-hj{border:1.5px solid #0f6e74;background:#fff;color:#0f6e74;border-radius:999px;font:inherit;font-weight:700;font-size:1.35rem;padding:10px 14px;cursor:pointer;white-space:nowrap}
   `;
   let auth = null, R = null, N = null, cargando = null, alCambiar = () => {}, elR = null, elN = null, tabN = 'aviso', verListas = false, verDev = false, nueva = null, CL = [];
@@ -269,11 +253,11 @@
       <div class='rn-top'><div class='rn-ic'>${x.tablas ? `<i>${ICO.tabla}${x.tablas > 1 ? `<b>${x.tablas}</b>` : ''}</i>` : ''}${x.fibras ? `<i class='fib'>${ICO.tabla}${x.fibras > 1 ? `<b>${x.fibras}</b>` : ''}</i>` : ''}${x.trajes ? `<i>${ICO.traje}${x.trajes > 1 ? `<b>${x.trajes}</b>` : ''}</i>` : ''}</div>
         <div class='rn-tx'><b>${esc(x.nombre)}</b><small>${esc(queEs(x))} · ${tiempoT(x.tiempo, diasDe(x))}</small>
           <small>${x.devuelta ? 'Salió ' + esc(x.hora) + ' · volvió ' + esc(x.devueltaHora) : (x.fecha === hoy() ? 'Salió hoy ' + esc(x.hora) + (x.tiempo === 'dia' ? '' : hace(x.fecha, x.hora)) : 'Salió ' + fechaC(x.fecha) + ' ' + esc(x.hora)) + (x.tiempo === 'dia' ? ' · vuelve ' + vuelveT(vuelve(x.fecha, x.hora, x)) : '')}${x.por ? ' · anotó ' + esc(x.por) : ''}</small>
-          ${x.nota ? `<small class='rn-nt'>${esc(x.nota)}</small>` : ''}</div>
+          ${x.nota ? `<small class='rn-nt'>${esc(x.nota)}</small>` : ''}${!x.firmada && !x.devuelta ? `<small class='rn-fh'>Falta aceptar la hoja</small>` : ''}</div>
         ${t ? `<span class='rn-tag tarde'>No ha vuelto</span>` : debe(x) ? `<span class='rn-tag debe'>${x.pago === 'Link de pago' ? 'Esperando pago' : 'Falta pagar'}</span>` : `<span class='rn-tag'>${esc(pagoT(x.pago))}${x.monto + (x.aparte || 0) ? ' ' + clp(x.monto + (x.aparte || 0)) : ''}</span>`}</div>
-      ${x.devuelta ? `<div class='rn-acc'>${x.firmada ? `<button class='rn-lk' data-verhoja='${esc(x.id)}'>Ver hoja firmada</button>` : ''}<button class='rn-lk' data-op='deshacer' data-id='${esc(x.id)}'>No ha vuelto (deshacer)</button></div>`
-        : `<div class='rn-acc'><button class='rn-vol' data-op='devuelta' data-id='${esc(x.id)}'>${ICO.ok}Volvió</button>${debe(x) ? `<button class='rn-pg' data-pagar='${esc(x.id)}'>Pagó</button>` : ''}${x.firmada ? '' : `<button class='rn-hj' data-firmar='${esc(x.id)}'>Firmar hoja</button>`}${wl ? `<a class='rn-wa' href='https://wa.me/${wl}?text=${msg}' target='_blank' rel='noopener' aria-label='WhatsApp'>${ICO.wa}</a>` : ''}</div>
-          <div class='rn-acc' style='margin-top:4px'>${x.firmada ? `<button class='rn-lk' data-verhoja='${esc(x.id)}'>Ver hoja firmada</button>` : ''}${x.pago !== 'Link de pago' ? `<button class='rn-lk' data-editar='${esc(x.id)}'>Editar</button>` : ''}<button class='rn-lk rojo' data-op='borrar' data-id='${esc(x.id)}'>Borrar (me equivoqué)</button></div>`}
+      ${x.devuelta ? `<div class='rn-acc'>${x.firmada ? `<button class='rn-lk' data-verhoja='${esc(x.id)}'>Ver hoja aceptada</button>` : ''}<button class='rn-lk' data-op='deshacer' data-id='${esc(x.id)}'>No ha vuelto (deshacer)</button></div>`
+        : `<div class='rn-acc'><button class='rn-vol' data-op='devuelta' data-id='${esc(x.id)}'>${ICO.ok}Volvió</button>${debe(x) ? `<button class='rn-pg' data-pagar='${esc(x.id)}'>Pagó</button>` : ''}${x.firmada ? '' : `<button class='rn-hj' data-firmar='${esc(x.id)}'>Hoja de renta</button>`}${wl ? `<a class='rn-wa' href='https://wa.me/${wl}?text=${msg}' target='_blank' rel='noopener' aria-label='WhatsApp'>${ICO.wa}</a>` : ''}</div>
+          <div class='rn-acc' style='margin-top:4px'>${x.firmada ? `<button class='rn-lk' data-verhoja='${esc(x.id)}'>Ver hoja aceptada</button>` : ''}${x.pago !== 'Link de pago' ? `<button class='rn-lk' data-editar='${esc(x.id)}'>Editar</button>` : ''}<button class='rn-lk rojo' data-op='borrar' data-id='${esc(x.id)}'>Borrar (me equivoqué)</button></div>`}
     </div>`;
   }
   // Links de pago esperando (y los pagados de hoy)
@@ -436,7 +420,7 @@
         try {
           ponerR(await post(Object.assign({ accion: 'rentas', op: x ? 'editar' : 'nueva' }, nueva, { monto: String(monto()) }))); guardarCache(); pintar(); alCambiar();
           if (x) { listo = true; return w.remove(); }
-          if (R && R.nuevo && R.rentas.some(y => y.id === R.nuevo)) { listo = true; w.remove(); return firmarHoja([R.nuevo]); } // Isidora (6-12): al guardar, la hoja para que el cliente firme
+          if (R && R.nuevo && R.rentas.some(y => y.id === R.nuevo)) { listo = true; w.remove(); return firmarHoja([R.nuevo]); } // Isidora (6-12): al guardar, la hoja para que el cliente la acepte
           hecho();
         } catch (x) { b.disabled = false; pie(); er.textContent = x.message; er.scrollIntoView({ block: 'center' }); }
       }
@@ -444,85 +428,56 @@
   }
 
   // ---------- Hoja de renta (Isidora 6-12) ----------
-  // Al guardar una renta aparece la hoja con sus datos: el cliente pone su RUT o pasaporte, lee y firma con el dedo.
-  // La firma queda guardada con la renta (botón "Ver hoja firmada"). Si no se puede en el momento, la tarjeta muestra "Firmar hoja".
-  const HOJA0 = { declaro: [], danos: [], nueva: [] };
-  const hojaTxt = () => (R && R.hoja) || HOJA0;
-  const FIBRAS = ['Fibra 6 pies', 'Fibra 7 pies', 'Longboard'];
-  const precios = h => `<p class='rh-t'>Si se daña o se pierde</p>${(h.danos || []).map(([t, m]) => `<div class='rh-p'><span>${esc(t)}</span><b>${clp(m)}</b></div>`).join('')}
-      <p class='rh-sub'>Tabla quebrada o perdida: valor de una tabla nueva</p>${(h.nueva || []).map(([t, m]) => `<div class='rh-p'><span>${esc(t)}</span><b>${clp(m)}</b></div>`).join('')}`;
-  const declaro = h => `<p class='rh-t'>Declaro que</p><ol class='rh-ol'>${(h.declaro || []).map(t => `<li>${esc(t)}</li>`).join('')}</ol>`;
+  // Al guardar una renta aparece la hoja (renta/hoja.js, la misma que ve el cliente con el link). El cliente pone su RUT o pasaporte,
+  // lee y marca "Acepto" (sin firma con el dedo). Se puede hacer en el celular de recepción o mandarle el link por WhatsApp.
+  // Mientras no la acepte, la tarjeta dice "Falta aceptar la hoja".
+  async function linkHoja(id) { return (await post({ accion: 'rentas', op: 'linkhoja', id })).link; }
+  async function mandarLink(x, como, b) {
+    const t = b.innerHTML; b.disabled = true;
+    try {
+      const l = await linkHoja(x.id), msg = 'Hola ' + x.nombre.split(' ')[0] + ', antes de entregarte el equipo de Storm lee y acepta la hoja de renta aquí: ' + l;
+      if (como === 'wa') { const n = wa(x.telefono); window.open(n ? 'https://wa.me/' + n + '?text=' + encodeURIComponent(msg) : 'https://wa.me/?text=' + encodeURIComponent(msg), '_blank'); }
+      else { await (navigator.clipboard ? navigator.clipboard.writeText(l) : Promise.reject()).catch(() => prompt('Copia el link:', l)); b.textContent = '✓ Copiado'; setTimeout(() => { b.innerHTML = t; }, 1800); }
+    } catch (y) { alert(y.message); } finally { b.disabled = false; }
+  }
   function firmarHoja(cola) {
     const id = cola[0], x = R && R.rentas.find(y => y.id === id); if (!x) return;
-    const h = hojaTxt(), f = { doc: '', tel: x.telefono || '', fib: [], talla: '', carnet: x.tiempo === 'dia' };
     const w = document.createElement('div'); w.className = 'rn-f'; document.body.appendChild(w);
-    let trazos = 0, enviando = false;
-    const equipo = () => [x.tablas ? x.tablas + ' × Tabla soft' : '', x.fibras ? x.fibras + ' × ' + (f.fib.length ? f.fib.join(', ') : 'Tabla de fibra') : '', x.trajes ? x.trajes + ' × Traje' + (f.talla.trim() ? ', talla ' + f.talla.trim().toUpperCase() : '') : ''].filter(Boolean);
-    const falta = () => f.doc.replace(/[^0-9a-z]/gi, '').length < 5 ? 'Escribe tu RUT o pasaporte' : x.fibras && !f.fib.length ? 'Elige qué tabla de fibra' : !trazos ? 'Firma con el dedo' : '';
-    const cerrar = () => { if (!enviando && (trazos || f.doc) && !confirm('¿Salir sin firmar? La renta queda guardada y se puede firmar después.')) return; w.remove(); };
+    let listo = false;
     w.innerHTML = `<div class='rn-cart'><div class='rn-ch2 solo'><h2>Hoja de renta</h2><button class='rn-x' aria-label='Cerrar'>✕</button></div><div class='rn-cb'>
-      <p class='rn-vu' style='margin:10px 0 0;color:#6d6c68;font-weight:400'>Pásale el celular o la tablet al cliente para que lea y firme.</p>
-      <p class='rh-t'>Datos</p><div class='rh-d'><span>Nombre</span><b>${esc(x.nombre)}</b><span>Fecha</span><b>${fechaC(x.fecha)} · ${esc(x.hora)}</b></div>
-      <input id='rh-doc' class='rn-in' placeholder='RUT o pasaporte' autocomplete='off' autocapitalize='characters'>
-      <input id='rh-tel' class='rn-in' placeholder='Teléfono' inputmode='tel' autocomplete='off' value='${esc(f.tel)}'>
-      <p class='rh-t'>Equipo que recibo</p><ul class='rh-eq'>
-        ${x.tablas ? `<li>${x.tablas} × Tabla soft</li>` : ''}
-        ${x.fibras ? `<li>${x.fibras} × Tabla de fibra<div class='rn-ch' id='rh-fib'>${FIBRAS.map(t => `<button data-fib='${t}'>${t}</button>`).join('')}</div></li>` : ''}
-        ${x.trajes ? `<li>${x.trajes} × Traje<input id='rh-talla' class='rn-in' placeholder='Talla (ej: M)' autocomplete='off' autocapitalize='characters'></li>` : ''}
-        <li style='color:#6d6c68'>${tiempoT(x.tiempo, diasDe(x))}${x.tiempo === 'dia' ? ' · vuelve ' + vuelveT(vuelve(x.fecha, x.hora, x)) : ''}</li></ul>
-      <button class='rh-ck${f.carnet ? ' on' : ''}' data-carnet><i>✓</i>Dejo mi carnet</button>
-      ${declaro(h)}${precios(h)}
-      <p class='rh-t'>Firma del cliente</p>
-      <div class='rh-fz'><canvas></canvas><p>Firma aquí con el dedo</p></div>
-      <button class='rn-lk' data-limpiar style='display:block;margin:4px auto 0'>Borrar firma</button>
-      <p class='rn-err'></p>
-      <button class='rn-lk' data-despues style='display:block;margin:2px auto 0;color:#8a8986'>Firmar después</button>
+      <p class='rn-vu' style='margin:10px 0 0;color:#6d6c68;font-weight:400'>Pásale el celular al cliente para que la lea y acepte, o mándale el link a su celular:</p>
+      <div class='rn-acc' style='margin-top:8px'><button class='rn-hj' data-lwa>${ICO.wa} WhatsApp</button><button class='rn-hj' data-lcp>Copiar link</button></div>
+      <div class='rh-cuerpo'></div><p class='rn-err'></p>
+      <button class='rn-lk' data-despues style='display:block;margin:2px auto 0;color:#8a8986'>Después</button>
       </div><div class='rn-cf'></div></div>`;
-    const q = s => w.querySelector(s), cv = q('canvas'), fz = q('.rh-fz'), cf = q('.rn-cf');
-    const pie = () => { const m = falta(); cf.innerHTML = `<div class='rn-tt'><small>${esc(m || 'Al firmar acepto lo de arriba')}</small><b style='font-size:1.6rem'>${esc(x.nombre.split(' ')[0])}</b></div><button class='rn-go' data-firmar ${m ? 'disabled' : ''}>Firmar</button>`; };
-    q('#rh-doc').oninput = e => { f.doc = e.target.value; pie(); };
-    q('#rh-tel').oninput = e => { f.tel = e.target.value; };
-    if (q('#rh-talla')) q('#rh-talla').oninput = e => { f.talla = e.target.value; };
-    // Firma con el dedo (o el mouse en el computador)
-    const ctx = cv.getContext('2d'); let ult = null;
-    const ajustar = () => { const r = cv.getBoundingClientRect(), k = window.devicePixelRatio || 1; cv.width = Math.round(r.width * k); cv.height = Math.round(r.height * k); ctx.setTransform(k, 0, 0, k, 0, 0); ctx.lineWidth = 2.4; ctx.lineCap = ctx.lineJoin = 'round'; ctx.strokeStyle = '#1d2a44'; trazos = 0; fz.classList.remove('listo'); };
-    const pt = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
-    cv.onpointerdown = e => { e.preventDefault(); cv.setPointerCapture(e.pointerId); ult = pt(e); ctx.beginPath(); ctx.arc(ult[0], ult[1], 1.1, 0, 7); ctx.fillStyle = ctx.strokeStyle; ctx.fill(); };
-    cv.onpointermove = e => { if (!ult) return; e.preventDefault(); const p = pt(e); ctx.beginPath(); ctx.moveTo(ult[0], ult[1]); ctx.lineTo(p[0], p[1]); ctx.stroke(); ult = p; };
-    cv.onpointerup = cv.onpointercancel = () => { if (!ult) return; ult = null; trazos++; fz.classList.add('listo'); pie(); };
-    requestAnimationFrame(ajustar); pie();
-    const png = () => { const o = document.createElement('canvas'), r = cv.getBoundingClientRect(), k = Math.min(2, 700 / r.width); o.width = Math.round(r.width * k); o.height = Math.round(r.height * k); const c = o.getContext('2d'); c.drawImage(cv, 0, 0, o.width, o.height); return o.toDataURL('image/png'); };
+    const cf = w.querySelector('.rn-cf'), er = w.querySelector('.rn-err');
+    const pie = () => { const m = H.falta(); cf.innerHTML = `<div class='rn-tt'><small>${esc(m || 'Listo para guardar')}</small><b style='font-size:1.6rem'>${esc(x.nombre.split(' ')[0])}</b></div><button class='rn-go' data-guardar ${m ? 'disabled' : ''}>Guardar</button>`; };
+    const H = StormHoja.montar(w.querySelector('.rh-cuerpo'), x, (R && R.hoja) || {}, () => pie()); pie();
+    const siguiente = () => { const resto = cola.slice(1); if (resto.length) firmarHoja(resto); };
     function fin() {
-      enviando = true; const resto = cola.slice(1), sig = resto.length && R.rentas.find(y => y.id === resto[0]);
-      w.innerHTML = `<div class='rn-cart rn-ok2'><div class='rn-cb'><div class='rn-big'>✓</div><h2>Hoja firmada</h2><p>${esc(x.nombre)}</p><p class='rn-res' style='text-align:center'>${esc(equipo().join(' · '))}${f.carnet ? ' · dejó carnet' : ''}<br>Ya puedes entregar el equipo.</p></div><div class='rn-cf'><button class='rn-go' data-fin>${sig ? 'Siguiente hoja: ' + esc(sig.nombre.split(' ')[0]) : 'Listo'}</button></div></div>`;
-      w.onclick = e => { if (e.target === w || e.target.closest('[data-fin]')) { w.remove(); if (sig) firmarHoja(resto); } };
+      listo = true; const resto = cola.slice(1), sig = resto.length && R.rentas.find(y => y.id === resto[0]);
+      w.innerHTML = `<div class='rn-cart rn-ok2'><div class='rn-cb'><div class='rn-big'>✓</div><h2>Hoja aceptada</h2><p>${esc(x.nombre)}</p><p class='rn-res' style='text-align:center'>${esc(H.equipo().join(' · '))}${H.carnet() ? ' · dejó carnet' : ''}<br>Ya puedes entregar el equipo.</p></div><div class='rn-cf'><button class='rn-go' data-fin>${sig ? 'Siguiente hoja: ' + esc(sig.nombre.split(' ')[0]) : 'Listo'}</button></div></div>`;
+      w.onclick = e => { if (e.target === w || e.target.closest('[data-fin]')) { w.remove(); siguiente(); } };
     }
     w.onclick = async e => {
-      if (e.target === w || e.target.closest('.rn-x')) return cerrar();
+      if (e.target === w || e.target.closest('.rn-x')) { if (!listo && H.empezada() && !confirm('¿Salir sin guardar la hoja? La renta queda guardada.')) return; w.remove(); return siguiente(); }
       const b = e.target.closest('button'); if (!b || b.disabled) return;
-      if (b.dataset.fib) { f.fib = f.fib.includes(b.dataset.fib) ? f.fib.filter(t => t !== b.dataset.fib) : (x.fibras > 1 ? f.fib.concat(b.dataset.fib) : [b.dataset.fib]); w.querySelectorAll('[data-fib]').forEach(y => y.classList.toggle('on', f.fib.includes(y.dataset.fib))); return pie(); }
-      if (b.dataset.carnet !== undefined) { f.carnet = !f.carnet; return b.classList.toggle('on', f.carnet); }
-      if (b.dataset.limpiar !== undefined) { ctx.clearRect(0, 0, cv.width, cv.height); trazos = 0; fz.classList.remove('listo'); return pie(); }
-      if (b.dataset.despues !== undefined) { w.remove(); const resto = cola.slice(1); if (resto.length) firmarHoja(resto); return; }
-      if (b.dataset.firmar !== undefined) {
-        const er = q('.rn-err'), m = falta(); if (m) { er.textContent = m + '.'; return; }
+      if (b.dataset.lwa !== undefined) return mandarLink(x, 'wa', b);
+      if (b.dataset.lcp !== undefined) return mandarLink(x, 'copiar', b);
+      if (b.dataset.despues !== undefined) { w.remove(); return siguiente(); }
+      if (b.dataset.guardar !== undefined) {
+        const m = H.falta(); if (m) { er.textContent = m + '.'; return; }
         b.disabled = true; b.textContent = 'Guardando…'; er.textContent = '';
-        try { ponerR(await post({ accion: 'rentas', op: 'firmar', id: x.id, documento: f.doc.trim().toUpperCase(), telefono: f.tel.trim(), carnet: f.carnet, equipo: equipo(), trazo: png() })); guardarCache(); pintar(); alCambiar(); fin(); }
-        catch (y) { b.disabled = false; b.textContent = 'Firmar'; er.textContent = y.message; er.scrollIntoView({ block: 'center' }); }
+        try { ponerR(await post(Object.assign({ accion: 'rentas', op: 'firmar', id: x.id }, H.datos()))); guardarCache(); pintar(); alCambiar(); fin(); }
+        catch (y) { b.disabled = false; b.textContent = 'Guardar'; er.textContent = y.message; er.scrollIntoView({ block: 'center' }); }
       }
     };
-    window.addEventListener('resize', function rs() { if (!w.isConnected) return window.removeEventListener('resize', rs); if (!trazos) ajustar(); });
   }
   async function verHoja(id, btn) {
     const t = btn && btn.textContent; if (btn) { btn.disabled = true; btn.textContent = 'Abriendo…'; }
     let H; try { H = (await post({ accion: 'rentas', op: 'hoja', id })).hoja; } catch (y) { alert(y.message); return; } finally { if (btn) { btn.disabled = false; btn.textContent = t; } }
-    const x = (R && R.rentas.find(y => y.id === id)) || {}, h = H.texto || HOJA0;
-    const w = hoja(`<h2>Hoja de renta</h2>
-      <p class='rh-t'>Datos</p><div class='rh-d'><span>Nombre</span><b>${esc(x.nombre || '')}</b><span>RUT o pasaporte</span><b>${esc(H.documento)}</b>${H.telefono ? `<span>Teléfono</span><b>${esc(H.telefono)}</b>` : ''}<span>Fecha</span><b>${fechaC(H.firmada.fecha)} · ${esc(H.firmada.hora)}</b></div>
-      <p class='rh-t'>Equipo que recibo</p><ul class='rh-eq'>${H.equipo.split(' · ').map(e => `<li>${esc(e)}</li>`).join('')}<li>${H.carnet ? '☑ Dejó su carnet' : '☐ No dejó carnet'}</li></ul>
-      ${declaro(h)}${precios(h)}
-      <p class='rh-t'>Firma del cliente</p><img class='rh-img' src='${esc(H.firma)}' alt='Firma de ${esc(x.nombre || 'el cliente')}'>
-      <p class='rh-pie'>Firmó ${fechaC(H.firmada.fecha)} a las ${esc(H.firmada.hora)}${H.por ? ' · atendió ' + esc(H.por) : ''}</p>`);
+    const x = (R && R.rentas.find(y => y.id === id)) || {};
+    const w = hoja(`<h2>Hoja de renta</h2>${StormHoja.vista(H, x.nombre)}`);
     w.onclick = e => { if (e.target === w || e.target.closest('.rn-x')) w.remove(); };
   }
 
@@ -630,7 +585,7 @@
         w.querySelectorAll('button').forEach(x => x.disabled = true); b.innerHTML = 'Guardando…';
         v.totalOk = total(); v.resOk = resumen();
         try { ponerR(await post(Object.assign({ accion: 'tienda', op: 'venta', pago: b.dataset.pg }, base()))); guardarCache(); pintar(); alCambiar();
-          const nv = ((R && R.nuevas) || []).filter(id => R.rentas.some(y => y.id === id)); // rentas nuevas del cobro: cada cliente firma su hoja
+          const nv = ((R && R.nuevas) || []).filter(id => R.rentas.some(y => y.id === id)); // rentas nuevas del cobro: cada cliente acepta su hoja
           if (nv.length) { v.paso = 'listo'; w.remove(); return firmarHoja(nv); }
           listo(pagoT(b.dataset.pg)); }
         catch (x) { pago(x.message); }

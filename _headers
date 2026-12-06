@@ -18,3 +18,5 @@
   Cache-Control: no-cache
 /pagar/*
   Cache-Control: no-cache
+/renta/*
+  Cache-Control: no-cache
