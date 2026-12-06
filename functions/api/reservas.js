@@ -390,11 +390,16 @@ function repartirPago(a, tar, personas, menores, ninos, ins, pagoManual) {
   return out;
 }
 /** Pago por instructor escrito a mano antes (o null si se calculó con la tabla) */
-const manualDe = p => { if (!p || !p._manual) return null; const v = Object.keys(p).filter(k => k !== '_manual').map(k => Number(p[k]) || 0); return v.length ? v[0] : null; };
-const sumaPagos = p => Object.keys(p).filter(k => k !== '_manual').reduce((t, k) => t + (Number(p[k]) || 0), 0);
-/** Pagos por instructor de una reserva guardada (las antiguas sin detalle se reparten igual). */
-function pagosDe(r) {
-  try { const p = JSON.parse(r.pagos || 'null'); if (p) { delete p._manual; return p; } } catch (_) {}
+const manualDe = p => { if (!p || !p._manual) return null; const v = Object.keys(p).filter(k => k[0] !== '_').map(k => Number(p[k]) || 0); return v.length ? v[0] : null; };
+const sumaPagos = p => Object.keys(p).filter(k => k[0] !== '_').reduce((t, k) => t + (Number(p[k]) || 0), 0) + Object.values(p._ayudantes || {}).reduce((t, v) => t + (Number(v) || 0), 0);
+/** Ayudantes de una clase (Isidora 6-12): { nombre: pago }. Van dentro de "pagos" con la llave _ayudantes, así cuentan en pagos y Finanzas. */
+const PAGO_AYUDANTE = 10000;
+function ayudantesDe(r) { try { const p = JSON.parse(r.pagos || 'null'); return p && p._ayudantes && typeof p._ayudantes === 'object' ? p._ayudantes : {}; } catch (_) { return {}; } }
+/** Quienes ocupan el horario de la clase: instructores y ayudantes. */
+const enClase = r => { const l = parseLista(r.instructores); return l.concat(Object.keys(ayudantesDe(r)).filter(n => !l.includes(n))); };
+/** Pagos por persona de una reserva guardada, con sus ayudantes (las antiguas sin detalle se reparten igual). conAy = false: solo instructores. */
+function pagosDe(r, conAy = true) {
+  try { const p = JSON.parse(r.pagos || 'null'); if (p) { const ay = p._ayudantes || {}; delete p._manual; delete p._ayudantes; if (conAy) Object.keys(ay).forEach(n => p[n] = (p[n] || 0) + (Number(ay[n]) || 0)); return p; } } catch (_) {}
   const l = parseLista(r.instructores), o = {}; l.forEach(i => o[i] = Math.round((r.pago_instructor || 0) / Math.max(1, l.length))); return o;
 }
 
@@ -600,7 +605,7 @@ async function confirmar(env, r, monto, ctx, hermana) {
   const ch = await db.prepare("UPDATE reservas SET estado = 'pagada' WHERE ref = ? AND estado IN ('pendiente', 'vencida')").bind(r.ref).run();
   if (!ch.meta || !ch.meta.changes) return (await db.prepare('SELECT estado FROM reservas WHERE ref = ?').bind(r.ref).first() || {}).estado;
   // Deja fijos los bloques; si se habían liberado (pagó muy tarde), los vuelve a tomar.
-  const ins = parseLista(r.instructores), bl = bloquesDe(r.hora, durDe(a, r));
+  const ins = enClase(r), bl = bloquesDe(r.hora, durDe(a, r));
   const tiene = await db.prepare('SELECT COUNT(*) AS n FROM bloques WHERE ref = ?').bind(r.ref).first();
   if ((tiene && tiene.n) === ins.length * bl.length) await db.prepare('UPDATE bloques SET hasta = 0 WHERE ref = ?').bind(r.ref).run();
   else {
@@ -926,8 +931,8 @@ async function quien(env, d) {
   throw err('Tu correo no está en la Escuela. Pídele a Isidora que lo agregue en Agenda Storm > Ajustes.');
 }
 const anotar = (db, q, que) => db.prepare('INSERT INTO registro (ms, quien, que) VALUES (?, ?, ?)').bind(Date.now(), q.email, que).run();
-const filaPanel = (r, admin) => ({ ref: r.ref, estado: r.estado, fecha: r.fecha, hora: r.hora, personas: r.personas, menores: r.menores, ninos: r.ninos || 0, duracion: Number(r.duracion) || 0, nivel: r.nivel || '', fichasPapel: !!r.fichas_papel, instructores: parseLista(r.instructores),
-  nombre: r.nombre, telefono: r.telefono, comentario: r.comentario, nota: r.nota, ...(admin ? { pack: r.pack || '', correo: r.correo, total: r.total, pagoInstructor: r.pago_instructor, pagos: pagosDe(r), medio: r.medio, creada: r.creada, linkPago: r.estado === 'pendiente' ? linkStorm(r.link_pago) : '', saldos: saldosDe(r) } : {}) });
+const filaPanel = (r, admin) => ({ ref: r.ref, estado: r.estado, fecha: r.fecha, hora: r.hora, personas: r.personas, menores: r.menores, ninos: r.ninos || 0, duracion: Number(r.duracion) || 0, nivel: r.nivel || '', fichasPapel: !!r.fichas_papel, instructores: parseLista(r.instructores), ayudantes: Object.keys(ayudantesDe(r)),
+  nombre: r.nombre, telefono: r.telefono, comentario: r.comentario, nota: r.nota, ...(admin ? { pack: r.pack || '', correo: r.correo, total: r.total, pagoInstructor: r.pago_instructor, pagos: pagosDe(r, false), pagoAyudantes: ayudantesDe(r), medio: r.medio, creada: r.creada, linkPago: r.estado === 'pendiente' ? linkStorm(r.link_pago) : '', saldos: saldosDe(r) } : {}) });
 
 async function panel(env, q) {
   const db = env.DB, a = await ajustes(db), hoy = ahoraChile().fecha, admin = q.rol === 'admin', todo = admin || q.rol === 'recepcion';
@@ -945,7 +950,7 @@ async function panel(env, q) {
   const fichasPor = {}; fic.results.forEach(f => (fichasPor[f.ref] = fichasPor[f.ref] || []).push(f.nombre));
   const guardadas = new Set((await db.prepare('SELECT DISTINCT ref FROM bloques WHERE hasta > 0').all()).results.map(x => x.ref));
   let reservas = res.results.filter(r => r.estado !== 'pendiente' || guardadas.has(r.ref) || aMano(r));
-  if (!todo) reservas = reservas.filter(r => parseLista(r.instructores).includes(q.yo));
+  if (!todo) reservas = reservas.filter(r => enClase(r).includes(q.yo));
   const out = { ok: true, rol: q.rol, yo: q.yo, hoy, duracion: a.duracion, horarios: a.horarios,
     instructores: ins.map(i => ({ nombre: i.nombre, activo: !!i.activo, ...(admin ? { correo: i.correo, telefono: i.telefono, rut: i.rut, tarifas: (() => { try { return JSON.parse(i.tarifas || 'null'); } catch (_) { return null; } })() } : {}) })),
     semana: sem.results.map(s => ({ instructor: s.instructor, dia: s.dia, horas: parseLista(s.horas) })).filter(s => todo || s.instructor === q.yo),
@@ -1841,9 +1846,12 @@ async function editar(env, q, d, ctx) {
   const estadoNuevo = r.estado === 'revisar' && /instructor/.test(r.nota) ? 'pagada' : r.estado;
   let viejo = null; try { viejo = JSON.parse(r.pagos || 'null'); } catch (_) {}
   const pagos = repartirPago(a, await tarifas(db), r.personas, r.menores, r.ninos || 0, ins, manualDe(viejo));
+  const ay = Object.assign({}, (viejo || {})._ayudantes || {}); ins.forEach(i => delete ay[i]); // si el ayudante pasa a instructor, queda solo como instructor
+  if (Object.keys(ay).length) pagos._ayudantes = ay;
+  Object.keys(ay).forEach(i => bloquesDe(hora, durDe(a, r)).forEach(b => st.push(db.prepare('INSERT INTO bloques (instructor, fecha, hora, ref, hasta) VALUES (?, ?, ?, ?, ?)').bind(i, fecha, b, r.ref, fijo))));
   st.push(db.prepare('UPDATE reservas SET fecha = ?, hora = ?, instructores = ?, estado = ?, pagos = ?, pago_instructor = ?, recordatorio = CASE WHEN fecha = ? THEN recordatorio ELSE 0 END WHERE ref = ?').bind(fecha, hora, JSON.stringify(ins), estadoNuevo, JSON.stringify(pagos), sumaPagos(pagos), fecha, r.ref));
   try { await db.batch(st); }
-  catch (x) { if (/UNIQUE|constraint/i.test(String(x.message))) throw err('Ese instructor ya tiene otra clase a esa hora.'); throw x; }
+  catch (x) { if (/UNIQUE|constraint/i.test(String(x.message))) throw err(Object.keys(ay).length ? 'Ese instructor o el ayudante ya tiene otra clase a esa hora.' : 'Ese instructor ya tiene otra clase a esa hora.'); throw x; }
   await anotar(db, q, 'editar ' + r.ref + ' → ' + fecha + ' ' + hora + ' ' + ins.join(', '));
   if (r.estado === 'pagada' || r.estado === 'revisar') {
     const antes = parseLista(r.instructores), nuevos = ins.filter(i => !antes.includes(i)), salen = antes.filter(i => !ins.includes(i));
@@ -1875,6 +1883,7 @@ async function datos(env, q, d) {
   // pago: si lo escribió ahora, ese; si lo había escrito antes, se mantiene; si no, la tabla
   const pagoManual = d.pagoInstructor !== undefined ? (d.pagoInstructor === '' ? null : num(d.pagoInstructor)) : (manualDe(viejo));
   const pagos = repartirPago(a, await tarifas(db), personas, menores, r.ninos || 0, ins, pagoManual);
+  if (viejo && viejo._ayudantes && Object.keys(viejo._ayudantes).length) pagos._ayudantes = viejo._ayudantes;
   // Esperando pago y anotan cómo pagó (POS, transferencia, efectivo, factura): queda pagada al tiro y con el horario fijo.
   // Clase ya pagada y sube el total (sumaron personas): la diferencia queda por cobrar aparte, sin tocar el pago original.
   // Se recalcula cada vez: lo ya pagado (pago original + diferencias cobradas) se compara con el total nuevo.
@@ -1899,7 +1908,7 @@ async function datos(env, q, d) {
   if (dur !== (Number(r.duracion) || 0)) {
     const fijo = pagaAhora || r.estado === 'pagada' || r.estado === 'revisar' || aMano(r) ? 0 : Date.now() + a.retencionMin * 60000;
     st.push(db.prepare('DELETE FROM bloques WHERE ref = ?').bind(r.ref));
-    ins.forEach(i => bloquesDe(r.hora, dur || a.duracion).forEach(b => st.push(db.prepare('INSERT INTO bloques (instructor, fecha, hora, ref, hasta) VALUES (?, ?, ?, ?, ?)').bind(i, r.fecha, b, r.ref, fijo))));
+    enClase(r).forEach(i => bloquesDe(r.hora, dur || a.duracion).forEach(b => st.push(db.prepare('INSERT INTO bloques (instructor, fecha, hora, ref, hasta) VALUES (?, ?, ?, ?, ?)').bind(i, r.fecha, b, r.ref, fijo))));
   }
   st.push(db.prepare('UPDATE reservas SET nombre = ?, telefono = ?, correo = ?, comentario = ?, personas = ?, menores = ?, total = ?, medio = ?, duracion = ?, pagos = ?, pago_instructor = ?, fichas_papel = ?, saldos = ? WHERE ref = ?')
     .bind(nombre, d.telefono != null ? String(d.telefono).trim() : r.telefono, d.correo != null ? norm(d.correo) : r.correo, d.comentario != null ? String(d.comentario).trim().slice(0, 500) : r.comentario,
@@ -1910,6 +1919,41 @@ async function datos(env, q, d) {
     await linkTabla(db); for (const L of (await db.prepare("SELECT * FROM links WHERE estado = 'pendiente'").all()).results) if (partesDe(L).some(y => y.tipo === 'clase' && y.id === r.ref)) await db.prepare("UPDATE links SET estado = 'anulada' WHERE ref = ?").bind(L.ref).run();
   }
   await anotar(db, q, 'datos ' + r.ref);
+  return panel(env, q);
+}
+/** Sumar o quitar un ayudante en una clase ya reservada (Isidora 6-12): se le pagan $10.000 por la clase (un administrador puede escribir otro monto).
+ *  Puede ser alguien del equipo o cualquier persona; ocupa ese horario igual que un instructor y su pago cuenta en Pagos y en Finanzas. */
+async function ayudante(env, q, d, ctx) {
+  const db = env.DB, a = await ajustes(db);
+  const r = await db.prepare('SELECT * FROM reservas WHERE ref = ?').bind(String(d.ref || '')).first();
+  if (!r || !['pagada', 'pendiente', 'revisar'].includes(r.estado)) throw err('No encontramos la clase.');
+  const escrito = nombrePropio(d.nombre); if (escrito.length < 2) throw err('Escribe el nombre del ayudante.');
+  const equipo = (await instructores(db)).map(i => i.nombre), nombre = equipo.find(n => n.toLowerCase() === escrito.toLowerCase()) || escrito;
+  const ins = parseLista(r.instructores);
+  let p = null; try { p = JSON.parse(r.pagos || 'null'); } catch (_) {}
+  if (!p) p = pagosDe(r, false);
+  const ay = Object.assign({}, p._ayudantes || {}), st = [];
+  if (d.quitar) {
+    if (!(nombre in ay)) throw err(nombre + ' no está de ayudante en esta clase.');
+    delete ay[nombre];
+    st.push(db.prepare('DELETE FROM bloques WHERE ref = ? AND instructor = ?').bind(r.ref, nombre));
+  } else {
+    if (ins.includes(nombre)) throw err(nombre + ' ya es instructor de esta clase.');
+    if (nombre in ay) throw err(nombre + ' ya está de ayudante en esta clase.');
+    const pago = q.rol === 'admin' && d.pago != null && String(d.pago).trim() !== '' ? Math.round(Number(String(d.pago).replace(/\D/g, '')) || 0) : PAGO_AYUDANTE;
+    ay[nombre] = pago;
+    const b0 = await db.prepare('SELECT hasta FROM bloques WHERE ref = ? LIMIT 1').bind(r.ref).first();
+    bloquesDe(r.hora, durDe(a, r)).forEach(b => st.push(db.prepare('INSERT INTO bloques (instructor, fecha, hora, ref, hasta) VALUES (?, ?, ?, ?, ?)').bind(nombre, r.fecha, b, r.ref, b0 ? b0.hasta : 0)));
+  }
+  if (Object.keys(ay).length) p._ayudantes = ay; else delete p._ayudantes;
+  st.push(db.prepare('UPDATE reservas SET pagos = ?, pago_instructor = ? WHERE ref = ?').bind(JSON.stringify(p), sumaPagos(p), r.ref));
+  try { await db.batch(st); }
+  catch (x) { if (/UNIQUE|constraint/i.test(String(x.message))) throw err(nombre + ' ya tiene otra clase a esa hora.'); throw x; }
+  await anotar(db, q, (d.quitar ? 'quitar ayudante ' : 'ayudante ') + r.ref + ' ' + nombre + (d.quitar ? '' : ' ' + ay[nombre]));
+  if (equipo.includes(nombre) && r.fecha >= ahoraChile().fecha && r.estado !== 'pendiente') {
+    const cuando = diaCorto(r.fecha) + ' · ' + r.hora;
+    tarea(ctx, (async () => enviarPush(env, await correosDe(db, [nombre]), d.quitar ? 'Ya no eres ayudante en esta clase' : 'Te sumaron de ayudante 🏄', cuando + '\n' + quienClase(r), d.quitar ? undefined : r.ref))());
+  }
   return panel(env, q);
 }
 async function cancelar(env, q, d, ctx) {
@@ -2512,7 +2556,7 @@ export async function onRequest(context) {
     if (acc === 'verano') return json(await veranoAccion(env, q, d));
     if (acc === 'tuu-control') { if (q.rol !== 'admin') throw err('Solo administradores.'); return json(Object.assign({ ok: true }, await tuuControl(env, /^\d{4}-\d{2}$/.test(String(d.mes || '')) ? d.mes : ahoraChile().fecha.slice(0, 7)))); }
     if (acc === 'notas') return json(await notasAccion(env, q, d));
-    if (q.rol !== 'admin' && !(q.rol === 'recepcion' && ['editar', 'cancelar', 'datos', 'manual', 'saldo', 'pack', 'cobrar-clases'].includes(acc))) throw err('Solo un administrador puede hacer esto.');
+    if (q.rol !== 'admin' && !(q.rol === 'recepcion' && ['editar', 'cancelar', 'datos', 'manual', 'saldo', 'pack', 'cobrar-clases', 'ayudante'].includes(acc))) throw err('Solo un administrador puede hacer esto.');
     if (acc === 'finanzas-mes') return json(await finanzasMes(env, d));
     if (acc === 'tuu-mes') return json(await tuuMes(env, /^\d{4}-\d{2}$/.test(String(d.mes || '')) ? d.mes : ahoraChile().fecha.slice(0, 7), d.forzar));
     if (acc === 'caja') return json(await cajaAccion(env, q, d));
@@ -2523,6 +2567,7 @@ export async function onRequest(context) {
     if (acc === 'probar-push') { if (!env.ONESIGNAL_KEY) throw err('Falta ONESIGNAL_KEY en Cloudflare.'); const r = await enviarPush(env, [q.email], 'Prueba de Agenda Storm 🌊', 'Si ves esto, las notificaciones funcionan.'); return json({ ok: true, enviado: r === true, detalle: r === true ? '' : String(r) }); }
     if (acc === 'editar') return json(await editar(env, q, d, context));
     if (acc === 'cancelar') return json(await cancelar(env, q, d, context));
+    if (acc === 'ayudante') return json(await ayudante(env, q, d, context));
     if (acc === 'datos') return json(await datos(env, q, d));
     if (acc === 'saldo') return json(await cobrarSaldo(env, q, d));
     if (acc === 'cobrar-clases') return json(await cobrarClases(env, q, d, context));

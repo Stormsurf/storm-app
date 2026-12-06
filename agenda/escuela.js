@@ -307,6 +307,8 @@
   .es-hjf{padding:12px 20px calc(14px + env(safe-area-inset-bottom))}
   .es-ed{padding-top:2px}.es-ed .es-big{margin-top:16px}.es-edp{font-size:1.35rem;color:#77756f;margin:14px 0 0;line-height:1.45}.es-ed .es-mchips{margin-top:14px}.es-ed .es-chip small{display:block;font-size:1.05rem}
   .es-big.rojo{background:#b23a26}
+  .es-ayl{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:4px 0 14px;margin-bottom:2px;border-bottom:1px solid var(--line);font-size:1.5rem}.es-ayl small{display:block;font-size:1.25rem;color:#77756f}
+  .es-ayq{border:1.5px solid var(--line);background:#fff;border-radius:999px;padding:6px 14px;font:inherit;font-size:1.3rem;font-weight:600;color:#b23a26;cursor:pointer}
   .es-no{display:block;width:100%;border:0;background:none;padding:14px;font:inherit;font-size:1.5rem;font-weight:600;color:#55544f;cursor:pointer}
   .es-ed .es-det{border-top:0;margin-top:16px;padding-top:0}
   .es-tapn{cursor:pointer}.es-tapn span{color:#a5a39f;font-weight:400}
@@ -375,7 +377,9 @@
       && (o.fecha ? o.fecha >= E.hoy && o.fecha <= hasta && dsem(o.fecha) === d : o.dia === d) && aMin(o.desde) < f && aMin(o.hasta) > ini);
     return o ? o.motivo || 'Ocupado' : ''; };
   const vacDe = inst => (E.vacaciones || []).filter(v => v.instructor === inst);
-  const reservaEn = (inst, fecha, hora) => E.reservas.find(r => r.fecha === fecha && r.instructores.includes(inst) && Math.abs(aMin(r.hora) - aMin(hora)) < E.duracion);
+  // está en la clase: como instructor o como ayudante (Isidora 6-12)
+  const va = (r, n) => r.instructores.includes(n) || (r.ayudantes || []).includes(n);
+  const reservaEn = (inst, fecha, hora) => E.reservas.find(r => r.fecha === fecha && va(r, inst) && Math.abs(aMin(r.hora) - aMin(hora)) < E.duracion);
 
   // A mano se puede anotar a cualquier hora (cada 30 min, 7:00 a 19:30), no solo los bloques de la web
   const horasMano = () => { const l = new Set(E.horarios); for (let m = 7 * 60; m <= 19 * 60 + 30; m += 30) l.add(String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0')); return [...l].sort(); };
@@ -472,11 +476,11 @@
       : `<div class='pn-stats'><div class='pn-stat pn-stat--main' style='background:#0f6e74'><small>Tus clases particulares en ${mesTxt}</small><b>${m.clases || 0}</b><em>${clp(m.pagoYo)} a pagarte</em></div></div>`;
     const pks = (E.packs || []).filter(k => k.quedan > 0 && !k.vencido);
     if (admin && pks.length && !verPasadas) h += grupo('Packs con clases', pks.map(k => `<button class='es-row' data-cliv='${esc(k.nombre)}'>${avatar(k.nombre)}<span class='es-rx'><b>${esc(k.nombre)}</b><small>${esc(packTxt(k))} · vence ${esc(fcorta(k.vence))}${k.medio === 'Por pagar' ? ' · <span style="color:#b26a00">no ha pagado</span>' : ''}</small></span><span class='es-rc'>›</span></button>`));
-    const lista = E.reservas.filter(r => verPasadas ? r.fecha < E.hoy : r.fecha >= E.hoy).filter(r => !filtroIns || r.instructores.includes(filtroIns));
+    const lista = E.reservas.filter(r => verPasadas ? r.fecha < E.hoy : r.fecha >= E.hoy).filter(r => !filtroIns || va(r, filtroIns));
     if (verPasadas) lista.reverse();
     if (admin) {
       const fut = E.reservas.filter(r => r.fecha >= E.hoy);
-      h += `<div class='es-chips' style='display:flex;flex-wrap:wrap;gap:6px 16px'><button class='es-chip${filtroIns ? '' : ' on'}' data-fi=''>Todos<small>${fut.length}</small></button>${E.instructores.filter(i => i.activo).map(i => `<button class='es-chip${filtroIns === i.nombre ? ' on' : ''}' data-fi='${esc(i.nombre)}'>${esc(i.nombre)}<small>${fut.filter(r => r.instructores.includes(i.nombre)).length}</small></button>`).join('')}</div>`;
+      h += `<div class='es-chips' style='display:flex;flex-wrap:wrap;gap:6px 16px'><button class='es-chip${filtroIns ? '' : ' on'}' data-fi=''>Todos<small>${fut.length}</small></button>${E.instructores.filter(i => i.activo).map(i => `<button class='es-chip${filtroIns === i.nombre ? ' on' : ''}' data-fi='${esc(i.nombre)}'>${esc(i.nombre)}<small>${fut.filter(r => va(r, i.nombre)).length}</small></button>`).join('')}</div>`;
     }
     // agrupadas por día (en el computador, cada día en dos columnas)
     const porDia = []; lista.forEach(r => { const u = porDia[porDia.length - 1]; if (u && u.f === r.fecha) u.l.push(r); else porDia.push({ f: r.fecha, l: [r] }); });
@@ -538,7 +542,7 @@
     const E0 = estadoDe(r), est = `<span class='es-st ${E0.c}'><i>${E0.i}</i>${esc(E0.t)}</span>`;
     return `<div class='es-r es-r--${E0.c} es-rv' data-ver='${esc(r.ref)}' role='button' tabindex='0'><div class='es-r-top'><div class='es-h'>${esc(r.hora)}<small>a ${fin(r.hora, r.duracion)}</small></div>
       <div class='es-who'><b>${esc(r.nombre)}</b><small>${gentes(r)}${admin && r.medio !== 'Pack' ? ' · ' + clp(r.total) : ''}</small>
-      <div class='es-tags'>${est}${fichasTag(r)}${r.instructores.map(i => `<span class='es-ins'>${esc(i)}</span>`).join('')}</div></div>
+      <div class='es-tags'>${est}${fichasTag(r)}${r.instructores.map(i => `<span class='es-ins'>${esc(i)}</span>`).join('')}${(r.ayudantes || []).map(i => `<span class='es-ins'>${esc(i)} · ayudante</span>`).join('')}</div></div>
       ${contacto(r)}<span class='es-rc'>›</span></div>${r.comentario ? `<p class='es-com'>${esc(r.comentario)}</p>` : ''}</div>`;
   }
   // editores de una clase (cambiar instructor, mover, datos, cancelar)
@@ -576,6 +580,18 @@
           <p class='es-edp'>Vacío = según la tabla de precios. Si cambias las personas, se recalcula solo.</p></details>
         ${pie('datos', 'Guardar cambios')}</div>`;
     }
+    if (modo === 'ayud') {
+      const ya = r.ayudantes || [], pa = r.pagoAyudantes || {}, esAdm = E.rol === 'admin';
+      return `<div class='es-caja es-ed es-ayud'>
+        ${ya.map(n => `<div class='es-ayl'><span><b>${esc(n)}</b>${esAdm ? `<small>${clp(pa[n] || 0)} por la clase</small>` : ''}</span><button class='es-ayq' data-ayq='${esc(n)}'>Quitar</button></div>`).join('')}
+        <p class='es-edp'>Toca a alguien del equipo o escribe su nombre.</p>
+        <div class='es-mchips'>${E.instructores.filter(i => i.activo && !r.instructores.includes(i.nombre) && !ya.includes(i.nombre)).map(i => {
+          const otra = reservaEn(i.nombre, r.fecha, r.hora), oc = otraCosa(i.nombre, r.fecha, r.hora), ocup = (otra && otra.ref !== r.ref) || !!oc;
+          return `<button class='es-chip' data-ays='${esc(i.nombre)}'${ocup ? ' disabled style="opacity:.4"' : ''}>${esc(i.nombre)}${ocup ? '<small>' + esc(oc || 'ocupado') + '</small>' : ''}</button>`; }).join('')}</div>
+        <label><span class='es-lb'>Nombre del ayudante</span><input class='es-in' name='ayNombre' autocomplete='off'></label>
+        ${esAdm ? `<label><span class='es-lb'>Pago por la clase</span><input class='es-in' name='ayPago' inputmode='numeric' value='10.000'></label>` : `<p class='es-edp'>Se le pagan $10.000 por la clase.</p>`}
+        ${pie('ayud', 'Sumar ayudante')}</div>`;
+    }
     if (modo === 'cancelar') return `<div class='es-caja es-ed'><p class='es-edp' style='font-size:1.5rem;color:var(--ink)'>¿Cancelar la clase de <b>${esc(r.nombre)}</b>? El horario queda libre.${r.pack ? ' La clase vuelve a su pack.' : ''}${r.medio === 'Mercado Pago' ? ' Si hay que devolver el dinero, hazlo desde Mercado Pago.' : ''}</p>${pie('cancelar', 'Sí, cancelar clase', ' rojo')}</div>`;
     return '';
   }
@@ -594,6 +610,7 @@
       fila(ICO_S.cal, esc(flarga(r.fecha)), esc(r.hora) + ' a ' + fin(r.hora, r.duracion)),
       fila(ICO_S.gente, gentes(r), ''),
       fila(ICO_S.persona, r.instructores.length === 1 ? 'Instructor' : 'Instructores', esc(r.instructores.join(', ') || 'Sin asignar')),
+      (r.ayudantes || []).length ? fila(ICO_S.gente, r.ayudantes.length === 1 ? 'Ayudante' : 'Ayudantes', esc(r.ayudantes.join(', '))) : '',
       r.comentario ? fila(ICO_S.nota, 'Comentario', esc(r.comentario)) : ''
     ]);
     if (admin) {
@@ -626,11 +643,12 @@
     }
     // clases pasadas: se pueden editar o cancelar (por ejemplo, pruebas o errores)
     if (admin && viva) {
-      if (abierta === r.ref) h += `<p class='es-gt'>${{ ins: 'Cambiar instructor', mover: 'Mover', datos: 'Editar', cancelar: 'Cancelar clase' }[modo] || ''}</p>` + editor(r);
+      if (abierta === r.ref) h += `<p class='es-gt'>${{ ins: 'Cambiar instructor', ayud: 'Ayudante', mover: 'Mover', datos: 'Editar', cancelar: 'Cancelar clase' }[modo] || ''}</p>` + editor(r);
       else h += grupo('Cambiar', [
         fila(ICO_S.nota, 'Editar datos y pago', r.pack ? 'Nombre, personas, duración' : 'Nombre, personas, total, cómo pagó', { tag: 'button', at: `data-abre='${esc(r.ref)}' data-modo='datos'` }),
         fila(ICO_S.mover, 'Mover día u hora', 'Se mantiene el instructor', { tag: 'button', at: `data-abre='${esc(r.ref)}' data-modo='mover'` }),
         fila(ICO_S.persona, 'Cambiar instructor', '', { tag: 'button', at: `data-abre='${esc(r.ref)}' data-modo='ins'` }),
+        fila(ICO_S.gente, (r.ayudantes || []).length ? 'Ayudante: ' + esc(r.ayudantes.join(', ')) : 'Sumar ayudante', (r.ayudantes || []).length ? 'Sumar otro o quitar' : 'Se le pagan $10.000 por la clase', { tag: 'button', at: `data-abre='${esc(r.ref)}' data-modo='ayud'` }),
         fila(ICO_S.borrar, 'Cancelar clase', 'El horario queda libre', { tag: 'button', at: `data-abre='${esc(r.ref)}' data-modo='cancelar'`, ic: 'mal', cl: 'rojo' })]);
     }
     return h + `</div></div>`;
@@ -975,7 +993,7 @@
     if (!diaVer) diaVer = E.hoy;
     const f = diaVer, activos = E.instructores.filter(i => i.activo).map(i => i.nombre).filter(n => admin || n === E.yo);
     const top = m => (m - D_INI) / 30 * D_ROW, alto = min => min / 30 * D_ROW;
-    const mias = E.reservas.filter(r => r.estado !== 'cancelada' && (admin || r.instructores.includes(E.yo)));
+    const mias = E.reservas.filter(r => r.estado !== 'cancelada' && (admin || va(r, E.yo)));
     const hoyN = mias.filter(r => r.fecha === E.hoy), prox = hoyN.filter(r => r.hora >= new Date().toTimeString().slice(0, 5))[0];
     const espera = mias.filter(r => r.fecha >= E.hoy && estadoDe(r).c === 'pend'), sinFicha = mias.filter(r => r.fecha >= E.hoy && r.fecha <= sumar(E.hoy, 7) && r.estado !== 'pendiente' && !r.fichasPapel && (r.fichas || []).length < r.personas);
     let h = `<div class='es-res'>
@@ -988,7 +1006,7 @@
     h += `<div class='es-dia-wrap'><div class='es-dia' style='grid-template-columns:44px repeat(${activos.length}, minmax(80px, 1fr))'>`;
     // cabecera
     h += `<div></div>` + activos.map(n => {
-      const nRes = E.reservas.filter(r => r.fecha === f && r.instructores.includes(n)).length;
+      const nRes = E.reservas.filter(r => r.fecha === f && va(r, n)).length;
       const libre = E.horarios.some(x => dispo(n, f, x) && !otraCosa(n, f, x) && !reservaEn(n, f, x));
       return `<div class='es-dh'><span class='es-av'>${esc(n.slice(0, 2).toUpperCase())}</span><b>${esc(n)}</b><small>${nRes ? nRes + ' clase' + (nRes === 1 ? '' : 's') : ''}${nRes && libre ? ' · ' : ''}${libre ? '<i style="color:#2f7a4d;font-style:normal">disponible</i>' : nRes ? '' : 'no disponible'}</small></div>`; }).join('');
     // columna de horas
@@ -1007,9 +1025,9 @@
         const a = Math.max(D_INI, aMin(o.desde)), b = Math.min(D_FIN, aMin(o.hasta)); if (b <= a) return;
         col += `<div class='es-db otra' style='top:${top(a)}px;height:${alto(b - a) - 2}px'><b>${esc(o.motivo || 'Ocupado')}</b><small>${esc(o.desde)} - ${esc(o.hasta)}</small></div>`;
       });
-      E.reservas.filter(r => r.fecha === f && r.instructores.includes(n)).forEach(r => {
+      E.reservas.filter(r => r.fecha === f && va(r, n)).forEach(r => {
         const a = aMin(r.hora);
-        col += `<button class='es-db${r.estado === 'pendiente' ? ' pend' : ''}' data-dr='${esc(r.ref)}' style='top:${top(a)}px;height:${alto(r.duracion || E.duracion) - 2}px'>${r.medio ? `<i class='es-dbp${estadoDe(r).c === 'ok' ? '' : ' no'}'>$</i>` : ''}<em class='es-dbh'>${esc(r.hora)}<span class='es-dbf'>–${esc(fin(r.hora, r.duracion))}</span></em><b>${esc(r.nombre)}</b><small>${r.personas} pers.${r.nivel === 'intermedio' ? ' · Interm.' : ''}${r.menores ? ' · ' + r.menores + ' niños' : ''}${r.estado === 'pendiente' ? ' · esperando pago' : ''}</small></button>`;
+        col += `<button class='es-db${r.estado === 'pendiente' ? ' pend' : ''}' data-dr='${esc(r.ref)}' style='top:${top(a)}px;height:${alto(r.duracion || E.duracion) - 2}px'>${r.medio ? `<i class='es-dbp${estadoDe(r).c === 'ok' ? '' : ' no'}'>$</i>` : ''}<em class='es-dbh'>${esc(r.hora)}<span class='es-dbf'>–${esc(fin(r.hora, r.duracion))}</span></em><b>${esc(r.nombre)}</b><small>${r.personas} pers.${r.nivel === 'intermedio' ? ' · Interm.' : ''}${r.menores ? ' · ' + r.menores + ' niños' : ''}${r.estado === 'pendiente' ? ' · esperando pago' : ''}${r.instructores.includes(n) ? '' : ' · ayudante'}</small></button>`;
       });
       if (f === E.hoy) { const ahora = new Date(), m = ahora.getHours() * 60 + ahora.getMinutes(); if (m > D_INI && m < D_FIN) col += `<div class='es-ahora' style='top:${top(m)}px'></div>`; }
       h += col + `</div>`;
@@ -1165,7 +1183,7 @@
     const m = pane.querySelector('.es-mes'); if (m) m.remove();
     if (!diaVer) diaVer = E.hoy;
     const admin = E.rol === 'admin' || E.rol === 'recepcion';
-    hueco.innerHTML = mesCal(E.reservas.filter(r => r.estado !== 'cancelada' && (admin || r.instructores.includes(E.yo))));
+    hueco.innerHTML = mesCal(E.reservas.filter(r => r.estado !== 'cancelada' && (admin || va(r, E.yo))));
   }
   function bindMes() {
     const $$ = s => document.querySelectorAll('.es-mes ' + s);
@@ -1213,6 +1231,10 @@
     $$('[data-salir]').forEach(b => b.onclick = () => { const o = document.getElementById('pn-out'); if (o) o.click(); });
     $$('[data-abre]').forEach(b => b.onclick = () => { abierta = b.dataset.abre; modo = b.dataset.modo; msg = ''; sel = (E.reservas.find(r => r.ref === abierta) || {}).instructores.slice(); sumarIns = false; pintar(); const ed = pane.querySelector('.es-ed'); if (ed) { const g = ed.previousElementSibling || ed; g.scrollIntoView({ block: 'start', behavior: 'smooth' }); } });
     $$('[data-cerrar]').forEach(b => b.onclick = () => { abierta = ''; modo = ''; pintar(); });
+    // Ayudante: tocar a alguien del equipo escribe su nombre; Quitar lo saca de la clase
+    $$('[data-ays]').forEach(b => b.onclick = () => { const i = pane.querySelector('[name=ayNombre]'); i.value = b.dataset.ays; $$('[data-ays]').forEach(x => x.classList.toggle('on', x === b)); });
+    { const i = pane.querySelector('[name=ayNombre]'); if (i) i.oninput = () => $$('[data-ays]').forEach(x => x.classList.toggle('on', x.dataset.ays === i.value.trim())); }
+    $$('[data-ayq]').forEach(b => b.onclick = () => { const r = E.reservas.find(x => x.ref === abierta), n = b.dataset.ayq; accion({ accion: 'ayudante', ref: abierta, nombre: n, quitar: true }, b).then(ok => { if (ok) { msg = n + ' ya no está de ayudante en la clase de ' + (r ? r.nombre : '') + '.'; pintar(); } }); });
     $$('[data-sumarins]').forEach(b => b.onclick = () => { sumarIns = true; pintar(); });
     $$('[data-sel]').forEach(b => b.onclick = () => {
       // Cambiar instructor: el nuevo reemplaza al anterior (la clase sigue con la misma cantidad de instructores).
@@ -1231,6 +1253,11 @@
         const b = go.closest('.es-datos'), v = { accion: 'datos', ref: abierta };
         b.querySelectorAll('[name]').forEach(i => { if (i.name === 'pagoInstructor') { if (i.value.trim() !== i.dataset.orig) v.pagoInstructor = i.value.trim(); } else v[i.name] = i.value.trim(); });
         accion(v, go).then(ok => { if (ok) { msg = 'Listo: clase de ' + v.nombre + ' actualizada.'; pintar(); } });
+      }
+      if (go.dataset.go === 'ayud') {
+        const b = go.closest('.es-ayud'), n = b.querySelector('[name=ayNombre]').value.trim(), pg = b.querySelector('[name=ayPago]');
+        if (n.length < 2) { go.previousElementSibling.textContent = 'Toca a alguien o escribe el nombre del ayudante.'; return; }
+        accion({ accion: 'ayudante', ref: abierta, nombre: n, ...(pg ? { pago: pg.value.trim() } : {}) }, go).then(ok => { if (ok) { msg = 'Listo: ' + n + ' quedó de ayudante en la clase de ' + r.nombre + '.'; pintar(); } });
       }
       if (go.dataset.go === 'cancelar') accion({ accion: 'cancelar', ref: abierta }, go).then(ok => { if (ok) { msg = 'Clase de ' + r.nombre + ' cancelada.'; pintar(); } });
     };
