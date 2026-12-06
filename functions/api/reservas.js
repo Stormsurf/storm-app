@@ -682,7 +682,34 @@ async function pushNueva(env, r, a, aAdmins) {
   const cuando = diaCorto(r.fecha) + ' · ' + r.hora + ' a ' + deMin(aMin(r.hora) + dur);
   const p = [enviarPush(env, await correosDe(env.DB, ins), 'Nueva clase particular 🏄', cuando + '\n' + quienClase(r) + (ins.length > 1 ? ' · con ' + ins.join(' y ') : ''), r.ref)];
   if (aAdmins) p.push(enviarPush(env, a.admins, 'Nueva reserva 🏄 ' + clp(r.total), cuando + '\n' + quienClase(r) + ' · ' + ins.join(' y '), r.ref));
+  p.push(correoNueva(env, r, a, aAdmins).catch(e => console.error(e)));
   await Promise.all(p);
+}
+/** Correo corto a Isidora por CADA clase nueva (web, pack, varias, a mano), porque la notificación de la app se pasa (Isidora 6-12). */
+async function pagoTexto(env, r) {
+  if (r.pack) {
+    let p = null; try { p = (await packsLista(env.DB)).find(x => x.id === r.pack); } catch (_) {}
+    const n = p ? ' · clase ' + Math.max(1, p.refs.indexOf(r.ref) + 1) + ' de ' + p.clases : '';
+    if (esGift(r.pack)) return 'Gift card ' + r.pack + n;
+    if (r.total > 0 && r.medio !== 'Pack') return 'Compró pack' + (p ? ' de ' + p.clases + ' clases' : '') + ': ' + clp(r.total) + (r.medio === 'Por pagar' ? ' · Falta pagar' : ' · ' + r.medio) + n;
+    return 'Pack' + n;
+  }
+  return r.medio === 'Por pagar' ? 'Falta pagar · ' + clp(r.total) : 'Pagada ' + clp(r.total) + (r.medio ? ' · ' + r.medio : '');
+}
+function correoNuevaHtml(r, a, web, pago) {
+  const ins = parseLista(r.instructores), fin = deMin(aMin(r.hora) + durDe(a, r));
+  const porQuien = web ? 'El cliente, en la web' : 'A mano' + ((/^Agregada a mano por (\S+)/.exec(r.nota || '') || [])[1] ? ': ' + /^Agregada a mano por (\S+)/.exec(r.nota)[1] : '');
+  const filas = filaC('Cuándo', diaCorto(r.fecha) + ' · ' + r.hora + ' a ' + fin) + filaC('Instructor', ins.join(' y ') || 'Sin asignar') +
+    filaC('Personas', r.personas + edades(r)) + filaC('Cliente', r.nombre + (r.telefono ? ' · ' + r.telefono : '') + (r.correo ? ' · ' + r.correo : '')) +
+    filaC('Pago', pago) + filaC('Agendó', porQuien) + (r.comentario ? filaC('Comentario', r.comentario) : '') + filaC('Reserva', r.ref);
+  const boton = '<a href="' + PANEL + '?clase=' + encodeURIComponent(r.ref) + '" style="display:inline-block;background:#2C2C2B;color:#fff;text-decoration:none;font-weight:700;padding:12px 22px;border-radius:999px">Ver en Agenda Storm</a>';
+  return cajaCorreo('Clase agendada', filas, boton, ' ');
+}
+async function correoNueva(env, r, a, web) {
+  const ins = parseLista(r.instructores), pago = await pagoTexto(env, r);
+  return enviarCorreo(env, { to: CORREO_STORM, subject: 'Clase agendada · ' + diaCorto(r.fecha) + ', ' + r.hora + ' · ' + (ins.join(' y ') || 'sin instructor'),
+    html: correoNuevaHtml(r, a, web, pago),
+    body: 'Clase agendada\n\n' + diaCorto(r.fecha) + ', ' + r.hora + '\nInstructor: ' + ins.join(' y ') + '\n' + r.personas + ' persona(s)' + edades(r) + '\nCliente: ' + r.nombre + ' · ' + r.telefono + '\nPago: ' + pago + '\nReserva ' + r.ref + '\n\n' + PANEL + '?clase=' + encodeURIComponent(r.ref) });
 }
 /** Resumen del día siguiente (una vez, desde las 19:00): a cada instructor sus clases y a las administradoras todas */
 async function pushResumen(env, a) {
@@ -790,8 +817,8 @@ async function avisarReserva(env, r, a) {
   if (r.pack && !esGift(r.pack)) try { const p = (await packsLista(env.DB)).find(x => x.id === r.pack); if (p) r = Object.assign({}, r, { packInfo: { vence: p.vence, clases: p.clases, quedan: p.quedan, n: Math.max(1, p.refs.indexOf(r.ref) + 1), link: p.link } }); } catch (x) { console.error(x); }
   const cuando = fechaLarga(r.fecha) + ', ' + r.hora + ' hrs';
   const html = enIngles(r) ? correoReservadaEN(r, a) : correoReservada(r, a, ins);
-  const p = [enIngles(r) ? enviarCorreo(env, { to: r.correo, bcc: CORREO_STORM, subject: 'Your surf lesson is booked! · ' + dateLong(r.fecha) + ', ' + r.hora, html,
-    body: 'Lesson booked!\n\n' + dateLong(r.fecha) + ', ' + r.hora + '\n' + r.personas + ' people · ' + a.lugar + (r.packInfo ? '\nPack: lesson ' + r.packInfo.n + ' of ' + r.packInfo.clases + (r.packInfo.quedan ? '. Book the next ones here: ' + r.packInfo.link + '&l=en' : '') : '\nTotal paid: ' + clp(r.total) + ' CLP') + '\n\nBefore the lesson, fill in the form for each participant: ' + linkFicha(r) + '\n\n📍 Location: ' + MAPA + '\n\n🏄 What to bring:\n' + BRING.map(t => '✅ ' + t).join('\n') + '\n\nWe provide all the equipment you need 💙\nBooking ' + r.ref }) : enviarCorreo(env, { to: r.correo, bcc: CORREO_STORM, subject: '¡Tu clase de surf está reservada! · ' + cuando, html,
+  const p = [enIngles(r) ? enviarCorreo(env, { to: r.correo, subject: 'Your surf lesson is booked! · ' + dateLong(r.fecha) + ', ' + r.hora, html,
+    body: 'Lesson booked!\n\n' + dateLong(r.fecha) + ', ' + r.hora + '\n' + r.personas + ' people · ' + a.lugar + (r.packInfo ? '\nPack: lesson ' + r.packInfo.n + ' of ' + r.packInfo.clases + (r.packInfo.quedan ? '. Book the next ones here: ' + r.packInfo.link + '&l=en' : '') : '\nTotal paid: ' + clp(r.total) + ' CLP') + '\n\nBefore the lesson, fill in the form for each participant: ' + linkFicha(r) + '\n\n📍 Location: ' + MAPA + '\n\n🏄 What to bring:\n' + BRING.map(t => '✅ ' + t).join('\n') + '\n\nWe provide all the equipment you need 💙\nBooking ' + r.ref }) : enviarCorreo(env, { to: r.correo, subject: '¡Tu clase de surf está reservada! · ' + cuando, html,
     body: '¡Clase reservada!\n\n' + cuando + '\n' + r.personas + ' persona(s) · ' + a.lugar + (r.packInfo ? '\nPack: clase ' + r.packInfo.n + ' de ' + r.packInfo.clases + (r.packInfo.quedan ? '. Agenda las próximas aquí: ' + r.packInfo.link : '') : '\nTotal pagado: ' + clp(r.total)) + '\n\nAntes de la clase, llena la ficha de cada participante: ' + linkFicha(r) + '\n\n📍 Nuestra ubicación: ' + MAPA + '\n\n🏄 ¿Qué debes traer?\n' + TRAER.map(t => '✅ ' + t).join('\n') + '\n\nNosotros te entregamos todo el equipamiento necesario 💙\nReferencia ' + r.ref })];
   const lista = await env.DB.prepare('SELECT nombre, correo FROM instructores').all();
   lista.results.filter(i => ins.includes(i.nombre) && i.correo).forEach(i => p.push(enviarCorreo(env, { to: i.correo, subject: 'Nueva clase particular · ' + cuando,
