@@ -65,13 +65,17 @@
     });
   }
   let ultimo = null;
+  const ADMINS = ['isidoravergara@gmail.com', 'contacto@stormsurf.cl'];
   async function sincronizar() {
     if (!OS) return;
     const a = auth(), email = a ? String(a.email).toLowerCase() : '';
     if (email === ultimo) return;
     ultimo = email;
     try {
-      if (email) { await OS.login(email); OS.User.addTag('tipo', C.clave === 'storm-panel' ? 'equipo' : 'familia'); }
+      // iPhone: cada ícono instalado tiene su propia suscripción. Si una administradora entra a Mi clase con su correo,
+      // ese ícono no se registra: sus avisos (equipo y familia) le llegan una sola vez, por el ícono Storm (Isidora 6-12).
+      if (email && ios && standalone && C.clave === 'storm-mi-clase' && ADMINS.includes(email)) { if (OS.User && OS.User.externalId) await OS.logout(); }
+      else if (email) { await OS.login(email); OS.User.addTag('tipo', C.clave === 'storm-panel' ? 'equipo' : 'familia'); }
       else if (OS.User && OS.User.externalId) await OS.logout();
     } catch (x) { console.warn('OneSignal login', x); }
   }
