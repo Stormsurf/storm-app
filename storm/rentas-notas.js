@@ -255,9 +255,9 @@
           <small>${x.devuelta ? 'Salió ' + esc(x.hora) + ' · volvió ' + esc(x.devueltaHora) : (x.fecha === hoy() ? 'Salió hoy ' + esc(x.hora) + (x.tiempo === 'dia' ? '' : hace(x.fecha, x.hora)) : 'Salió ' + fechaC(x.fecha) + ' ' + esc(x.hora)) + (x.tiempo === 'dia' ? ' · vuelve ' + vuelveT(vuelve(x.fecha, x.hora, x)) : '')}${x.por ? ' · anotó ' + esc(x.por) : ''}</small>
           ${x.nota ? `<small class='rn-nt'>${esc(x.nota)}</small>` : ''}${!x.firmada && !x.devuelta ? `<small class='rn-fh'>Falta aceptar la hoja</small>` : ''}</div>
         ${t ? `<span class='rn-tag tarde'>No ha vuelto</span>` : debe(x) ? `<span class='rn-tag debe'>${x.pago === 'Link de pago' ? 'Esperando pago' : 'Falta pagar'}</span>` : `<span class='rn-tag'>${esc(pagoT(x.pago))}${x.monto + (x.aparte || 0) ? ' ' + clp(x.monto + (x.aparte || 0)) : ''}</span>`}</div>
-      ${x.devuelta ? `<div class='rn-acc'>${x.firmada ? `<button class='rn-lk' data-verhoja='${esc(x.id)}'>Ver hoja aceptada</button>` : ''}<button class='rn-lk' data-op='deshacer' data-id='${esc(x.id)}'>No ha vuelto (deshacer)</button></div>`
+      ${x.devuelta ? `<div class='rn-acc'>${x.firmada ? `<button class='rn-lk' data-verhoja='${esc(x.id)}'>Ver hoja</button>` : ''}<button class='rn-lk' data-op='deshacer' data-id='${esc(x.id)}'>No ha vuelto (deshacer)</button></div>`
         : `<div class='rn-acc'><button class='rn-vol' data-op='devuelta' data-id='${esc(x.id)}'>${ICO.ok}Volvió</button>${debe(x) ? `<button class='rn-pg' data-pagar='${esc(x.id)}'>Pagó</button>` : ''}${x.firmada ? '' : `<button class='rn-hj' data-firmar='${esc(x.id)}'>Hoja de renta</button>`}${wl ? `<a class='rn-wa' href='https://wa.me/${wl}?text=${msg}' target='_blank' rel='noopener' aria-label='WhatsApp'>${ICO.wa}</a>` : ''}</div>
-          <div class='rn-acc' style='margin-top:4px'>${x.firmada ? `<button class='rn-lk' data-verhoja='${esc(x.id)}'>Ver hoja aceptada</button>` : ''}${x.pago !== 'Link de pago' ? `<button class='rn-lk' data-editar='${esc(x.id)}'>Editar</button>` : ''}<button class='rn-lk rojo' data-op='borrar' data-id='${esc(x.id)}'>Borrar (me equivoqué)</button></div>`}
+          <div class='rn-acc' style='margin-top:4px'>${x.firmada ? `<button class='rn-lk' data-verhoja='${esc(x.id)}'>Ver hoja</button>` : ''}${x.pago !== 'Link de pago' ? `<button class='rn-lk' data-editar='${esc(x.id)}'>Editar</button>` : ''}<button class='rn-lk rojo' data-op='borrar' data-id='${esc(x.id)}'>Borrar (me equivoqué)</button></div>`}
     </div>`;
   }
   // Links de pago esperando (y los pagados de hoy)
@@ -445,10 +445,10 @@
     const w = document.createElement('div'); w.className = 'rn-f'; document.body.appendChild(w);
     let listo = false;
     w.innerHTML = `<div class='rn-cart'><div class='rn-ch2 solo'><h2>Hoja de renta</h2><button class='rn-x' aria-label='Cerrar'>✕</button></div><div class='rn-cb'>
-      <p class='rn-vu' style='margin:10px 0 0;color:#6d6c68;font-weight:400'>Pásale el celular al cliente para que la lea y acepte, o mándale el link a su celular:</p>
+      <p class='rn-vu' style='margin:10px 0 0;color:#6d6c68;font-weight:400'>Pásale el celular al cliente para que la lea y acepte, mándale el link a su celular, o usa la hoja impresa si no hay internet:</p>
       <div class='rn-acc' style='margin-top:8px'><button class='rn-hj' data-lwa>${ICO.wa} WhatsApp</button><button class='rn-hj' data-lcp>Copiar link</button></div>
       <div class='rh-cuerpo'></div><p class='rn-err'></p>
-      <button class='rn-lk' data-despues style='display:block;margin:2px auto 0;color:#8a8986'>Después</button>
+      <div class='rn-acc' style='justify-content:center;gap:18px;margin-top:4px'><button class='rn-lk' data-papel>Firmó en papel</button><button class='rn-lk' data-despues style='color:#8a8986'>Después</button></div>
       </div><div class='rn-cf'></div></div>`;
     const cf = w.querySelector('.rn-cf'), er = w.querySelector('.rn-err');
     const pie = () => { const m = H.falta(); cf.innerHTML = `<div class='rn-tt'><small>${esc(m || 'Listo para guardar')}</small><b style='font-size:1.6rem'>${esc(x.nombre.split(' ')[0])}</b></div><button class='rn-go' data-guardar ${m ? 'disabled' : ''}>Guardar</button>`; };
@@ -465,6 +465,12 @@
       if (b.dataset.lwa !== undefined) return mandarLink(x, 'wa', b);
       if (b.dataset.lcp !== undefined) return mandarLink(x, 'copiar', b);
       if (b.dataset.despues !== undefined) { w.remove(); return siguiente(); }
+      if (b.dataset.papel !== undefined) {
+        if (!confirm('¿' + x.nombre.split(' ')[0] + ' firmó la hoja impresa?')) return;
+        b.disabled = true; b.textContent = 'Guardando…';
+        try { ponerR(await post({ accion: 'rentas', op: 'papel', id: x.id })); guardarCache(); pintar(); alCambiar(); listo = true; w.remove(); return siguiente(); }
+        catch (y) { b.disabled = false; b.textContent = 'Firmó en papel'; er.textContent = y.message; }
+      }
       if (b.dataset.guardar !== undefined) {
         const m = H.falta(); if (m) { er.textContent = m + '.'; return; }
         b.disabled = true; b.textContent = 'Guardando…'; er.textContent = '';

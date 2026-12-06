@@ -1405,6 +1405,13 @@ async function rentasAccion(env, q, d) {
     else if (op === 'borrar') await db.batch([db.prepare("UPDATE rentas SET estado = 'borrada' WHERE id = ?").bind(x.id), db.prepare("UPDATE ventas SET estado = 'borrada' WHERE id LIKE ?").bind(x.id + '-V%')]);
     else if (op === 'editar') await editarRenta(env, x, d, t, yo);
     else if (op === 'firmar') await guardarHoja(env, x, d, yo);
+    else if (op === 'papel') { // Isidora (6-12): si no hay internet o prefiere papel, la hoja se firma impresa y aquí solo se marca
+      const ms = Date.now();
+      await db.batch([
+        db.prepare("INSERT OR REPLACE INTO rentas_hojas (id, firmada_ms, documento, telefono, equipo, carnet, texto, firma, por) VALUES (?, ?, '', ?, '', 0, ?, '', ?)").bind(x.id, ms, x.telefono || '', JSON.stringify({ papel: true }), yo),
+        db.prepare('UPDATE rentas SET firmada_ms = ? WHERE id = ?').bind(ms, x.id)
+      ]);
+    }
     else throw err('Acción desconocida');
     await anotar(db, q, 'renta ' + x.id + ' ' + op);
   }
