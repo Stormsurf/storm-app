@@ -707,7 +707,7 @@ function correoNuevaHtml(r, a, web, pago) {
 }
 async function correoNueva(env, r, a, web) {
   const ins = parseLista(r.instructores), pago = await pagoTexto(env, r);
-  return enviarCorreo(env, { to: CORREO_STORM, subject: 'Clase agendada · ' + diaCorto(r.fecha) + ', ' + r.hora + ' · ' + (ins.join(' y ') || 'sin instructor'),
+  return enviarCorreo(env, { to: 'contacto@stormsurf.cl', subject: 'Clase agendada · ' + diaCorto(r.fecha) + ', ' + r.hora + ' · ' + (ins.join(' y ') || 'sin instructor'),
     html: correoNuevaHtml(r, a, web, pago),
     body: 'Clase agendada\n\n' + diaCorto(r.fecha) + ', ' + r.hora + '\nInstructor: ' + ins.join(' y ') + '\n' + r.personas + ' persona(s)' + edades(r) + '\nCliente: ' + r.nombre + ' · ' + r.telefono + '\nPago: ' + pago + '\nReserva ' + r.ref + '\n\n' + PANEL + '?clase=' + encodeURIComponent(r.ref) });
 }
