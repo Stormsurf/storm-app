@@ -40,7 +40,7 @@
   /** Hoja para firmar. alCambiar() avisa cuando cambia algo (para habilitar el botón Firmar). */
   function montar(el, x, h, alCambiar) {
     css(); alCambiar = alCambiar || (() => {});
-    const f = { doc: '', tel: x.telefono || '', fib: [], talla: '', carnet: x.tiempo === 'dia' };
+    const f = { doc: '', tel: x.telefono || '', fib: [], carnet: x.tiempo === 'dia' };
     el.classList.add('rh');
     el.innerHTML = `<p class='rh-t'>Datos</p><div class='rh-d'><span>Nombre</span><b>${esc(x.nombre)}</b><span>Fecha</span><b>${fechaC(x.fecha)} · ${esc(x.hora)}</b></div>
       <input data-doc class='rh-in' placeholder='RUT o pasaporte' autocomplete='off' autocapitalize='characters'>
@@ -48,7 +48,7 @@
       <p class='rh-t'>Equipo que recibo</p><ul class='rh-eq'>
         ${x.tablas ? `<li>${x.tablas} × Tabla soft</li>` : ''}
         ${x.fibras ? `<li>${x.fibras} × Tabla de fibra<div class='rh-ch'>${FIBRAS.map(t => `<button type='button' data-fib='${t}'>${t}</button>`).join('')}</div></li>` : ''}
-        ${x.trajes ? `<li>${x.trajes} × Traje<input data-talla class='rh-in' placeholder='Talla (ej: M)' autocomplete='off' autocapitalize='characters'></li>` : ''}
+        ${x.trajes ? `<li>${x.trajes} × Traje</li>` : ''}
         <li style='color:#6d6c68'>${esc(tiempoT(x))}</li></ul>
       <button type='button' class='rh-ck${f.carnet ? ' on' : ''}' data-carnet><i>✓</i>Dejo mi carnet</button>
       ${declaro(h)}${precios(h)}
@@ -57,14 +57,13 @@
     let acepto = false;
     q('[data-doc]').oninput = e => { f.doc = e.target.value; alCambiar(); };
     q('[data-tel]').oninput = e => { f.tel = e.target.value; };
-    if (q('[data-talla]')) q('[data-talla]').oninput = e => { f.talla = e.target.value; };
     el.onclick = e => {
       const b = e.target.closest('button'); if (!b) return;
       if (b.dataset.fib) { f.fib = f.fib.includes(b.dataset.fib) ? f.fib.filter(t => t !== b.dataset.fib) : (x.fibras > 1 ? f.fib.concat(b.dataset.fib) : [b.dataset.fib]); el.querySelectorAll('[data-fib]').forEach(y => y.classList.toggle('on', f.fib.includes(y.dataset.fib))); alCambiar(); }
       else if (b.dataset.carnet !== undefined) { f.carnet = !f.carnet; b.classList.toggle('on', f.carnet); }
       else if (b.dataset.acepto !== undefined) { acepto = !acepto; b.classList.toggle('on', acepto); alCambiar(); }
     };
-    const equipo = () => [x.tablas ? x.tablas + ' × Tabla soft' : '', x.fibras ? x.fibras + ' × ' + (f.fib.length ? f.fib.join(', ') : 'Tabla de fibra') : '', x.trajes ? x.trajes + ' × Traje' + (f.talla.trim() ? ', talla ' + f.talla.trim().toUpperCase() : '') : ''].filter(Boolean);
+    const equipo = () => [x.tablas ? x.tablas + ' × Tabla soft' : '', x.fibras ? x.fibras + ' × ' + (f.fib.length ? f.fib.join(', ') : 'Tabla de fibra') : '', x.trajes ? x.trajes + ' × Traje' : ''].filter(Boolean);
     return {
       falta: () => f.doc.replace(/[^0-9a-z]/gi, '').length < 5 ? 'Escribe tu RUT o pasaporte' : x.fibras && !f.fib.length ? 'Elige qué tabla de fibra' : !acepto ? 'Marca "Acepto" al final' : '',
       empezada: () => !!(acepto || f.doc.trim()),

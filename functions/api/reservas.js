@@ -1285,7 +1285,7 @@ async function hojaPublica(env, d, aceptar) {
 // Hoja de renta (Isidora 6-12, igual que "Hoja de renta - Storm.pdf"): lo que el cliente acepta al firmar. Se guarda una copia con cada firma.
 const HOJA_RENTA = {
   declaro: ['Ya he surfeado antes.', 'Me explicaron la zona: si viene un bote me muevo hacia el sur, y al norte, en el ex muelle, hay fierros que no se ven.', 'Recibo el equipo en buen estado y lo devuelvo igual, a la hora acordada.', 'Soy responsable del equipo mientras lo tenga. Si se daña o se pierde, pago según esta tabla.'],
-  danos: [['Quilla quebrada o perdida (cada una)', 20000], ['Reparación pequeña', 30000], ['Reparación grande', 80000], ['Tapón o riel de quilla', 50000]],
+  danos: [['Quilla quebrada o perdida (cada una)', 20000], ['Reparación pequeña', 30000], ['Reparación grande', 80000], ['Tapón o riel de quilla', 50000], ['Traje perdido', 150000]],
   nueva: [['Tabla soft', 230000], ['Tabla de fibra 6 pies', 300000], ['Tabla de fibra 7 pies', 400000], ['Longboard', 1200000]]
 };
 const FIBRAS_HOJA = ['Fibra 6 pies', 'Fibra 7 pies', 'Longboard'];
