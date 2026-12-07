@@ -55,7 +55,7 @@
         ${x.fibras ? `<li>${x.fibras} × Tabla de fibra<div class='rh-ch'>${FIBRAS.map(t => `<button type='button' data-fib='${t}'>${t}</button>`).join('')}</div></li>` : ''}
         ${x.trajes ? `<li>${x.trajes} × Traje</li>` : ''}
         <li style='color:#6d6c68'>${esc(tiempoT(x))}</li></ul>
-      <button type='button' class='rh-ck${f.carnet ? ' on' : ''}' data-carnet><i>✓</i>Dejo mi carnet</button>
+      <button type='button' class='rh-ck${f.carnet ? ' on' : ''}' data-carnet><i>✓</i>Dejo mi carnet u otro documento de identidad</button>
       ${declaro(h)}${precios(h)}
       <p class='rh-t'>Firma</p><p class='rh-pie' style='margin-top:0'>Al firmar acepto lo de esta hoja.</p>
       <div class='rh-fz'><canvas></canvas><p>Firma aquí con el dedo</p></div>
@@ -93,7 +93,7 @@
     css(); const h = H.texto || {};
     if (h.papel) return `<div class='rh'><p class='rh-t'>Hoja en papel</p><p class='rh-pie' style='font-size:1.4rem;color:#2C2C2B'>☑ ${esc(nombre || 'El cliente')} firmó la hoja impresa el ${fechaC(H.firmada.fecha)} a las ${esc(H.firmada.hora)}${H.por ? ' · atendió ' + esc(H.por) : ''}.</p></div>`;
     return `<div class='rh'><p class='rh-t'>Datos</p><div class='rh-d'><span>Nombre</span><b>${esc(nombre || '')}</b><span>RUT o pasaporte</span><b>${esc(H.documento)}</b>${H.telefono ? `<span>Teléfono</span><b>${esc(H.telefono)}</b>` : ''}<span>Fecha</span><b>${fechaC(H.firmada.fecha)} · ${esc(H.firmada.hora)}</b></div>
-      <p class='rh-t'>Equipo que recibo</p><ul class='rh-eq'>${String(H.equipo).split(' · ').map(e => `<li>${esc(e)}</li>`).join('')}<li>${H.carnet ? '☑ Dejó su carnet' : '☐ No dejó carnet'}</li></ul>
+      <p class='rh-t'>Equipo que recibo</p><ul class='rh-eq'>${String(H.equipo).split(' · ').map(e => `<li>${esc(e)}</li>`).join('')}<li>${H.carnet ? '☑ Dejó su carnet o documento' : '☐ No dejó carnet ni documento'}</li></ul>
       ${declaro(h)}${precios(h)}
       <p class='rh-t'>Firma</p>${H.firma ? `<img class='rh-img' src='${esc(H.firma)}' alt='Firma'>` : ''}<p class='rh-pie' style='font-size:1.4rem;color:#2C2C2B'>${esc(nombre || 'El cliente')} ${H.firma ? 'firmó' : 'aceptó'} esta hoja el ${fechaC(H.firmada.fecha)} a las ${esc(H.firmada.hora)}${H.por ? ' · ' + (H.por === 'Link' ? 'en su celular, con el link' : 'atendió ' + esc(H.por)) : ''}.</p></div>`;
   }
