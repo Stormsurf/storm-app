@@ -570,7 +570,9 @@
         <div class='es-3'><label><span class='es-lb'>Personas</span><input class='es-in' name='personas' type='number' min='1' value='${r.personas}' inputmode='numeric'></label>
           <label><span class='es-lb'>Niños &lt;8</span><input class='es-in' name='menores' type='number' min='0' value='${r.menores || 0}' inputmode='numeric'></label>
           <label><span class='es-lb'>Duración</span><select class='es-in' name='duracion'>${[[60, '1 h'], [90, '1 h 30'], [120, '2 h']].map(([x, t]) => `<option value='${x}'${x === dur ? ' selected' : ''}>${t}</option>`).join('')}</select></label></div>
-        ${r.pack ? `<p class='es-edp'>Esta clase se pagó con su pack. Si no va, cancélala y la clase vuelve al pack.</p>` : ''}${r.pack ? '' : `
+        ${r.pack ? `<p class='es-edp'>Esta clase se pagó con su pack. Si no va, cancélala y la clase vuelve al pack.</p>` : ''}${r.pack && !esGift(r.pack) ? `
+        <label><span class='es-lb'>Cobro extra por personas sumadas</span><input class='es-in' name='total' inputmode='numeric' value='${r.total || 0}'></label>
+        <p class='es-edp es-dif' hidden></p>` : ''}${r.pack ? '' : `
         <div class='es-2'><label><span class='es-lb'>¿Cómo pagó?</span><select class='es-in' name='medio'>${MEDIOS.map(([x, t]) => `<option value='${x}'${x === r.medio ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
           <label><span class='es-lb'>Total</span><input class='es-in' name='total' inputmode='numeric' value='${r.total || 0}'></label></div>
         <p class='es-edp es-dif' hidden></p>
@@ -620,7 +622,7 @@
       const botones = (at) => MEDIOS.filter(m => !['Por pagar', 'Mercado Pago'].includes(m[0])).map(([v, t]) => `<button ${at} data-m='${v}'>${t}</button>`).join('');
       if (r.saldos && r.saldos.length) {
         const base = (r.total || 0) - r.saldos.reduce((t, x) => t + (x.monto || 0), 0);
-        if (r.medio !== 'Por pagar') pago = fila('$', 'Pagó · ' + medioTxt(r.medio), clp(base), { ic: 'ok' });
+        if (r.medio !== 'Por pagar' && r.medio !== 'Pack') pago = fila('$', 'Pagó · ' + medioTxt(r.medio), clp(base), { ic: 'ok' });
         r.saldos.forEach((x, i) => {
           if (x.medio === 'favor') { pago += fila('$', 'A favor del cliente', clp(-x.monto) + ' (bajaron personas: no se cobra)', { ic: 'ok' }); return; }
           pago += fila('$', x.medio ? 'Diferencia pagada · ' + medioTxt(x.medio) : 'Diferencia por cobrar', clp(x.monto), { ic: x.medio ? 'ok' : 'pend' });
@@ -1264,7 +1266,7 @@
     $$('[data-saldo]').forEach(b => b.onclick = () => { const r = E.reservas.find(x => x.ref === b.dataset.saldo); accion({ accion: 'saldo', ref: b.dataset.saldo, i: +b.dataset.i, medio: b.dataset.m }, b).then(ok => { if (ok) { msg = (r ? r.nombre + ': ' : '') + 'diferencia pagada con ' + b.textContent + '.'; pintar(); } }); });
     // Editar: al cambiar personas o niños, el total sube o baja según la tabla (mantiene descuentos) y avisa la diferencia por cobrar
     $$('.es-datos').forEach(f => {
-      const r = E.reservas.find(x => x.ref === abierta); if (!r || r.pack) return;
+      const r = E.reservas.find(x => x.ref === abierta); if (!r || esGift(r.pack)) return; // pack (Isidora 7-12): si suman personas, se cobra la diferencia aparte
       const tot = f.querySelector("[name='total']"), dif = f.querySelector('.es-dif'), per = f.querySelector("[name='personas']"), men = f.querySelector("[name='menores']");
       const pagada = r.estado === 'pagada' && r.medio !== 'Por pagar';
       let escrito = false;

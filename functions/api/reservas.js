@@ -2003,7 +2003,9 @@ async function datos(env, q, d) {
   const personas = d.personas != null ? Math.floor(Number(d.personas)) : r.personas; if (!(personas >= 1)) throw err('¿Cuántas personas son?');
   const menores = d.menores != null ? Math.max(0, Math.min(personas, Math.floor(Number(d.menores) || 0))) : Math.min(personas, r.menores || 0);
   const num = v => Math.round(Number(String(v).replace(/\D/g, '')) || 0);
-  const total = r.pack ? (esGift(r.pack) ? r.total : 0) : d.total != null && d.total !== '' ? num(d.total) : r.total; // clase de un pack: se pagó con el pack (gift card: mantiene su valor)
+  // Clase de un pack: se pagó con el pack (gift card: mantiene su valor). Isidora (7-12): si suman personas, su total = lo extra
+  // por las personas sumadas, que queda como diferencia por cobrar (las clases del pack siguen en $0).
+  const total = r.pack && esGift(r.pack) ? r.total : d.total != null && d.total !== '' ? num(d.total) : r.total;
   const medio = r.pack ? clasePack({ id: r.pack }).medio : MEDIOS.includes(d.medio) ? d.medio : r.medio;
   const papel = d.fichasPapel != null ? (d.fichasPapel ? 1 : 0) : (r.fichas_papel || 0);
   const dur = d.duracion != null && [60, 90, 120].includes(Number(d.duracion)) ? (Number(d.duracion) === a.duracion ? 0 : Number(d.duracion)) : (Number(r.duracion) || 0);
