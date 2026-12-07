@@ -1851,7 +1851,9 @@ async function cierresDe(db, desde, hasta) {
 }
 async function cierreAccion(env, q, d) {
   if (!['admin', 'recepcion'].includes(q.rol)) throw err('Solo la recepción y los administradores cierran el día.');
-  const db = env.DB, t = ahoraChile(), fecha = esFecha(String(d.fecha || '')) ? d.fecha : t.fecha;
+  // Isidora (7-12): también se puede cerrar un día anterior (hasta 7 días atrás), por si quedó sin cerrar.
+  const db = env.DB, t = ahoraChile(), desdeC = sumarDias(t.fecha, -6), fecha = esFecha(String(d.fecha || '')) ? d.fecha : t.fecha;
+  if (fecha > t.fecha || fecha < desdeC) throw err('Solo se puede cerrar hoy o uno de los últimos 7 días.');
   const p = (await cobrosPanel(db, fecha, fecha))[fecha] || { tarjeta: 0, efectivo: 0, transferencia: 0 };
   const tuu = (await tuuTarjetaDias(db, fecha, fecha))[fecha] || 0;
   await cierreTabla(db);
@@ -1870,7 +1872,10 @@ async function cierreAccion(env, q, d) {
     await anotar(db, q, 'cierre ' + fecha + (dt || de ? ' no calza' : ' ok'));
   }
   const c = (await cierresDe(db, fecha, fecha))[fecha] || null;
-  return { ok: true, fecha, tarjeta: p.tarjeta, efectivo: p.efectivo, transferencia: p.transferencia, tuu, cierre: c };
+  // los últimos 7 días: si se cerraron y si tuvieron cobros (para marcar los que quedaron sin cerrar)
+  const cs = await cierresDe(db, desdeC, t.fecha), ps = await cobrosPanel(db, desdeC, t.fecha), ts = await tuuTarjetaDias(db, desdeC, t.fecha);
+  const dias = []; for (let f = t.fecha; f >= desdeC; f = sumarDias(f, -1)) { const x = ps[f] || {}; dias.push({ fecha: f, cerrado: !!cs[f], mov: !!((x.tarjeta || 0) + (x.efectivo || 0) + (x.transferencia || 0) + (ts[f] || 0)) }); }
+  return { ok: true, fecha, hoy: t.fecha, tarjeta: p.tarjeta, efectivo: p.efectivo, transferencia: p.transferencia, tuu, cierre: c, dias };
 }
 
 // ---------- Inscribir en Verano desde la recepción (Isidora 2-12) ----------

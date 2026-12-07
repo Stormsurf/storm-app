@@ -726,7 +726,8 @@
     function cobro(err) {
       v.paso = 'cobro';
       const c = v.c, ns = porNino(), acad = ns.reduce((t, x) => t + x.monto, 0), arr = ns.reduce((t, x) => t + x.arriendo, 0), gratis = c.total <= 0;
-      const T = window.STORM_AUT && window.STORM_AUT.verano;
+      // Isidora (7-12): en la Tuu el Verano va siempre exento y se anota "Inscripción Academia Verano semana X" con su valor
+      const tuuTxt = 'Inscripción Academia Verano ' + [...new Set(ns.flatMap(x => x.periodos))].join(', ').replace(/Semana/g, 'semana');
       const listoOk = v.acepta && (gratis || v.pago);
       w.innerHTML = `<div class='rn-cart'><div class='rn-ch2'><button class='rn-back' data-volver aria-label='Volver'>‹</button><h2>${clp(c.total)}</h2><button class='rn-x' aria-label='Cerrar'>✕</button><p class='rv-sub'>${esc(ns.map(x => x.alumno.split(' ')[0]).join(' y '))} · Academia de Verano</p></div>
         <div class='rn-cb'><div class='rn-cl' style='padding:2px 14px;margin-top:8px'>
@@ -734,11 +735,8 @@
           ${c.codigo ? `<div class='rv-li'><span>${esc(/^HERMANOS/.test(c.codigo) ? 'Descuento hermanos 5%' : 'Código ' + c.codigo)}</span><b>✓</b></div>` : ''}</div>
           ${gratis ? `<div class='rv-tuu'>Sin cobro (beca completa). Solo toca Inscribir.</div>` : `<p class='rn-q'>¿Cómo paga?</p>
           <div class='rn-pm chico'>${[['POS', ICO.tarjeta], ['Efectivo', ICO.billete], ['Transferencia', ICO.banco, ' ancho']].map(([k, ic, c]) => `<button class='${v.pago === k ? 'on' : ''}${c || ''}' data-vp='${k}'>${ic}<span>${k}</span></button>`).join('')}</div>
-          ${v.pago === 'Transferencia' ? `<div class='rv-tuu'>Datos para transferir ${clp(c.total)}:<br>Storm SpA · RUT 77.957.792-9<br>Banco de Chile - Edwards · Cuenta Vista 1367824213<br>contacto@stormsurf.cl<br>Revisa que la transferencia llegó. Después pásala por la máquina Tuu como efectivo, con el catálogo (Academia de Verano <b>${clp(acad)}</b>${arr ? ` + Arriendo <b>${clp(arr)}</b>` : ''}), para que salga la boleta, y toca Inscribir.</div>` : v.pago ? `<div class='rv-tuu'>${v.pago === 'POS' ? 'Cobra' : 'Recibe el efectivo y pásalo'} en la máquina Tuu${v.pago === 'Efectivo' ? ' como efectivo' : ''}, con el catálogo:<br>Academia de Verano <b>${clp(acad)}</b>${arr ? `<br>Arriendo <b>${clp(arr)}</b>` : ''}<br>${v.pago === 'POS' ? 'Cuando salga aprobado, toca Inscribir.' : 'Entrega la boleta y toca Inscribir.'}</div>` : ''}`}
-          <p class='rn-q'>Autorización</p>
-          <button class='rn-lk' data-doc style='padding-left:2px'>${v.verDoc ? 'Ocultar los términos' : 'Leer los términos y la exención de responsabilidad'}</button>
-          ${v.verDoc && T ? `<div class='rv-doc'><p>${esc(T.intro)}</p>${T.secciones.map(([h, ps]) => `${h ? `<h3>${esc(h)}</h3>` : ''}<ol>${ps.map(p => `<li>${esc(p)}</li>`).join('')}</ol>`).join('')}<p>${esc(T.cierre)}</p></div>` : ''}
-          <label class='rv-ok'><input type='checkbox' data-acepta ${v.acepta ? 'checked' : ''}><span>El apoderado leyó y acepta los términos y la exención de responsabilidad, y autoriza a ${esc(ns.length > 1 ? 'sus hijos' : 'su hijo o hija')} a participar.</span></label>
+          ${v.pago === 'Transferencia' ? `<div class='rv-tuu'>Datos para transferir ${clp(c.total)}:<br>Storm SpA · RUT 77.957.792-9<br>Banco de Chile · Cta. Vista 1367824213<br>contacto@stormsurf.cl<br>Revisa que la transferencia llegó. Después pásala por la máquina Tuu como efectivo, <b>exenta</b>, anotando <b>${esc(tuuTxt)}</b> · <b>${clp(c.total)}</b>, para que salga la boleta, y toca Inscribir.</div>` : v.pago ? `<div class='rv-tuu'>${v.pago === 'POS' ? 'Cobra' : 'Recibe el efectivo y pásalo'} en la máquina Tuu${v.pago === 'Efectivo' ? ' como efectivo' : ''}, siempre <b>exenta</b>, y anota:<br><b>${esc(tuuTxt)}</b> · <b>${clp(c.total)}</b><br>${v.pago === 'POS' ? 'Cuando salga aprobado, toca Inscribir.' : 'Entrega la boleta y toca Inscribir.'}</div>` : ''}`}
+          <label class='rv-ok' style='margin-top:14px'><input type='checkbox' data-acepta ${v.acepta ? 'checked' : ''}><span>El apoderado acepta los términos de la Academia de Verano.</span></label>
           <p class='rn-err'>${esc(err || '')}</p></div>
         <div class='rn-cf'><div class='rn-tt'><small>${gratis ? 'Beca' : v.pago ? (v.pago === 'POS' ? 'Con POS' : v.pago === 'Efectivo' ? 'En efectivo' : 'Por transferencia') : 'Elige cómo paga'}</small><b>${clp(c.total)}</b></div><button class='rn-go' data-inscribir ${listoOk ? '' : 'disabled'}>Inscribir</button></div></div>`;
       if (err) w.querySelector('.rn-err').scrollIntoView({ block: 'center' });
@@ -794,17 +792,21 @@
     w.onclick = e => { if (e.target === w || e.target.closest('.rn-x')) w.remove(); };
     let c; try { c = await post({ accion: 'cierre' }); } catch (x) { w.firstChild.innerHTML += `<p class='rn-err'>${esc(x.message)}</p>`; return; }
     const caja = w.firstChild;
+    // Isidora (7-12): se puede cerrar un día anterior (últimos 7 días). Los que tuvieron cobros y no se cerraron salen en naranjo.
+    const diaT = f => f === c.hoy ? 'Hoy' : f === sumarD(c.hoy, -1) ? 'Ayer' : fechaC(f);
     const pinta = () => {
-      const tOk = c.tuu === c.tarjeta, ci = c.cierre;
+      const tOk = c.tuu === c.tarjeta, ci = c.cierre, esHoy = c.fecha === c.hoy, ese = esHoy ? 'hoy' : 'ese día';
       caja.innerHTML = `<button class='rn-x' aria-label='Cerrar'>✕</button><h2>Cierre del día</h2>
+        <div class='rn-ch' style='flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px'>${(c.dias || []).map(x => `<button data-dia='${x.fecha}' class='${x.fecha === c.fecha ? 'on' : ''}' style='white-space:nowrap${!x.cerrado && x.mov && x.fecha !== c.fecha && x.fecha !== c.hoy ? ';border-color:#e07b39;color:#b5571c' : ''}'>${esc(diaT(x.fecha))}${!x.cerrado && x.mov && x.fecha !== c.hoy ? ' · sin cerrar' : ''}</button>`).join('')}</div>
+        ${esHoy ? '' : `<p style='font-size:1.3rem;margin:8px 2px 0'>Cerrando el <b>${esc(fechaC(c.fecha))}</b>.</p>`}
         <p class='rn-q'>POS</p>
         <div class='rn-ci'><div><span>Anotado en el Panel</span><b>${clp(c.tarjeta)}</b></div><div><span>Máquina Tuu</span><b>${clp(c.tuu)}</b></div>
           <div><span>${tOk ? 'Calza' : c.tuu > c.tarjeta ? 'Falta anotar en el Panel' : 'Anotado de más (¿se cobró?)'}</span><b class='${tOk ? 'rn-ok' : 'rn-mal'}'>${tOk ? '✓' : clp(Math.abs(c.tuu - c.tarjeta))}</b></div></div>
         <p style='font-size:1.2rem;color:#8a8986;margin:6px 2px 0'>La máquina se lee cada 15 minutos: si recién cobraste, espera un poco.</p>
         <p class='rn-q'>Efectivo</p>
-        <div class='rn-ci'><div><span>Anotado en el Panel hoy</span><b>${clp(c.efectivo)}</b></div></div>
-        <input id='rn-cont' class='rn-in' inputmode='numeric' placeholder='¿Cuánto efectivo de hoy hay en la caja?' value='${ci ? ci.contado : ''}'>
-        ${c.transferencia ? `<p class='rn-q'>Transferencias</p><div class='rn-ci'><div><span>Anotadas hoy (revisa que llegaron)</span><b>${clp(c.transferencia)}</b></div></div>` : ''}
+        <div class='rn-ci'><div><span>Anotado en el Panel ${ese}</span><b>${clp(c.efectivo)}</b></div></div>
+        <input id='rn-cont' class='rn-in' inputmode='numeric' placeholder='¿Cuánto efectivo de ${ese} hay en la caja?' value='${ci ? ci.contado : ''}'>
+        ${c.transferencia ? `<p class='rn-q'>Transferencias</p><div class='rn-ci'><div><span>Anotadas ${ese} (revisa que llegaron)</span><b>${clp(c.transferencia)}</b></div></div>` : ''}
         <input id='rn-cnota' class='rn-in' placeholder='Nota (si algo no calza, explica qué pasó)' value='${ci ? esc(ci.nota) : ''}'>
         ${ci ? `<p class='rn-big ${ci.diferencia ? 'rn-mal' : 'rn-ok'}'>${ci.diferencia ? 'Cerrado, no calza: Isidora tiene el aviso' : '✓ Día cerrado, todo calza'}</p><p style='text-align:center;font-size:1.2rem;color:#8a8986;margin:4px 0 0'>Cerró ${esc(ci.por)}</p>` : ''}
         <button class='rn-go' data-cerrar style='margin-top:14px'>${ci ? 'Cerrar de nuevo' : 'Cerrar el día'}</button><p class='rn-err'></p>`;
@@ -812,9 +814,11 @@
     pinta();
     w.onclick = async e => {
       if (e.target === w || e.target.closest('.rn-x')) return w.remove();
+      const dd = e.target.closest('[data-dia]');
+      if (dd) { if (dd.dataset.dia === c.fecha) return; dd.textContent = '…'; try { c = await post({ accion: 'cierre', fecha: dd.dataset.dia }); } catch (x) { alert(x.message); } return pinta(); }
       const b = e.target.closest('[data-cerrar]'); if (!b) return;
       b.disabled = true; b.textContent = 'Guardando…';
-      try { c = await post({ accion: 'cierre', op: 'cerrar', contado: w.querySelector('#rn-cont').value, nota: w.querySelector('#rn-cnota').value }); pinta(); cargar(); }
+      try { c = await post({ accion: 'cierre', op: 'cerrar', fecha: c.fecha, contado: w.querySelector('#rn-cont').value, nota: w.querySelector('#rn-cnota').value }); pinta(); cargar(); }
       catch (x) { b.disabled = false; b.textContent = 'Cerrar el día'; w.querySelector('.rn-err').textContent = x.message; }
     };
   }
