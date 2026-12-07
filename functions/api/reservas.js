@@ -291,7 +291,7 @@ function permitido(a, fecha, hora, ahora = ahoraChile()) {
   return true;
 }
 /** ¿Con quiénes se puede reservar ese horario ahora? null = con todos (regla normal); lista = solo con los que están en la escuela; [] = con nadie.
- *  Están en la escuela: los que se prendieron hoy en la Agenda, y (Isidora 5-12) los que ya tienen una clase pagada justo antes o justo después. */
+ *  Están en la escuela: los que se prendieron hoy en la Agenda, y (Isidora 5-12) los que terminan una clase pagada justo antes de esta (Isidora 7-12: solo la hora de después). */
 function quienesPuede(a, fecha, hora, ahora = ahoraChile(), ag = null) {
   if (permitido(a, fecha, hora, ahora)) return null;
   const ee = a.enEscuela || {}, min = Number((a.escuela || AJUSTES_BASE.escuela).minHoras);
@@ -300,11 +300,11 @@ function quienesPuede(a, fecha, hora, ahora = ahoraChile(), ag = null) {
   if (aMin(hora) - aMin(ahora.hora) < (isFinite(min) ? min : 1) * 60) return [];
   const ini = aMin(hora), fin = ini + a.duracion;
   const out = new Set(ee.fecha === fecha ? Object.keys(ee.lista || {}).filter(n => fin <= aMin(ee.lista[n])) : []);
-  // clase pagada pegada: termina justo cuando parte esta, o parte justo cuando termina esta
+  // clase pagada que termina justo cuando parte esta (solo la de después, Isidora 7-12)
   const clases = {}; ((ag && ag.bloques) || []).filter(b => b.fecha === fecha && !Number(b.hasta)).forEach(b => {
     const k = b.instructor + '|' + b.ref, m = aMin(b.hora); const c = clases[k] || (clases[k] = { n: b.instructor, d: m, h: m + BLOQUE });
     c.d = Math.min(c.d, m); c.h = Math.max(c.h, m + BLOQUE); });
-  Object.values(clases).forEach(c => { if (c.h === ini || c.d === fin) out.add(c.n); });
+  Object.values(clases).forEach(c => { if (c.h === ini) out.add(c.n); });
   return [...out];
 }
 /** ¿Ese día se puede reservar hasta minHoras antes, sin el cierre de la noche? (fines de semana y temporada de Verano) */
