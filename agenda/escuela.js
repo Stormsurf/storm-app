@@ -986,7 +986,7 @@
     if (!quien.length) return '';
     const m = +ESC().minHoras, antes = m === 0.5 ? '30 minutos' : m + (m === 1 ? ' hora' : ' horas');
     return `<div class='pn-card es-ee'><h3 style='margin:0 0 2px'>${admin ? '¿Quién está en la escuela?' : '¿Estás en la escuela?'}</h3>
-      <p class='pn-sub' style='margin:0 0 10px'>Prendido: la web deja reservar ${admin ? 'con ese instructor' : 'contigo'} hasta ${antes} antes, solo hoy. Si ${admin ? 'ya tiene' : 'ya tienes'} una clase pagada, la hora justo después se abre sola.</p>
+      <p class='pn-sub' style='margin:0 0 10px'>Prendido: la web deja reservar ${admin ? 'con ese instructor' : 'contigo'} hasta ${antes} antes, solo hoy. Si ${admin ? 'ya tiene' : 'ya tienes'} una clase pagada, la hora justo después se abre sola hasta ${+ESC().minPegada || 2} horas antes.</p>
       ${quien.map(n => { const on = !!ee[n], va = ee[n] || ESC().seVa; return `<div style='display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:6px 0'>
         <label class='es-sw' style='color:var(--ink);min-width:150px'><input type='checkbox' data-ee='${esc(n)}'${on ? ' checked' : ''}><span class='es-tg'></span><b>${esc(admin ? n : 'Estoy en la escuela')}</b></label>
         <label style='display:flex;align-items:center;gap:6px;font-size:1.3rem;opacity:${on ? 1 : .55}'>se va a las <select data-eev='${esc(n)}' ${on ? `data-ee='${esc(n)}'` : ''} style='font-size:1.3rem;padding:4px 6px;border-radius:8px'>${SEVA.map(x => `<option${va === x ? ' selected' : ''}>${x}</option>`).join('')}</select></label></div>`; }).join('')}</div>`;
@@ -1116,7 +1116,7 @@
         <div class='es-op'><b>Temporada alta</b><p>En estas fechas siempre hay alguien en la escuela: todos los días se puede reservar hasta ${a.minHoras} horas antes (no se cierra en la noche).</p>
           <label class='es-sw' style='color:var(--ink);margin-top:10px'><input type='checkbox' id='es-mdt'${MD().desde ? ' checked' : ''}><span class='es-tg'></span>Temporada alta</label>
           <div class='es-f es-mdt'${MD().desde ? '' : " style='display:none'"}><label>Desde<input type='date' id='es-mdd' value='${esc(MD().desde || E.hoy)}'></label><label>Hasta<input type='date' id='es-mdh' value='${esc(MD().hasta || '')}'></label></div></div>
-        <div class='es-op'><b>Instructor en la escuela</b><p>Cuando un instructor está en la escuela, se prende en la Agenda (Hoy). Mientras esté prendido, la web deja reservar con él hasta… (lo mismo pasa solo con la hora justo después de una clase pagada).</p>
+        <div class='es-op'><b>Instructor en la escuela</b><p>Cuando un instructor está en la escuela, se prende en la Agenda (Hoy). Mientras esté prendido, la web deja reservar con él hasta… (la hora justo después de una clase pagada se abre sola, hasta ${+ESC().minPegada || 2} horas antes).</p>
           <div class='es-f'><label>Reservar hasta<select id='es-escmin'>${[[0.5, '30 minutos'], [1, '1 hora'], [2, '2 horas']].map(([v, t]) => `<option value='${v}'${+ESC().minHoras === v ? ' selected' : ''}>${t} antes</option>`).join('')}</select></label>
           <label>Normalmente se va a las<select id='es-escva'>${SEVA.map(x => `<option${ESC().seVa === x ? ' selected' : ''}>${x}</option>`).join('')}</select></label></div></div>
         <details class='es-det'><summary>Opciones avanzadas</summary>
@@ -1133,7 +1133,7 @@
           <li>${MD().dias.length ? diasTxt(MD().dias) + ' se reserva hasta ' + a.minHoras + ' horas antes. Los otros días, hasta' : 'Las clases se reservan hasta'} las ${esc(a.cierreNoche)} del día anterior.</li>
           ${MD().desde ? `<li>Temporada alta (${fechaCorta(MD().desde)} al ${fechaCorta(MD().hasta)}): todos los días se reserva hasta ${a.minHoras} horas antes.</li>` : ''}
           <li>Si un instructor está prendido como "en la escuela", con él se reserva hasta ${+ESC().minHoras === 0.5 ? '30 minutos' : ESC().minHoras + (+ESC().minHoras === 1 ? ' hora' : ' horas')} antes.</li>
-          <li>Si un instructor ya tiene una clase pagada ese día, la hora justo después se puede reservar con él con la misma anticipación (sin prender nada).</li>
+          <li>Si un instructor ya tiene una clase pagada ese día, la hora justo después se puede reservar con él hasta ${+ESC().minPegada || 2} horas antes (sin prender nada; en el agua no sabe que tendrá otra clase).</li>
           <li>Las 8:30 solo aparecen el domingo.</li>
           <li>La app junta las clases de un instructor una tras otra, hasta ${a.maxSeguidas || 2} seguidas.</li>
           <li>En enero y febrero (lunes, martes, jueves y viernes de 9:00 a 12:00) la web deja 1 solo instructor por la Academia de Verano, y las clases de la mañana parten 9:30, 11:00 y 12:30. A mano puedes anotar más.</li></ul></div>`;

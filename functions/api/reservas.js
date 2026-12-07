@@ -43,7 +43,7 @@ const AJUSTES_BASE = {
   mismoDia: { dias: [], desde: '2026-12-28', hasta: '2027-02-26' },
   // Isidora (5-12): cuando un instructor está en la escuela (lo prende él o la recepción en la Agenda), la web deja reservar con él hasta
   // escuela.minHoras antes, solo ese día y solo clases que terminan antes de que se vaya. Lo prendido se guarda en 'enEscuela' { fecha, lista: { nombre: 'se va a las' } }.
-  escuela: { minHoras: 1, seVa: '16:30' },
+  escuela: { minHoras: 1, seVa: '16:30', minPegada: 2 }, // minPegada: la hora después de una clase pagada se abre sola hasta 2 h antes (Isidora 7-12: en el agua no sabe que tendrá otra)
   diasAdelante: 60,
   retencionMin: 30,      // minutos que se guarda el horario mientras pagan
   maxWeb: 8,             // más personas = por WhatsApp. Armada (24-11): 1 instructor cada 4 alumnos → de 5 a 8 van 2 instructores
@@ -294,17 +294,18 @@ function permitido(a, fecha, hora, ahora = ahoraChile()) {
  *  Están en la escuela: los que se prendieron hoy en la Agenda, y (Isidora 5-12) los que terminan una clase pagada justo antes de esta (Isidora 7-12: solo la hora de después). */
 function quienesPuede(a, fecha, hora, ahora = ahoraChile(), ag = null) {
   if (permitido(a, fecha, hora, ahora)) return null;
-  const ee = a.enEscuela || {}, min = Number((a.escuela || AJUSTES_BASE.escuela).minHoras);
+  const es = Object.assign({}, AJUSTES_BASE.escuela, a.escuela), ee = a.enEscuela || {}, num = (v, d) => isFinite(Number(v)) && v !== '' && v != null ? Number(v) : d;
+  const falta = aMin(hora) - aMin(ahora.hora), okEsc = falta >= num(es.minHoras, 1) * 60, okPeg = falta >= num(es.minPegada, 2) * 60;
   if (fecha !== ahora.fecha || (a.cerrados || []).includes(fecha)) return [];
   if ((a.abreDesde || {})[fecha] && aMin(hora) < aMin(a.abreDesde[fecha])) return [];
-  if (aMin(hora) - aMin(ahora.hora) < (isFinite(min) ? min : 1) * 60) return [];
+  if (!okEsc && !okPeg) return [];
   const ini = aMin(hora), fin = ini + a.duracion;
-  const out = new Set(ee.fecha === fecha ? Object.keys(ee.lista || {}).filter(n => fin <= aMin(ee.lista[n])) : []);
+  const out = new Set(okEsc && ee.fecha === fecha ? Object.keys(ee.lista || {}).filter(n => fin <= aMin(ee.lista[n])) : []);
   // clase pagada que termina justo cuando parte esta (solo la de después, Isidora 7-12)
   const clases = {}; ((ag && ag.bloques) || []).filter(b => b.fecha === fecha && !Number(b.hasta)).forEach(b => {
     const k = b.instructor + '|' + b.ref, m = aMin(b.hora); const c = clases[k] || (clases[k] = { n: b.instructor, d: m, h: m + BLOQUE });
     c.d = Math.min(c.d, m); c.h = Math.max(c.h, m + BLOQUE); });
-  Object.values(clases).forEach(c => { if (c.h === ini) out.add(c.n); });
+  if (okPeg) Object.values(clases).forEach(c => { if (c.h === ini) out.add(c.n); });
   return [...out];
 }
 /** ¿Ese día se puede reservar hasta minHoras antes, sin el cierre de la noche? (fines de semana y temporada de Verano) */
@@ -2251,7 +2252,7 @@ async function guardarAjustes(env, q, d) {
   ['minHoras', 'diasAdelante', 'maxWeb', 'maxSeguidas'].forEach(k => { if (d[k] != null && d[k] !== '') st.push([k, Math.max(0, Number(d[k]) || 0)]); });
   ['horaTarde', 'cierreNoche'].forEach(k => { if (d[k]) { const h = normHora(d[k]); if (h) st.push([k, h]); } });
   if (d.mismoDia && typeof d.mismoDia === 'object') st.push(['mismoDia', { dias: [...new Set((d.mismoDia.dias || []).map(Number).filter(x => x >= 0 && x <= 6))].sort(), ...(esFecha(d.mismoDia.desde) && esFecha(d.mismoDia.hasta) && d.mismoDia.desde <= d.mismoDia.hasta ? { desde: d.mismoDia.desde, hasta: d.mismoDia.hasta } : {}) }]);
-  if (d.escuela && typeof d.escuela === 'object') { const m = Number(d.escuela.minHoras); st.push(['escuela', { minHoras: m >= 0 && m <= 6 ? m : 1, seVa: normHora(d.escuela.seVa) || (a.escuela || AJUSTES_BASE.escuela).seVa }]); }
+  if (d.escuela && typeof d.escuela === 'object') { const m = Number(d.escuela.minHoras); st.push(['escuela', { minPegada: (a.escuela || AJUSTES_BASE.escuela).minPegada || 2, minHoras: m >= 0 && m <= 6 ? m : 1, seVa: normHora(d.escuela.seVa) || (a.escuela || AJUSTES_BASE.escuela).seVa }]); }
   if (d.lugar) st.push(['lugar', String(d.lugar).trim()]);
   if (d.admins) { const l = d.admins.map(norm).filter(x => /@/.test(x)); if (!l.includes(q.email)) l.push(q.email); st.push(['admins', l]); }
   if (d.linkResena != null) { const l = String(d.linkResena).trim(); if (l && !/^https:\/\/\S+$/.test(l)) throw err('El link de Google debe empezar con https://'); st.push(['linkResena', l]); }
