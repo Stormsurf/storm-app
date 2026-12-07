@@ -148,6 +148,7 @@
   .rn-go.ter{background:none;color:#0f6e74;border:1.5px dashed rgba(15,110,116,.45);margin-top:8px;padding:11px;font-size:1.4rem}
   /* Inscribir en Verano (Isidora 2-12) */
   .rn-go.ver{background:#FADF70;color:#3B2610;margin-top:8px}.rn-go.ver svg{stroke-width:2}
+  .rn-go.anu{background:#fff;color:#0f6e74;border:2px solid #0f6e74;margin-top:8px}
   .rv-sub{margin:0;font-size:1.3rem;color:#6d6c68}.rn-back~.rv-sub{margin-left:44px}
   .rv-n{border:1px solid var(--line);border-radius:16px;padding:12px;margin-top:10px;background:#fffdf4}
   .rv-n .rn-in:first-of-type{margin-top:4px}
@@ -292,6 +293,7 @@
     const vHoy = (R.ventas || []).filter(v => v.fecha === hoy());
     let h = `<div class='rn'><div class='rn-2'><button class='rn-go' data-rnnueva>${sv("<path d='M12 5v14M5 12h14'/>")}Nueva renta</button><button class='rn-go sec' data-tienda>${ICO.carro}Cobrar</button></div>
       ${veranoAbierto() ? `<button class='rn-go ver' data-verano>${ICO.sol}Inscribir en Verano</button>` : ''}
+      <button class='rn-go anu' data-anual>${ICO.tabla}Día Academia Anual</button>
       ${veranoHoy()}
       ${linksH()}
       <p class='rn-h'>Afuera ahora ${af.length ? `<em>${[nT ? nT + (nT === 1 ? ' tabla' : ' tablas') : '', nJ ? nJ + (nJ === 1 ? ' traje' : ' trajes') : ''].filter(Boolean).join(' · ')}</em>` : ''}</p>
@@ -302,7 +304,7 @@
     h += `<p class='rn-h gris'>Este mes</p><div class='rn-res'>
       <div><b>${sum(mes, 'tablas', 'medio') + sum(mes, 'fibras', 'medio')}</b><span>tablas medio día</span></div><div><b>${sum(mes, 'tablas', 'dia') + sum(mes, 'fibras', 'dia')}</b><span>tablas día completo</span></div>
       <div><b>${sum(mes, 'trajes', 'medio')}</b><span>trajes medio día</span></div><div><b>${sum(mes, 'trajes', 'dia')}</b><span>trajes día completo</span></div></div>
-      <p class='rn-h'>Vendido hoy en tienda y daños ${vHoy.length ? `<em>${clp(vHoy.reduce((a, v) => a + v.monto, 0))}</em>` : ''}</p>
+      <p class='rn-h'>Vendido hoy ${vHoy.length ? `<em>${clp(vHoy.reduce((a, v) => a + v.monto, 0))}</em>` : ''}</p>
       ${vHoy.length ? vHoy.map(v => `<div class='rn-v'><span>${esc(v.detalle)}<small>${esc(v.hora)} · ${esc(pagoT(v.pago))}${v.por ? ' · ' + esc(v.por) : ''}</small></span><b>${clp(v.monto)}</b></div>`).join('') + `<button class='rn-lk rojo' data-vborrar>Borrar una venta (me equivoqué)</button>` : `<div class='rn-vacio'>Todavía nada.</div>`}
       <p class='rn-h'>Cierre del día</p>
       <button class='rn-go' data-cierre style='margin-top:4px'>${ICO.ok}Cerrar el día</button>
@@ -311,6 +313,7 @@
     elR.querySelector('[data-rnnueva]').onclick = () => abrirNueva();
     elR.querySelector('[data-tienda]').onclick = () => abrirTienda();
     const bv = elR.querySelector('[data-verano]'); if (bv) bv.onclick = () => abrirVerano();
+    elR.querySelector('[data-anual]').onclick = () => abrirAnual();
     elR.querySelectorAll('[data-lk]').forEach(b => b.onclick = () => accionLink(b.dataset.lk, b.dataset.r, b));
     elR.querySelector('[data-cierre]').onclick = () => abrirCierre();
     const vb = elR.querySelector('[data-vborrar]'); if (vb) vb.onclick = () => borrarVenta();
@@ -784,6 +787,45 @@
       }
     };
     datos();
+  }
+
+  // ---------- Día Academia Anual (Isidora 7-12): un día suelto de la Anual cobrado en la recepción ----------
+  // Queda en la caja del día y se anota solo como ingreso de la Academia Anual en Finanzas. En la Tuu va exenta.
+  const ANUAL_DIA = [['surf', 'Surf', 25000], ['skate', 'Skate', 17000]];
+  function abrirAnual() {
+    const v = { alumno: '', tipo: '', pago: '' };
+    const w = document.createElement('div'); w.className = 'rn-f'; document.body.appendChild(w);
+    const monto = () => (ANUAL_DIA.find(x => x[0] === v.tipo) || [0, 0, 0])[2];
+    function pinta(err) {
+      const t = monto(), ok = v.alumno.trim().length > 1 && v.tipo && v.pago;
+      w.innerHTML = `<div class='rn-cart'><div class='rn-ch2'><h2>Día Academia Anual</h2><button class='rn-x' aria-label='Cerrar'>✕</button><p class='rv-sub'>Un día suelto de un alumno de la Academia Anual</p></div>
+        <div class='rn-cb'><p class='rn-q'>Alumno</p><input class='rn-in' data-al value='${esc(v.alumno)}' placeholder='Nombre y apellido' autocomplete='off'>
+          <p class='rn-q'>¿Qué clase?</p><div class='rn-ch dos'>${ANUAL_DIA.map(([k, n, m]) => `<button class='${v.tipo === k ? 'on' : ''}' data-tp='${k}'>${n} · ${clp(m)}</button>`).join('')}</div>
+          <p class='rn-q'>¿Cómo paga?</p>
+          <div class='rn-pm chico'>${[['POS', ICO.tarjeta], ['Efectivo', ICO.billete], ['Transferencia', ICO.banco, ' ancho']].map(([k, ic, c]) => `<button class='${v.pago === k ? 'on' : ''}${c || ''}' data-vp='${k}'>${ic}<span>${k}</span></button>`).join('')}</div>
+          ${v.pago === 'Transferencia' ? `<div class='rv-tuu'>Datos para transferir${t ? ' ' + clp(t) : ''}:<br>Storm SpA · RUT 77.957.792-9<br>Banco de Chile · Cta. Vista 1367824213<br>contacto@stormsurf.cl<br>Revisa que llegó y pásala por la máquina Tuu como efectivo, <b>exenta</b>, anotando <b>Clase Academia Anual</b>${t ? ' · <b>' + clp(t) + '</b>' : ''}.</div>`
+            : v.pago ? `<div class='rv-tuu'>${v.pago === 'POS' ? 'Cobra' : 'Pásalo'} en la máquina Tuu${v.pago === 'Efectivo' ? ' como efectivo' : ''}, <b>exenta</b>, y anota <b>Clase Academia Anual</b>${t ? ' · <b>' + clp(t) + '</b>' : ''}.</div>` : ''}
+          <p class='rn-err'>${esc(err || '')}</p></div>
+        <div class='rn-cf'><div class='rn-tt'><small>${v.pago ? (v.pago === 'POS' ? 'Con POS' : v.pago === 'Efectivo' ? 'En efectivo' : 'Por transferencia') : 'Elige cómo paga'}</small><b>${clp(t)}</b></div><button class='rn-go' data-ok ${ok ? '' : 'disabled'}>Anotar</button></div></div>`;
+    }
+    function listo(d) {
+      w.innerHTML = `<div class='rn-cart rn-ok2'><div class='rn-cb'><div class='rn-big'>✓</div><h2>¡Anotado!</h2><p>${esc(v.alumno.trim())} · ${clp(monto())} · ${esc(v.pago)}</p>
+        <p class='rn-res' style='text-align:center'>${d.finanzas ? 'Quedó en la caja de hoy y en los ingresos de la Academia Anual.' : 'Quedó en la caja de hoy. No se pudo anotar en Finanzas: déjalo en Notas para Isidora.'}</p></div><div class='rn-cf'><button class='rn-go' data-fin>Listo</button></div></div>`;
+    }
+    w.addEventListener('input', e => { if (e.target.matches('[data-al]')) { v.alumno = e.target.value; const b = w.querySelector('[data-ok]'); if (b) b.disabled = !(v.alumno.trim().length > 1 && v.tipo && v.pago); } });
+    w.onclick = async e => {
+      if (e.target === w || e.target.closest('.rn-x')) { if (!v.alumno.trim() || w.querySelector('[data-fin]') || confirm('¿Descartar? No se ha anotado.')) w.remove(); return; }
+      const b = e.target.closest('button'); if (!b || b.disabled) return;
+      if (b.dataset.fin !== undefined) return w.remove();
+      if (b.dataset.tp) { v.tipo = b.dataset.tp; return pinta(); }
+      if (b.dataset.vp) { v.pago = b.dataset.vp; return pinta(); }
+      if (b.dataset.ok !== undefined) {
+        w.querySelectorAll('button').forEach(x => x.disabled = true); b.textContent = 'Anotando…';
+        try { const d = await post({ accion: 'tienda', op: 'anual', alumno: v.alumno, tipo: v.tipo, pago: v.pago }); ponerR(d); guardarCache(); pintar(); alCambiar(); listo(d); }
+        catch (x) { pinta(x.message); }
+      }
+    };
+    pinta();
   }
 
   // ---------- Cierre del día: se cuenta la caja y se compara con lo anotado ----------

@@ -1295,6 +1295,22 @@ const FIBRAS_HOJA = ['Fibra 6 pies', 'Fibra 7 pies', 'Longboard'];
 // Isidora (23-11): tabla soft y traje $10.000 medio día / $20.000 día completo; tabla de fibra $20.000 medio día / $40.000 día completo.
 const PRECIO_RENTA = { tablas: { medio: 10000, dia: 20000 }, fibras: { medio: 20000, dia: 40000 }, trajes: { medio: 10000, dia: 20000 } };
 const VENTA_PAGOS = ['POS', 'Efectivo', 'Transferencia'];
+// Día suelto de la Academia Anual (Isidora 7-12), mismos valores que la clase extra.
+const ANUAL_DIA = { surf: 25000, skate: 17000 };
+/** Anota un Ingreso de la Academia Anual en Finanzas (hoja Movimientos de la planilla Anual), firmado como el primer administrador.
+ *  Si la planilla no responde, la venta igual queda en la caja y la app avisa que se anote a mano. */
+async function anualIngreso(env, detalle, monto, idem) {
+  try {
+    const a = await ajustes(env.DB), email = norm((a.admins || [])[0] || ''); if (!email || !env.CLAVE_WEB) return false;
+    const ts = String(Math.floor(Date.now() / 1000)), firma = await firmar(env.CLAVE_WEB, email, ts);
+    const ac = new AbortController(), tt = setTimeout(() => ac.abort(), 25000);
+    try {
+      const r = await fetch(env.ANUAL_API || ANUAL_API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, redirect: 'follow', signal: ac.signal,
+        body: JSON.stringify({ accion: 'movimiento', email, ts, firma, tipo: 'ingreso', area: 'Anual', detalle, monto, idem: 'anual-' + idem }) });
+      const j = await r.json().catch(() => null); return !!(j && j.ok !== false);
+    } finally { clearTimeout(tt); }
+  } catch (x) { console.error('anualIngreso', x); return false; }
+}
 // Isidora (23-11): desde este día cada renta y venta de tienda se anota en el Panel al cobrar. Tuu ya no se clasifica: solo control del día y comisión.
 const PANEL_DESDE = '2026-11-24';
 /** Nombre corto para mostrar quién anotó algo. */
@@ -1433,7 +1449,7 @@ async function tiendaAccion(env, q, d) {
   if (!['admin', 'recepcion'].includes(q.rol)) throw err('Solo la recepción y los administradores anotan ventas.');
   const db = env.DB; await rnTablas(db);
   const t = ahoraChile(), op = d.op || 'ver', num = v => Math.max(0, Math.round(Number(String(v == null ? '' : v).replace(/\D/g, '')) || 0));
-  let nuevas = [];
+  let nuevas = [], finanzas = null;
   if (op === 'venta') {
     const pago = VENTA_PAGOS.includes(d.pago) ? d.pago : ''; if (!pago) throw err('Elige cómo pagó.');
     const prods = (await db.prepare('SELECT * FROM productos').all()).results, lineas = [];
@@ -1455,6 +1471,17 @@ async function tiendaAccion(env, q, d) {
     }
     if (partes.length) { await anotarPartes(env, partes, pago, yo, null, false); await anotar(db, q, 'venta ' + partes.map(l => l.detalle).join(', ')); }
     if (nuevas.length && !partes.length) await anotar(db, q, 'cobro rentas ' + nuevas.join(', '));
+  } else if (op === 'anual') {
+    // Isidora (7-12): día suelto de la Academia Anual cobrado en la recepción. Cuenta en el cierre de caja (ventas, área 'anual',
+    // que no suma en las ventas de Storm) y se anota solo como Ingreso de la Academia Anual en Finanzas (planilla Anual).
+    const pago = VENTA_PAGOS.includes(d.pago) ? d.pago : ''; if (!pago) throw err('Elige cómo pagó.');
+    const tipo = ANUAL_DIA[d.tipo] ? d.tipo : ''; if (!tipo) throw err('Elige surf o skate.');
+    const alumno = String(d.alumno || '').replace(/\s+/g, ' ').trim().slice(0, 60); if (alumno.length < 2) throw err('Escribe el nombre del alumno.');
+    const monto = ANUAL_DIA[tipo], detalle = 'Día Academia Anual (' + tipo + '): ' + alumno, id = nuevoId('V', t), yo = await quienNombre(env, q.email);
+    await db.prepare('INSERT INTO ventas (id, creada_ms, fecha, hora, detalle, area, monto, pago, por) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(id, Date.now(), t.fecha, t.hora, detalle, 'anual', monto, pago, yo).run();
+    await anotar(db, q, 'venta ' + detalle);
+    nuevas = [id];
+    finanzas = await anualIngreso(env, detalle + ' · ' + pago + ' (recepción)', monto, id);
   } else if (op === 'borrar') {
     const v = await db.prepare("SELECT * FROM ventas WHERE id = ? AND estado = 'activa'").bind(String(d.id || '')).first();
     if (v) { await db.prepare("UPDATE ventas SET estado = 'borrada' WHERE id = ?").bind(v.id).run(); const m = /^(R.*)-V\d+$/.exec(v.id); if (m) await db.prepare('UPDATE rentas SET aparte = MAX(0, aparte - ?) WHERE id = ?').bind(v.monto, m[1]).run(); } // venta de una renta editada: la renta ya no la cuenta
@@ -1470,7 +1497,7 @@ async function tiendaAccion(env, q, d) {
     }
     await anotar(db, q, 'producto ' + op + ' ' + (d.nombre || d.id));
   } else if (op !== 'ver') throw err('Acción desconocida');
-  return Object.assign({ ok: true, hoy: t.fecha, rentas: await rentasLista(env), nuevas, hoja: HOJA_RENTA }, await tiendaLista(env, q));
+  return Object.assign({ ok: true, hoy: t.fecha, rentas: await rentasLista(env), nuevas, hoja: HOJA_RENTA, finanzas }, await tiendaLista(env, q));
 }
 // Un aviso "para Isidora" lo ven solo los administradores y la persona que lo escribió (no la otra recepcionista).
 const notaVisible = (x, q) => x.para !== 'isidora' || q.rol === 'admin' || (!!x.por_email && x.por_email === q.email);
