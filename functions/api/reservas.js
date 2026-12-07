@@ -52,7 +52,7 @@ const AJUSTES_BASE = {
   // Academia de Verano 2027 (Isidora 27-11): del lunes 4 de enero al último viernes de febrero; lun, mar, jue y vie hay academia en la mañana
   // → de 9:00 a 12:00 solo Christopher da particulares y el resto del equipo queda bloqueado (a las 12:00 ya están libres; los niños se van 12:30).
   // Además Diego está ocupado los miércoles hasta las 14:00, y en enero también lunes y viernes (extra). Esos días las clases de la mañana se corren: 9:00 → 9:30, 10:30 → 11:00 y 12:00 → 12:30 (Isidora 7-12).
-  verano: { meses: [1, 2], inicio: '2027-01-04', fin: '2027-02-26', dias: [1, 2, 4, 5], desde: '09:00', hasta: '12:00', solo: ['Christopher'], cambios: { '09:00': '09:30', '10:30': '11:00', '12:00': '12:30' }, // Isidora 7-12: 9:30, 11:00 y 12:30
+  verano: { meses: [1, 2], inicio: '2027-01-04', fin: '2027-02-28', dias: [1, 2, 4, 5], desde: '09:00', hasta: '12:00', solo: ['Christopher'], cambios: { '09:00': '09:30', '10:30': '11:00', '12:00': '12:30' }, // Isidora 7-12: 9:30, 11:00 y 12:30
     extra: [{ instructor: 'Diego', dia: 3, desde: '08:00', hasta: '14:00' }, // y en enero también lunes y viernes hasta las 14:00
       { instructor: 'Diego', dia: 1, meses: [1], desde: '08:00', hasta: '14:00' }, { instructor: 'Diego', dia: 5, meses: [1], desde: '08:00', hasta: '14:00' }] },
   cerrados: [], // días que Storm no abre: los clientes no pueden reservar por la app ni la web; ella sí puede anotar a mano
