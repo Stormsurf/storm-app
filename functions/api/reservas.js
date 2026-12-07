@@ -989,6 +989,7 @@ async function panel(env, q) {
   const guardadas = new Set((await db.prepare('SELECT DISTINCT ref FROM bloques WHERE hasta > 0').all()).results.map(x => x.ref));
   let reservas = res.results.filter(r => r.estado !== 'pendiente' || guardadas.has(r.ref) || aMano(r));
   if (!todo) reservas = reservas.filter(r => enClase(r).includes(q.yo));
+  const vigPor = todo ? await vigentesPanel(db, reservas, fichasPor, hoy) : {};
   const out = { ok: true, rol: q.rol, yo: q.yo, hoy, duracion: a.duracion, horarios: a.horarios,
     instructores: ins.map(i => ({ nombre: i.nombre, activo: !!i.activo, ...(admin ? { correo: i.correo, telefono: i.telefono, rut: i.rut, tarifas: (() => { try { return JSON.parse(i.tarifas || 'null'); } catch (_) { return null; } })() } : {}) })),
     semana: sem.results.map(s => ({ instructor: s.instructor, dia: s.dia, horas: parseLista(s.horas) })).filter(s => todo || s.instructor === q.yo),
@@ -998,7 +999,7 @@ async function panel(env, q) {
     ocupaciones: ocu.filter(o => todo || leToca(o, q.yo)).map(o => ({ id: o.id, origen: o.origen, instructor: o.instructor, fecha: o.fecha, dia: o.dia, desde: o.desde, hasta: o.hasta, motivo: o.motivo })),
     anualSync: sync ? JSON.parse(sync.valor) : null,
     excepciones: exc.results.filter(e => todo || e.instructor === q.yo).map(e => ({ instructor: e.instructor, fecha: e.fecha, hora: e.hora, libre: !!e.libre })),
-    reservas: reservas.map(r => Object.assign(filaPanel(r, todo), { fichas: fichasPor[r.ref] || [], linkFicha: linkFicha(r) })), link: PAGINA,
+    reservas: reservas.map(r => Object.assign(filaPanel(r, todo), { fichas: fichasPor[r.ref] || [], linkFicha: linkFicha(r) }, todo && vigPor[r.ref] ? { vigentes: vigPor[r.ref] } : {})), link: PAGINA,
     vacaciones: (await vacacionesLista(db, hoy)).filter(v => todo || v.instructor === q.yo) };
   if (admin) {
     out.ajustes = { precios: a.precios, pagos: a.pagos, horarios: a.horarios, minHoras: a.minHoras, maxSeguidas: a.maxSeguidas, horaTarde: a.horaTarde, cierreNoche: a.cierreNoche, mismoDia: a.mismoDia, escuela: a.escuela, diasAdelante: a.diasAdelante, maxWeb: a.maxWeb, porPersona: a.porPersona, lugar: a.lugar, admins: a.admins, recepcion: a.recepcion || [], pack: a.pack };
@@ -2403,12 +2404,30 @@ async function fichaUsar(env, d) {
   const nombre = await usarFicha(env, r, await buscarFicha(env, r, d));
   return Object.assign(await fichaVer(env, d), { usada: nombre });
 }
-// Desde el Panel (recepción o admin): la persona dice su RUT en el mesón
+// Panel: la app reconoce sola a quien ya tiene ficha vigente (mismo correo o teléfono de la reserva) en las clases que vienen
+async function vigentesPanel(db, reservas, fichasPor, hoy) {
+  const faltan = reservas.filter(r => r.fecha >= hoy && r.estado !== 'cancelada' && r.estado !== 'pendiente' && !r.fichas_papel && (fichasPor[r.ref] || []).length < r.personas);
+  if (!faltan.length) return {};
+  const fs = (await db.prepare('SELECT f.ref, f.n, f.nombre, f.datos, f.creada, x.correo, x.telefono FROM fichas f JOIN reservas x ON x.ref = f.ref WHERE substr(f.creada, 1, 10) >= ? ORDER BY f.creada DESC')
+    .bind(sumarDias(hoy, -DIAS_FICHA)).all()).results.map(f => { let doc = ''; try { doc = docNorm(JSON.parse(f.datos).documento); } catch (_) {} return Object.assign(f, { doc, dia: f.creada.slice(0, 10) }); });
+  const mismo = s => norm(s).normalize('NFD').replace(/[\u0300-\u036f]/g, ''), out = {};
+  for (const r of faltan) {
+    const ya = new Set((fichasPor[r.ref] || []).map(mismo)), docsYa = new Set(fs.filter(f => f.ref === r.ref).map(f => f.doc)), vistos = new Set(), l = [];
+    for (const f of fs) {
+      if (f.ref === r.ref || !f.doc || vistos.has(f.doc) || docsYa.has(f.doc) || ya.has(mismo(f.nombre))) continue;
+      if (f.dia < sumarDias(r.fecha, -DIAS_FICHA) || f.dia > r.fecha || !mismoCliente(f, r)) continue;
+      vistos.add(f.doc); l.push({ id: f.ref + ':' + f.n, nombre: f.nombre, hasta: sumarDias(f.dia, DIAS_FICHA) });
+    }
+    if (l.length) out[r.ref] = l.slice(0, 10);
+  }
+  return out;
+}
+// Desde el Panel (recepción o admin): ficha reconocida sola (id) o la persona dice su RUT en el mesón
 async function fichaVigentePanel(env, q, d) {
   if (q.rol !== 'admin' && q.rol !== 'recepcion') throw err('Solo recepción o administradores.');
   const r = await env.DB.prepare('SELECT * FROM reservas WHERE ref = ?').bind(String(d.ref || '')).first();
   if (!r || r.estado === 'cancelada') throw err('No encontramos la reserva.');
-  const nombre = await usarFicha(env, r, await buscarFicha(env, r, { documento: d.documento }));
+  const nombre = await usarFicha(env, r, await buscarFicha(env, r, d.id ? { id: d.id } : { documento: d.documento }));
   return Object.assign(await panel(env, q), { aviso: 'Ficha de ' + nombre + ' agregada.' });
 }
 const PREGUNTAS = ['experiencia', 'seguro', 'alergias', 'medicamentos', 'regimen', 'operaciones', 'embarazada', 'otros'];
