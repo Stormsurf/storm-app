@@ -432,8 +432,8 @@
 
   // ---------- Hoja de renta (Isidora 6-12) ----------
   // Al guardar una renta aparece la hoja (renta/hoja.js, la misma que ve el cliente con el link). El cliente pone su RUT o pasaporte,
-  // lee y firma con el dedo. Isidora (7-12): igual que la ficha de la clase, 3 opciones: 1) mandar el link por WhatsApp,
-  // 2) llenar la hoja aquí (en el celular o tablet de recepción), 3) la llenó en papel (hoja impresa).
+  // lee y firma con el dedo. Isidora (7-12): igual que la ficha de la clase, 3 opciones: 1) llenar la hoja aquí (en el celular o tablet
+  // de recepción), 2) la llenó en papel (hoja impresa), 3) mandar el link por WhatsApp.
   // Mientras no la firme, la tarjeta dice "Falta firmar la hoja".
   async function linkHoja(id) { return (await post({ accion: 'rentas', op: 'linkhoja', id })).link; }
   async function mandarLink(x, como, b) {
@@ -455,10 +455,10 @@
       H = null;
       w.innerHTML = `<div class='rn-cart'><div class='rn-ch2 solo'><h2>Hoja de renta</h2><button class='rn-x' aria-label='Cerrar'>✕</button></div><div class='rn-cb'>
         <p class='rn-vu' style='margin:10px 0 0;color:#6d6c68;font-weight:400'>${esc(nom)} tiene que firmar la hoja antes de llevarse el equipo. ¿Cómo la llena?</p>
-        <button class='rn-o3' data-lwa><b>1</b><span>Mandar link por WhatsApp<small>La llena y firma en su celular</small></span></button>
+        <button class='rn-o3' data-llenar><b>1</b><span>Llenar la hoja aquí<small>En este celular o tablet, firma con el dedo</small></span></button>
+        <button class='rn-o3' data-papel><b>2</b><span>Llenó la hoja en papel<small>Firmó la hoja impresa</small></span></button>
+        <button class='rn-o3' data-lwa><b>3</b><span>Mandar link por WhatsApp<small>La llena y firma en su celular</small></span></button>
         <button class='rn-lk' data-lcp style='display:block;margin:4px 0 0 56px'>Copiar link</button>
-        <button class='rn-o3' data-llenar><b>2</b><span>Llenar la hoja aquí<small>En este celular o tablet, firma con el dedo</small></span></button>
-        <button class='rn-o3' data-papel><b>3</b><span>Llenó la hoja en papel<small>Firmó la hoja impresa</small></span></button>
         <p class='rn-err'></p>
         <button class='rn-lk' data-despues style='display:block;margin:6px auto 0;color:#8a8986'>Después</button>
         </div></div>`;
