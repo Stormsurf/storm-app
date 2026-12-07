@@ -33,7 +33,7 @@ const BLOQUE = 30; // minutos
 const AJUSTES_BASE = {
   precios: { 1: 35000, 2: 60000, 3: 75000, 4: 100000, 5: 100000 },
   pagos: { 1: 15000, 2: 20000, 3: 25000, 4: 25000, 5: 30000, grupo: 25000 }, // pago al instructor por clase
-  horarios: ['08:30', '09:00', '10:30', '12:00', '13:30', '15:00', '16:30', '18:00'], // bloques seguidos de 1:30 (08:30 solo domingo en la semana tipo, antes de la Academia de las 10:00)
+  horarios: ['09:30', '11:00', '12:30', '14:00', '15:30', '17:00', '18:30'], // bloques seguidos de 1:30 (Isidora 7-12: todos los días desde las 9:30)
   duracion: 90,          // minutos
   minHoras: 3,           // anticipación mínima
   horaTarde: '23:59',    // clases antes de esta hora se reservan hasta cierreNoche del día anterior (hoy: todas; en verano se puede bajar a 13:00)
@@ -52,7 +52,9 @@ const AJUSTES_BASE = {
   // Academia de Verano 2027 (Isidora 27-11): del lunes 4 de enero al último viernes de febrero; lun, mar, jue y vie hay academia en la mañana
   // → de 9:00 a 12:00 solo Christopher da particulares y el resto del equipo queda bloqueado (a las 12:00 ya están libres; los niños se van 12:30).
   // Además Diego está ocupado los miércoles hasta las 14:00, y en enero también lunes y viernes (extra). Esos días las clases de la mañana se corren: 9:00 → 9:30, 10:30 → 11:00 y 12:00 → 12:30 (Isidora 7-12).
-  verano: { meses: [1, 2], inicio: '2027-01-04', fin: '2027-02-28', dias: [1, 2, 4, 5], desde: '09:00', hasta: '12:00', solo: ['Christopher'], cambios: { '09:00': '09:30', '10:30': '11:00', '12:00': '12:30' }, // Isidora 7-12: 9:30, 11:00 y 12:30
+  verano: { meses: [1, 2], inicio: '2027-01-04', fin: '2027-02-28', dias: [1, 2, 4, 5], desde: '09:00', hasta: '12:00', solo: ['Christopher'], cambios: {}, // 7-12: ya no hace falta correr horas, todos los días parten 9:30, 11:00, 12:30
+    // fines de semana del Verano (Isidora 7-12): clase a las 8:00 solo para 2 personas o más (disponible = el que tiene las 9:30 en su semana tipo)
+    finde: { dias: [0, 6], hora: '08:00', minPersonas: 2, base: '09:30' },
     extra: [{ instructor: 'Diego', dia: 3, desde: '08:00', hasta: '14:00' }, // y en enero también lunes y viernes hasta las 14:00
       { instructor: 'Diego', dia: 1, meses: [1], desde: '08:00', hasta: '14:00' }, { instructor: 'Diego', dia: 5, meses: [1], desde: '08:00', hasta: '14:00' }] },
   cerrados: [], // días que Storm no abre: los clientes no pueden reservar por la app ni la web; ella sí puede anotar a mano
@@ -317,9 +319,13 @@ const mismoDiaLibre = (a, fecha) => { const m = a.mismoDia || {}; return (m.dias
 const enVerano = (a, fecha) => { const v = a.verano; return !!v && (v.inicio && v.fin ? fecha >= v.inicio && fecha <= v.fin : (v.meses || []).includes(+fecha.slice(5, 7))); };
 const esVerano = (a, fecha) => enVerano(a, fecha) && (a.verano.dias || []).includes(diaSemana(fecha));
 /** Horarios de ese día (en días de Academia de Verano, corridos según verano.cambios) */
-const horasDia = (a, fecha) => esVerano(a, fecha) ? [...new Set(a.horarios.map(h => (a.verano.cambios || {})[h] || h))].sort() : a.horarios;
+const temprano = (a, fecha) => { const t = a.verano && a.verano.finde; return t && enVerano(a, fecha) && (t.dias || []).includes(diaSemana(fecha)) ? t : null; };
+const horasDia = (a, fecha) => { const t = temprano(a, fecha), l = esVerano(a, fecha) ? a.horarios.map(h => (a.verano.cambios || {})[h] || h) : a.horarios.slice();
+  if (t) l.push(t.hora); return [...new Set(l)].sort(); };
+/** ¿Esa hora pide un mínimo de personas? (8:00 de los fines de semana del Verano: 2 o más) */
+const minPersonasHora = (a, fecha, hora) => { const t = temprano(a, fecha); return t && t.hora === hora ? Number(t.minPersonas) || 1 : 1; };
 /** Hora de la semana tipo que corresponde (11:00 de verano = 10:30 de la semana tipo) */
-const horaBase = (a, fecha, hora) => { if (!esVerano(a, fecha)) return hora; const c = a.verano.cambios || {}; return Object.keys(c).find(k => c[k] === hora) || hora; };
+const horaBase = (a, fecha, hora) => { const t = temprano(a, fecha); if (t && t.hora === hora) return t.base; if (!esVerano(a, fecha)) return hora; const c = a.verano.cambios || {}; return Object.keys(c).find(k => c[k] === hora) || hora; };
 function topeVerano(a, ag, fecha, hora, lista) {
   const v = a.verano;
   if (!esVerano(a, fecha) || !v.instructores) return lista; // con verano.solo el bloqueo va en las ocupaciones
@@ -340,7 +346,7 @@ async function disponibilidad(db, d) {
   const activos = ag.ins.filter(i => i.activo && (!solo || solo.includes(i.nombre)));
   const dias = {};
   for (let f = hoy.fecha; f <= hasta; f = sumarDias(f, 1)) {
-    const horas = horasDia(a, f).filter(h => { const qp = quienesPuede(a, f, h, hoy, ag); if (qp && !qp.length) return false;
+    const horas = horasDia(a, f).filter(h => { if (personas < minPersonasHora(a, f, h)) return false; const qp = quienesPuede(a, f, h, hoy, ag); if (qp && !qp.length) return false;
       return topeVerano(a, ag, f, h, activos.filter(i => (qp ? qp.includes(i.nombre) && ag.sinChoque(i.nombre, f, h) : ag.libre(i.nombre, f, h)) && soloConDia(a, f, i.nombre)).map(i => i.nombre)).length >= c.instructores; });
     if (horas.length) dias[f] = horas;
   }
@@ -428,6 +434,7 @@ async function reservar(env, d, ctx, varias) {
   const personas = Math.floor(Number(d.personas));
   const tope = d.nivel === 'intermedio' ? maxInter(a) : a.maxWeb;
   if (!(personas >= 1 && personas <= tope)) throw err('Para más de ' + tope + ' personas escríbenos por WhatsApp.');
+  if (personas < minPersonasHora(a, fecha, hora)) throw err('La clase de las ' + hora + ' es para ' + minPersonasHora(a, fecha, hora) + ' personas o más. Elige otro horario.');
   const c = cotizar(a, personas, d.menores, d.ninos, d.nivel), solo = soloNivel(a, c.nivel);
   const nombre = nombrePropio(d.nombre), telefono = String(d.telefono || '').trim(), correo = norm(d.correo), comentario = String(d.comentario || '').trim().slice(0, 500);
   if (nombre.length < 2) throw err('Escribe tu nombre.');

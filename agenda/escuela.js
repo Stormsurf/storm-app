@@ -1134,7 +1134,7 @@
           ${MD().desde ? `<li>Temporada alta (${fechaCorta(MD().desde)} al ${fechaCorta(MD().hasta)}): todos los días se reserva hasta ${a.minHoras} horas antes.</li>` : ''}
           <li>Si un instructor está prendido como "en la escuela", con él se reserva hasta ${+ESC().minHoras === 0.5 ? '30 minutos' : ESC().minHoras + (+ESC().minHoras === 1 ? ' hora' : ' horas')} antes.</li>
           <li>Si un instructor ya tiene una clase pagada ese día, la hora justo después se puede reservar con él hasta ${+ESC().minPegada || 2} horas antes (sin prender nada; en el agua no sabe que tendrá otra clase).</li>
-          <li>Las 8:30 solo aparecen el domingo.</li>
+          <li>En el Verano, sábados y domingos también hay clase a las 8:00, solo para 2 personas o más.</li>
           <li>La app junta las clases de un instructor una tras otra, hasta ${a.maxSeguidas || 2} seguidas.</li>
           <li>En enero y febrero (lunes, martes, jueves y viernes de 9:00 a 12:00) la web deja 1 solo instructor por la Academia de Verano, y las clases de la mañana parten 9:30, 11:00 y 12:30. A mano puedes anotar más.</li></ul></div>`;
     }
