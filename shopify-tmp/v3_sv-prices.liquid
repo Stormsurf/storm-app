@@ -1,0 +1,62 @@
+{{ 'storm-verano.css' | asset_url | stylesheet_tag }}
+<section class='sv' id='{{ section.settings.anchor | default: section.id }}'>
+  <div class='sv__wrap'>
+    <div class='sv__head'>
+      {%- if section.settings.num != blank -%}<span class='sv__tag'><b>{{ section.settings.num }}</b>{{ section.settings.tag }}</span>{%- endif -%}
+      <h2 class='sv__title'>{{ section.settings.heading }}</h2>
+    </div>
+    {%- if section.settings.promo != blank -%}<div class='sv-promo'>{{ section.settings.promo }}</div>{%- endif -%}
+    <div class='sv-prices'>
+      {%- for block in section.blocks -%}
+        {%- if block.type == 'price' -%}
+          <div class='sv-price{% if block.settings.highlight %} sv-price--y{% endif %}' {{ block.shopify_attributes }}>
+            {%- if block.settings.flag != blank -%}<span class='sv-price__flag'>{{ block.settings.flag }}</span>{%- endif -%}
+            <h3>{{ block.settings.name }}</h3>
+            <p class='sv-price__d'>{{ block.settings.detail }}</p>
+            {%- if block.settings.old != blank -%}<s>{{ block.settings.old }}</s>{%- endif -%}
+            <div class='sv-price__p'>{{ block.settings.price }}</div>
+            {%- if block.settings.note != blank -%}<p class='sv-price__n'>{{ block.settings.note }}</p>{%- endif -%}
+            {%- if block.settings.pre != blank -%}{%- assign hoy = 'now' | date: '%Y-%m-%d' -%}{%- if block.settings.pre_hasta == blank or hoy <= block.settings.pre_hasta -%}<p class='sv-price__n' style='font-weight:700;opacity:1'>{{ block.settings.pre }}</p>{%- endif -%}{%- endif -%}
+          </div>
+        {%- endif -%}
+      {%- endfor -%}
+    </div>
+    {%- if section.settings.price_note != blank -%}<p class='sv__note'>{{ section.settings.price_note }}</p>{%- endif -%}
+    {%- assign rents = section.blocks | where: 'type', 'rent' -%}
+    {%- if rents.size > 0 -%}
+      <div class='sv-rent'>
+        <h3>{{ section.settings.rent_title }}</h3>
+        <table><thead><tr><th></th>{% if request.locale.iso_code == 'en' %}<th>Week</th><th>Month</th>{% else %}<th>Semana</th><th>Mes</th>{% endif %}</tr></thead><tbody>
+          {%- for block in rents -%}<tr {{ block.shopify_attributes }}><td>{{ block.settings.item }}</td><td>{{ block.settings.week }}</td><td>{{ block.settings.month }}</td></tr>{%- endfor -%}
+        </tbody></table>
+        {%- if section.settings.rent_note != blank -%}<p class='sv__note'>{{ section.settings.rent_note }}</p>{%- endif -%}
+      </div>
+    {%- endif -%}
+    {%- if section.settings.footer != blank -%}<div class='sv__note'>{{ section.settings.footer }}</div>{%- endif -%}
+    {%- if section.settings.btn_label != blank -%}<div class='sv__btns'><a class='sv__btn' href='{{ section.settings.btn_link }}'>{{ section.settings.btn_label }} →</a></div>{%- endif -%}
+  </div>
+</section>
+{% schema %}
+{
+  "name": "Verano · Valores",
+  "tag": "div",
+  "settings": [
+    {"type": "text", "id": "anchor", "label": "Ancla (id)"},
+    {"type": "text", "id": "num", "label": "Número"},
+    {"type": "text", "id": "tag", "label": "Etiqueta"},
+    {"type": "text", "id": "heading", "label": "Título"},
+    {"type": "text", "id": "promo", "label": "Aviso de preventa"},
+    {"type": "text", "id": "price_note", "label": "Nota bajo los precios"},
+    {"type": "text", "id": "rent_title", "label": "Título arriendo", "default": "Arriendo de equipo"},
+    {"type": "text", "id": "rent_note", "label": "Nota arriendo"},
+    {"type": "richtext", "id": "footer", "label": "Condiciones"},
+    {"type": "text", "id": "btn_label", "label": "Botón"},
+    {"type": "url", "id": "btn_link", "label": "Enlace del botón"}
+  ],
+  "blocks": [
+    {"type": "price", "name": "Precio", "settings": [{"type": "text", "id": "name", "label": "Nombre"}, {"type": "text", "id": "detail", "label": "Detalle"}, {"type": "text", "id": "old", "label": "Precio normal (tachado)"}, {"type": "text", "id": "price", "label": "Precio"}, {"type": "text", "id": "note", "label": "Nota"}, {"type": "text", "id": "pre", "label": "Texto preventa"}, {"type": "text", "id": "pre_hasta", "label": "Preventa hasta (AAAA-MM-DD, se oculta solo después)"}, {"type": "text", "id": "flag", "label": "Sello"}, {"type": "checkbox", "id": "highlight", "label": "Destacar en amarillo", "default": false}]},
+    {"type": "rent", "name": "Arriendo", "settings": [{"type": "text", "id": "item", "label": "Ítem"}, {"type": "text", "id": "week", "label": "Semana"}, {"type": "text", "id": "month", "label": "Mes"}]}
+  ],
+  "presets": [{"name": "Verano · Valores"}]
+}
+{% endschema %}
