@@ -1134,7 +1134,7 @@
           <li>Si un instructor ya tiene una clase pagada ese día, la hora justo antes y justo después se puede reservar con él con la misma anticipación (sin prender nada).</li>
           <li>Las 8:30 solo aparecen el domingo.</li>
           <li>La app junta las clases de un instructor una tras otra, hasta ${a.maxSeguidas || 2} seguidas.</li>
-          <li>En enero y febrero (lunes, martes, jueves y viernes de 9:00 a 12:00) la web deja 1 solo instructor por la Academia de Verano, y las clases de la mañana parten 9:30 y 11:00. A mano puedes anotar más.</li></ul></div>`;
+          <li>En enero y febrero (lunes, martes, jueves y viernes de 9:00 a 12:00) la web deja 1 solo instructor por la Academia de Verano, y las clases de la mañana parten 9:30, 11:00 y 12:30. A mano puedes anotar más.</li></ul></div>`;
     }
     if (ajTab === 'bloqueos') {
       const sy = E.anualSync;
