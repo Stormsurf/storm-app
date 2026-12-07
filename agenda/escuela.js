@@ -266,7 +266,6 @@
   .es-row.rojo .es-rx b{color:#a12c1c}
   .es-row .es-sw{flex:none}
   .es-rpago{padding:4px 16px 14px;display:flex;flex-wrap:wrap;gap:8px}
-  .es-usarf{border:0;background:#0f6e74;color:#fff;border-radius:999px;padding:9px 18px;font:inherit;font-size:1.4rem;font-weight:700;cursor:pointer;flex:none}
   .es-gcprev{padding:6px 16px 10px}.es-gcprev img{display:block;width:100%;border-radius:10px;box-shadow:0 2px 10px rgba(0,0,0,.08)}
   .es-gcf input{width:auto;flex:none;padding:8px 10px;font-size:1.4rem}
   .es-cbr{cursor:pointer}.es-cbr input{width:22px;height:22px;accent-color:#0f6e74;flex:none;margin:0}.es-cbr em{flex:none;font-style:normal;font-weight:600;font-size:1.5rem}
@@ -638,14 +637,13 @@
     if (r.estado !== 'pendiente') {
       const okF = r.fichasPapel || nf >= r.personas;
       h += grupo('Fichas', [
-        fila(ICO_S.ficha, r.fichasPapel ? 'Hechas en papel' : nf + ' de ' + r.personas + ' fichas listas', r.fichasPapel ? 'Las llenaron en persona' : okF ? 'Todas listas' : 'Faltan ' + (r.personas - nf), { ic: okF ? 'ok' : 'pend' }),
+        fila(ICO_S.ficha, r.fichasPapel ? 'Hechas en papel' : nf + ' de ' + r.personas + ' fichas listas', r.fichasPapel ? 'Las llenaron en persona' : (nf ? esc(r.fichas.join(', ')) + ' · ' : '') + (okF ? 'Todas listas' : 'Faltan ' + (r.personas - nf)), { ic: okF ? 'ok' : 'pend' }),
         admin && viva ? fila(ICO_S.nota, 'Se hicieron en papel', 'Márcalo si las llenaron en persona', { tag: 'label', fin: `<span class='es-sw'><input type='checkbox' data-papel='${esc(r.ref)}'${r.fichasPapel ? ' checked' : ''}><span class='es-tg'></span></span>` }) : '',
         nf ? fila(ICO_S.ficha, 'Ver fichas', 'Para imprimir o guardar en PDF', { tag: 'a', at: `href='/agenda/fichas.html?ref=${encodeURIComponent(r.ref)}' target='_blank'` }) : '',
         !okF && r.linkFicha && wa(r.telefono) ? fila(ICO_S.wa, 'Pedir fichas por WhatsApp', '', { tag: 'a', at: `target='_blank' rel='noopener' href='https://wa.me/${wa(r.telefono)}?text=${encodeURIComponent(pide)}'`, ic: 'ok' }) : '',
         !okF && r.linkFicha ? fila(ICO_S.link, 'Copiar link de la ficha', '', { tag: 'button', at: `data-lf='${esc(r.linkFicha)}'` }) : '',
-        // Ficha vigente (Isidora 7-12): la app reconoce sola a quien ya llenó la ficha en los últimos 30 días (mismo correo o teléfono); si no, con su RUT
-        ...(admin && viva && !okF ? (r.vigentes || []).map(v => fila(ICO_S.ficha, 'Ficha vigente: ' + esc(v.nombre), 'Vale hasta el ' + esc(flarga(v.hasta)).toLowerCase() + '. Si es esa persona y su salud no cambió, toca Usar.', { ic: 'ok', fin: `<button class='es-usarf' data-fvid='${esc(v.id)}' data-fvref='${esc(r.ref)}'>Usar</button>` })) : []),
-        admin && viva && !okF ? `<div class='es-rpago'><span>${(r.vigentes || []).length ? '¿Es otra persona? Si llenó la ficha en los últimos 30 días, escribe su RUT o pasaporte:' : '¿Ya llenó la ficha en los últimos 30 días? Escribe su RUT o pasaporte:'}</span><input data-fvdoc='${esc(r.ref)}' autocomplete='off' placeholder='RUT o pasaporte' style='flex:1;min-width:0;border:1.5px solid #e0a03a;border-radius:999px;padding:9px 14px;font:inherit;font-size:1.4rem'><button data-fvig='${esc(r.ref)}'>Usar su ficha</button></div>` : '']);
+        // Ficha vigente (Isidora 7-12): la app usa sola la ficha de los últimos 30 días del mismo cliente (correo o teléfono); si es otra persona, con su RUT
+        admin && viva && !okF ? `<div class='es-rpago'><span>¿Ya llenó la ficha en los últimos 30 días? Escribe su RUT o pasaporte:</span><input data-fvdoc='${esc(r.ref)}' autocomplete='off' placeholder='RUT o pasaporte' style='flex:1;min-width:0;border:1.5px solid #e0a03a;border-radius:999px;padding:9px 14px;font:inherit;font-size:1.4rem'><button data-fvig='${esc(r.ref)}'>Usar su ficha</button></div>` : '']);
     }
     // clases pasadas: se pueden editar o cancelar (por ejemplo, pruebas o errores)
     if (admin && viva) {
@@ -1305,7 +1303,6 @@
       accion(v, b).then(ok => { if (ok) { packVender = false; msg = 'Pack vendido a ' + v.nombre + '.'; pintar(); } }); });
     $$('[data-pkpago]').forEach(b => b.onclick = () => accion({ accion: 'pack', id: b.dataset.pkpago, pagado: b.dataset.m }, b).then(ok => { if (ok) { msg = 'Pack pagado con ' + b.textContent + '.'; pintar(); } }));
     $$('[data-pkanular]').forEach(b => b.onclick = () => { if (!confirm('¿Anular este pack?')) return; accion({ accion: 'pack', id: b.dataset.pkanular, anular: 1 }, b).then(ok => { if (ok) { msg = 'Pack anulado.'; pintar(); } }); });
-    $$('[data-fvid]').forEach(b => b.onclick = () => accion({ accion: 'ficha-vigente', ref: b.dataset.fvref, id: b.dataset.fvid }, b).then(ok => { if (ok) { msg = E.aviso || 'Ficha agregada.'; pintar(); } }));
     $$('[data-fvig]').forEach(b => b.onclick = () => { const i = pane.querySelector(`[data-fvdoc='${b.dataset.fvig}']`), v = i ? i.value.trim() : ''; if (!v) { if (i) i.focus(); return; }
       accion({ accion: 'ficha-vigente', ref: b.dataset.fvig, documento: v }, b).then(ok => { if (ok) { msg = E.aviso || 'Ficha agregada.'; pintar(); } }); });
     $$('[data-papel]').forEach(c => c.onchange = () => accion({ accion: 'datos', ref: c.dataset.papel, fichasPapel: c.checked ? 1 : 0 }, null).then(ok => { if (ok) { msg = c.checked ? 'Fichas en papel anotadas.' : 'Listo.'; pintar(); } }));
