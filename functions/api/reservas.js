@@ -762,9 +762,9 @@ function cajaCorreo(titulo, filas, pie, despedida) {
     .replace(/[^\x00-\x7F]/gu, c => '&#' + c.codePointAt(0) + ';');
 }
 const botonFicha = r => '<span style="display:block;margin:0 0 18px;padding:16px;border-radius:14px;background:#FFF6DA;color:#3B2610"><b style="font-size:16px">Falta un paso: la ficha de cada participante</b><br>' +
-  'Es obligatoria para entrar al mar (Sernatur). Toma 2 minutos por persona.<br><a href="' + linkFicha(r) + '" style="display:inline-block;margin-top:10px;background:#2C2C2B;color:#fff;text-decoration:none;font-weight:700;padding:11px 20px;border-radius:999px">Llenar la ficha</a></span>';
+  'Es obligatoria para entrar al mar (Sernatur). Toma 2 minutos por persona y vale 30 días: si ya la llenaste, úsala con un toque.<br><a href="' + linkFicha(r) + '" style="display:inline-block;margin-top:10px;background:#2C2C2B;color:#fff;text-decoration:none;font-weight:700;padding:11px 20px;border-radius:999px">Llenar la ficha</a></span>';
 const botonFichaEN = r => '<span style="display:block;margin:0 0 18px;padding:16px;border-radius:14px;background:#FFF6DA;color:#3B2610"><b style="font-size:16px">One more step: a form for each participant</b><br>' +
-  'It is required to go into the ocean (Sernatur). It takes 2 minutes per person.<br><a href="' + linkFicha(r) + '" style="display:inline-block;margin-top:10px;background:#2C2C2B;color:#fff;text-decoration:none;font-weight:700;padding:11px 20px;border-radius:999px">Fill in the form</a></span>';
+  'It is required to go into the ocean (Sernatur). It takes 2 minutes per person and is valid for 30 days: if you already filled it in, reuse it with one tap.<br><a href="' + linkFicha(r) + '" style="display:inline-block;margin-top:10px;background:#2C2C2B;color:#fff;text-decoration:none;font-weight:700;padding:11px 20px;border-radius:999px">Fill in the form</a></span>';
 const filaC = (k, v) => '<p style="margin:0 0 8px;font-size:16px;line-height:1.45"><span style="color:#8a8986">' + esc(k) + '</span><br><b>' + esc(v) + '</b></p>';
 /** Correo de confirmación para el cliente: todo lo que necesita saber para llegar a su clase. */
 function correoReservada(r, a, ins) {
@@ -773,7 +773,7 @@ function correoReservada(r, a, ins) {
   const boton = (href, txt, fondo, color) => '<a href="' + href + '" style="display:block;text-align:center;text-decoration:none;background:' + fondo + ';color:' + color + ';font-weight:700;font-size:16px;padding:14px 18px;border-radius:999px;margin:10px 0 0">' + txt + '</a>';
   const seccion = (titulo, cuerpo) => '<tr><td style="padding:22px 26px 0"><p style="margin:0 0 8px;font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:#8a8986;font-weight:700">' + titulo + '</p>' + cuerpo + '</td></tr>';
   const dato = (k, v) => '<td style="padding:6px 0;font-size:15px;color:#8a8986;width:42%">' + k + '</td><td style="padding:6px 0;font-size:15px;font-weight:700;text-align:right">' + v + '</td>';
-  const ficha = r.ref ? '<tr><td style="padding:22px 26px 0"><div style="padding:18px;border-radius:16px;background:#FFF6DA;color:#3B2610"><b style="font-size:17px">Falta un paso: la ficha de cada participante</b><p style="margin:6px 0 0;font-size:15px;line-height:1.5">Es obligatoria para entrar al mar (Sernatur). Toma 2 minutos por persona y se firma con el dedo.</p>' + boton(linkFicha(r), 'Llenar la ficha', '#2C2C2B', '#ffffff') + '</div></td></tr>' : '';
+  const ficha = r.ref ? '<tr><td style="padding:22px 26px 0"><div style="padding:18px;border-radius:16px;background:#FFF6DA;color:#3B2610"><b style="font-size:17px">Falta un paso: la ficha de cada participante</b><p style="margin:6px 0 0;font-size:15px;line-height:1.5">Es obligatoria para entrar al mar (Sernatur). Toma 2 minutos por persona y se firma con el dedo. Vale 30 días: si ya la llenaste, úsala con un toque.</p>' + boton(linkFicha(r), 'Llenar la ficha', '#2C2C2B', '#ffffff') + '</div></td></tr>' : '';
   const html = '<div style="background:#EFECE8;padding:28px 12px;' + F + 'color:#2C2C2B"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:540px;margin:0 auto;background:#fff;border-radius:22px;overflow:hidden">' +
     '<tr><td style="padding:26px 26px 0;text-align:center"><img src="https://app.stormsurf.cl/img/storm-logo.png" alt="Storm" width="110" style="display:inline-block"></td></tr>' +
     '<tr><td style="padding:18px 26px 0;text-align:center"><p style="margin:0;font-size:40px">🏄</p><h1 style="font-size:27px;line-height:1.15;margin:6px 0 8px">¡Tu clase de surf está reservada!</h1><p style="margin:0;font-size:16px;line-height:1.5;color:#5c5b58">Hola ' + esc(r.nombre.split(' ')[0]) + ', ya tienes tu lugar en el mar. Este correo es tu comprobante.</p></td></tr>' +
@@ -800,7 +800,7 @@ function correoReservadaEN(r, a) {
   const boton = (href, txt, fondo, color) => '<a href="' + href + '" style="display:block;text-align:center;text-decoration:none;background:' + fondo + ';color:' + color + ';font-weight:700;font-size:16px;padding:14px 18px;border-radius:999px;margin:10px 0 0">' + txt + '</a>';
   const seccion = (titulo, cuerpo) => '<tr><td style="padding:22px 26px 0"><p style="margin:0 0 8px;font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:#8a8986;font-weight:700">' + titulo + '</p>' + cuerpo + '</td></tr>';
   const dato = (k, v) => '<td style="padding:6px 0;font-size:15px;color:#8a8986;width:42%">' + k + '</td><td style="padding:6px 0;font-size:15px;font-weight:700;text-align:right">' + v + '</td>';
-  const ficha = r.ref ? '<tr><td style="padding:22px 26px 0"><div style="padding:18px;border-radius:16px;background:#FFF6DA;color:#3B2610"><b style="font-size:17px">One more step: a form for each participant</b><p style="margin:6px 0 0;font-size:15px;line-height:1.5">It is required to go into the ocean (Sernatur, the Chilean tourism authority). It takes 2 minutes per person and you sign with your finger.</p>' + boton(linkFicha(r), 'Fill in the form', '#2C2C2B', '#ffffff') + '</div></td></tr>' : '';
+  const ficha = r.ref ? '<tr><td style="padding:22px 26px 0"><div style="padding:18px;border-radius:16px;background:#FFF6DA;color:#3B2610"><b style="font-size:17px">One more step: a form for each participant</b><p style="margin:6px 0 0;font-size:15px;line-height:1.5">It is required to go into the ocean (Sernatur, the Chilean tourism authority). It takes 2 minutes per person and you sign with your finger. It is valid for 30 days: if you already filled it in, reuse it with one tap.</p>' + boton(linkFicha(r), 'Fill in the form', '#2C2C2B', '#ffffff') + '</div></td></tr>' : '';
   const html = '<div style="background:#EFECE8;padding:28px 12px;' + F + 'color:#2C2C2B"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:540px;margin:0 auto;background:#fff;border-radius:22px;overflow:hidden">' +
     '<tr><td style="padding:26px 26px 0;text-align:center"><img src="https://app.stormsurf.cl/img/storm-logo.png" alt="Storm" width="110" style="display:inline-block"></td></tr>' +
     '<tr><td style="padding:18px 26px 0;text-align:center"><p style="margin:0;font-size:40px">🏄</p><h1 style="font-size:27px;line-height:1.15;margin:6px 0 8px">Your surf lesson is booked!</h1><p style="margin:0;font-size:16px;line-height:1.5;color:#5c5b58">Hi ' + esc(r.nombre.split(' ')[0]) + ', your spot in the ocean is saved. This email is your receipt.</p></td></tr>' +
@@ -2351,8 +2351,65 @@ async function actividad(env, r) {
 async function fichaVer(env, d) {
   const r = await reservaConClave(env, d);
   const hechas = await fichasDe(env.DB, r.ref);
+  // Fichas vigentes (últimos 30 días) del mismo cliente (mismo correo o teléfono), para usarlas con un toque
+  const deEl = hechas.length >= r.personas ? [] : (await fichasVigentes(env.DB, r)).filter(f => mismoCliente(f, r));
   return { ok: true, ref: r.ref, personas: r.personas, menores: r.menores, cliente: r.nombre, telefono: r.telefono, correo: r.correo, actividad: await actividad(env, r),
-    hechas: hechas.map(f => ({ n: f.n, nombre: f.nombre })) };
+    hechas: hechas.map(f => ({ n: f.n, nombre: f.nombre })), vigentes: deEl.map(f => ({ id: f.ref + ':' + f.n, nombre: f.nombre, hasta: f.hasta, hastaLarga: fechaLarga(f.hasta), hastaEN: dateLong(f.hasta) })) };
+}
+// ---------- Ficha vigente 30 días (Isidora 7-12) ----------
+// La ficha vale para todas las clases de los 30 días siguientes a la firma (lo dice su texto). Si la persona vuelve en ese plazo,
+// se reconoce por su RUT o pasaporte y se copia a la nueva clase tal cual (misma firma y misma fecha de firma: no se alarga).
+const DIAS_FICHA = 30;
+const docNorm = s => String(s == null ? '' : s).toUpperCase().replace(/[^0-9A-Z]/g, '');
+const telNorm = s => String(s == null ? '' : s).replace(/\D/g, '').slice(-8);
+const mismoCliente = (f, r) => (norm(r.correo) && norm(f.correo) === norm(r.correo)) || (telNorm(r.telefono).length === 8 && telNorm(f.telefono) === telNorm(r.telefono));
+// Fichas firmadas hace 30 días o menos respecto del día de la clase, una por persona (la más nueva), sin las que ya están en la clase
+async function fichasVigentes(db, r) {
+  const desde = sumarDias(r.fecha, -DIAS_FICHA);
+  const rs = (await db.prepare('SELECT f.ref, f.n, f.nombre, f.datos, f.firma, f.creada, f.ip, x.correo, x.telefono FROM fichas f JOIN reservas x ON x.ref = f.ref WHERE substr(f.creada, 1, 10) >= ? AND substr(f.creada, 1, 10) <= ? AND f.ref != ? ORDER BY f.creada DESC')
+    .bind(desde, r.fecha, r.ref).all()).results;
+  const ya = new Set((await db.prepare('SELECT datos FROM fichas WHERE ref = ?').bind(r.ref).all()).results.map(f => { try { return docNorm(JSON.parse(f.datos).documento); } catch (_) { return ''; } }));
+  const vistos = new Set(), out = [];
+  for (const f of rs) {
+    let doc = ''; try { doc = docNorm(JSON.parse(f.datos).documento); } catch (_) {}
+    if (!doc || vistos.has(doc) || ya.has(doc)) continue;
+    vistos.add(doc); out.push(Object.assign(f, { doc, hasta: sumarDias(f.creada.slice(0, 10), DIAS_FICHA) }));
+  }
+  out.ya = ya;
+  return out;
+}
+// Copia una ficha vigente a la clase (primer número libre) y a las clases reservadas juntas
+async function usarFicha(env, r, f) {
+  const hechas = await fichasDe(env.DB, r.ref), usados = new Set(hechas.map(x => x.n));
+  if (hechas.length >= r.personas) throw err('Esta clase ya tiene todas sus fichas.');
+  let n = 1; while (usados.has(n)) n++;
+  await env.DB.prepare('INSERT OR REPLACE INTO fichas (ref, n, nombre, datos, firma, creada, ip) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(r.ref, n, f.nombre, f.datos, f.firma, f.creada, f.ip).run();
+  await fichasAJuntas(env, r);
+  return f.nombre;
+}
+async function buscarFicha(env, r, d) {
+  const vig = await fichasVigentes(env.DB, r);
+  if (d.id) { const f = vig.find(x => x.ref + ':' + x.n === String(d.id) && mismoCliente(x, r)); if (!f) throw err('Esa ficha ya no está vigente. Llénala de nuevo.'); return f; }
+  const doc = docNorm(d.documento);
+  if (doc.length < 5) throw err('Escribe el RUT o pasaporte.');
+  const f = vig.find(x => x.doc === doc);
+  if (!f && vig.ya.has(doc)) throw err('Esa persona ya tiene su ficha en esta clase.');
+  if (!f) throw err('No encontramos una ficha de los últimos ' + DIAS_FICHA + ' días con ese RUT o pasaporte. Hay que llenarla.');
+  return f;
+}
+// Desde el link de la ficha (cliente)
+async function fichaUsar(env, d) {
+  const r = await reservaConClave(env, d);
+  const nombre = await usarFicha(env, r, await buscarFicha(env, r, d));
+  return Object.assign(await fichaVer(env, d), { usada: nombre });
+}
+// Desde el Panel (recepción o admin): la persona dice su RUT en el mesón
+async function fichaVigentePanel(env, q, d) {
+  if (q.rol !== 'admin' && q.rol !== 'recepcion') throw err('Solo recepción o administradores.');
+  const r = await env.DB.prepare('SELECT * FROM reservas WHERE ref = ?').bind(String(d.ref || '')).first();
+  if (!r || r.estado === 'cancelada') throw err('No encontramos la reserva.');
+  const nombre = await usarFicha(env, r, await buscarFicha(env, r, { documento: d.documento }));
+  return Object.assign(await panel(env, q), { aviso: 'Ficha de ' + nombre + ' agregada.' });
 }
 const PREGUNTAS = ['experiencia', 'seguro', 'alergias', 'medicamentos', 'regimen', 'operaciones', 'embarazada', 'otros'];
 // Revisa y limpia una ficha (la misma regla para una sola o para varias juntas)
@@ -2404,13 +2461,16 @@ async function fichasGuardar(env, d, request, lista) {
       .bind(r.ref, slot, f.datos.nombre, JSON.stringify(f.datos), f.firma, tt.fecha + ' ' + tt.hora, ip));
   }
   await env.DB.batch(st);
-  // Varias clases reservadas juntas (misma clave, mismas personas): la ficha se llena una vez y queda en cada clase
-  const juntas = (await env.DB.prepare("SELECT ref FROM reservas WHERE clave = ? AND ref != ? AND estado IN ('pendiente', 'pagada', 'revisar')").bind(r.clave, r.ref).all()).results;
-  if (juntas.length) {
-    const mias = (await env.DB.prepare('SELECT n, nombre, datos, firma, creada, ip FROM fichas WHERE ref = ?').bind(r.ref).all()).results;
-    await env.DB.batch(juntas.flatMap(j => mias.map(f => env.DB.prepare('INSERT OR REPLACE INTO fichas (ref, n, nombre, datos, firma, creada, ip) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(j.ref, f.n, f.nombre, f.datos, f.firma, f.creada, f.ip))));
-  }
+  await fichasAJuntas(env, r);
   return fichaVer(env, d);
+}
+// Varias clases reservadas juntas (misma clave, mismas personas): la ficha se llena una vez y queda en cada clase
+async function fichasAJuntas(env, r) {
+  if (!r.clave) return;
+  const juntas = (await env.DB.prepare("SELECT ref FROM reservas WHERE clave = ? AND ref != ? AND estado IN ('pendiente', 'pagada', 'revisar')").bind(r.clave, r.ref).all()).results;
+  if (!juntas.length) return;
+  const mias = (await env.DB.prepare('SELECT n, nombre, datos, firma, creada, ip FROM fichas WHERE ref = ?').bind(r.ref).all()).results;
+  await env.DB.batch(juntas.flatMap(j => mias.map(f => env.DB.prepare('INSERT OR REPLACE INTO fichas (ref, n, nombre, datos, firma, creada, ip) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(j.ref, f.n, f.nombre, f.datos, f.firma, f.creada, f.ip))));
 }
 async function fichasLeer(env, q, d) {
   const r = await env.DB.prepare('SELECT * FROM reservas WHERE ref = ?').bind(String(d.ref || '')).first();
@@ -2689,11 +2749,13 @@ export async function onRequest(context) {
     if (acc === 'ficha') return json(await fichaVer(env, d));
     if (acc === 'ficha-guardar') return json(await fichasGuardar(env, d, request, [{ n: d.n, datos: d.datos, firma: d.firma }]));
     if (acc === 'fichas-guardar') return json(await fichasGuardar(env, d, request, d.fichas));
+    if (acc === 'ficha-usar') return json(await fichaUsar(env, d));
     if (acc === 'resena') return json(await resenaGuardar(env, d, context));
     if (acc === 'renta-hoja') return json(await hojaPublica(env, d, false));
     if (acc === 'renta-aceptar') return json(await hojaPublica(env, d, true));
     const q = await quien(env, d);
     if (acc === 'fichas') return json(await fichasLeer(env, q, d));
+    if (acc === 'ficha-vigente') return json(await fichaVigentePanel(env, q, d));
     if (acc === 'escuela') return json(await panel(env, q));
     if (acc === 'en-escuela') return json(await enEscuelaAccion(env, q, d));
     if (acc === 'pagos-semana') return json(await pagosSemana(env, q, d));

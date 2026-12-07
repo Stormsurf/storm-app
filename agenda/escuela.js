@@ -641,7 +641,9 @@
         admin && viva ? fila(ICO_S.nota, 'Se hicieron en papel', 'Márcalo si las llenaron en persona', { tag: 'label', fin: `<span class='es-sw'><input type='checkbox' data-papel='${esc(r.ref)}'${r.fichasPapel ? ' checked' : ''}><span class='es-tg'></span></span>` }) : '',
         nf ? fila(ICO_S.ficha, 'Ver fichas', 'Para imprimir o guardar en PDF', { tag: 'a', at: `href='/agenda/fichas.html?ref=${encodeURIComponent(r.ref)}' target='_blank'` }) : '',
         !okF && r.linkFicha && wa(r.telefono) ? fila(ICO_S.wa, 'Pedir fichas por WhatsApp', '', { tag: 'a', at: `target='_blank' rel='noopener' href='https://wa.me/${wa(r.telefono)}?text=${encodeURIComponent(pide)}'`, ic: 'ok' }) : '',
-        !okF && r.linkFicha ? fila(ICO_S.link, 'Copiar link de la ficha', '', { tag: 'button', at: `data-lf='${esc(r.linkFicha)}'` }) : '']);
+        !okF && r.linkFicha ? fila(ICO_S.link, 'Copiar link de la ficha', '', { tag: 'button', at: `data-lf='${esc(r.linkFicha)}'` }) : '',
+        // Ficha vigente (Isidora 7-12): si la llenó en los últimos 30 días, se usa de nuevo con su RUT o pasaporte
+        admin && viva && !okF ? `<div class='es-rpago'><span>¿Ya llenó la ficha en los últimos 30 días? Escribe su RUT o pasaporte:</span><input data-fvdoc='${esc(r.ref)}' autocomplete='off' placeholder='RUT o pasaporte' style='flex:1;min-width:0;border:1.5px solid #e0a03a;border-radius:999px;padding:9px 14px;font:inherit;font-size:1.4rem'><button data-fvig='${esc(r.ref)}'>Usar su ficha</button></div>` : '']);
     }
     // clases pasadas: se pueden editar o cancelar (por ejemplo, pruebas o errores)
     if (admin && viva) {
@@ -1301,6 +1303,8 @@
       accion(v, b).then(ok => { if (ok) { packVender = false; msg = 'Pack vendido a ' + v.nombre + '.'; pintar(); } }); });
     $$('[data-pkpago]').forEach(b => b.onclick = () => accion({ accion: 'pack', id: b.dataset.pkpago, pagado: b.dataset.m }, b).then(ok => { if (ok) { msg = 'Pack pagado con ' + b.textContent + '.'; pintar(); } }));
     $$('[data-pkanular]').forEach(b => b.onclick = () => { if (!confirm('¿Anular este pack?')) return; accion({ accion: 'pack', id: b.dataset.pkanular, anular: 1 }, b).then(ok => { if (ok) { msg = 'Pack anulado.'; pintar(); } }); });
+    $$('[data-fvig]').forEach(b => b.onclick = () => { const i = pane.querySelector(`[data-fvdoc='${b.dataset.fvig}']`), v = i ? i.value.trim() : ''; if (!v) { if (i) i.focus(); return; }
+      accion({ accion: 'ficha-vigente', ref: b.dataset.fvig, documento: v }, b).then(ok => { if (ok) { msg = E.aviso || 'Ficha agregada.'; pintar(); } }); });
     $$('[data-papel]').forEach(c => c.onchange = () => accion({ accion: 'datos', ref: c.dataset.papel, fichasPapel: c.checked ? 1 : 0 }, null).then(ok => { if (ok) { msg = c.checked ? 'Fichas en papel anotadas.' : 'Listo.'; pintar(); } }));
     $$('[data-mi]').forEach(b => b.onclick = () => { b.classList.toggle('on'); const card = b.closest('.es-pg, .pn-card'), n = card.querySelectorAll('[data-mi].on').length, ni = card.querySelector('[name=nInstructores]'); if (ni && n > +ni.value) ni.value = n; });
     const nomIn = $('[name=nombre][list=es-clientes]');

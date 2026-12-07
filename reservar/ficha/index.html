@@ -83,7 +83,7 @@
   async function post(b){ const r = await fetch(API, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(b)}); let d; try{ d = await r.json(); }catch(_){ throw new Error(T('red')); } if(!d.ok) throw new Error(d.error || 'Error'); return d; }
 
   const TX = {
-    es: { titulo:'Ficha de inscripción y aceptación del riesgo', sub:'Obligatoria antes de entrar al mar (Sernatur, Decreto 19/2018). Una por cada participante. Toma 2 minutos.',
+    es: { titulo:'Ficha de inscripción y aceptación del riesgo', sub:'Obligatoria antes de entrar al mar (Sernatur, Decreto 19/2018). Una por cada participante y vale 30 días. Toma 2 minutos.',
       actividad:'Actividad', clase:'Clase de surf', fecha:'Fecha', inicio:'Hora inicio', termino:'Hora término', guia:'Guía a cargo', rut:'RUT', salida:'Lugar de salida y llegada',
       ruta:'La clase se inicia en la Academia de Surf Storm, donde se entregan tabla, leash y traje de agua. Se camina por la playa hasta la "zona de escuela", donde se hace un calentamiento, se practica técnica y luego se entra al mar.',
       part:'Participante', quien:'¿De quién es esta ficha?', personales:'Datos personales', nombre:'Nombre y apellido', nac:'Nacionalidad', doc:'RUT o pasaporte', edad:'Edad', peso:'Peso (kg)',
@@ -95,11 +95,13 @@
       yo:'Yo', firmante:'Nombre de quien firma', rutF:'RUT o pasaporte de quien firma', acepto:'Leí y acepto la declaración.', firma:'Firma aquí con el dedo', borrar:'Borrar', enviar:'Guardar ficha', guardando:'Guardando…',
       listo:'¡Fichas listas!', listoTxt:'Ya tenemos la ficha de todos los participantes. ¡Nos vemos en el agua!', siguiente:'Ficha guardada. Sigue con el participante ', faltan:'Faltan fichas', red:'No pudimos conectarnos. Revisa tu internet.',
       error:'Este link no es válido. Escríbenos por WhatsApp.', yn:'Responde sí o no en todas las preguntas', faltaFirma:'Falta la firma', hecha:'lista', guardada:'¡Tu ficha quedó guardada!', guardadas:'¡Fichas guardadas!', guardadaDe:'Guardamos la ficha de ', estado:'Fichas de esta reserva', falta:'falta', otra:'Llenar la ficha que falta', otras:'Llenar las fichas que faltan',
-      subVarias:'Obligatoria antes de entrar al mar (Sernatur, Decreto 19/2018). Llenen aquí las de todos juntos, o deja alguna para que la llene esa persona con este mismo link.',
+      subVarias:'Obligatoria antes de entrar al mar (Sernatur, Decreto 19/2018). Vale 30 días. Llenen aquí las de todos juntos, o deja alguna para que la llene esa persona con este mismo link.',
       laOtra:'La llena otra persona', llenarAqui:'Llenarla aquí', todoNo:'No a todo', firmaPor:'¿Quién firma por', otraPersona:'Su madre, padre o tutor', tutor:'madre, padre o tutor', todos:'para todos',
       firmaT:'Declaración y firma', firmaDe:'Firma de', tambienPor:'También firma por', nos:'Nosotros,', y:'y', riesgoVarios:'declaramos conocer y entender los riesgos que envuelve la participación en este tipo de actividades, el cual no puede ser completamente eliminado, aun cuando exista el cumplimiento de estándares de seguridad acreditados por el prestador, los cuales tienen por finalidad disminuir los riesgos que el desarrollo de esta actividad involucra.',
+      vale:'Esta ficha vale para todas las clases en Storm de los 30 días siguientes a la firma. Si cambia la salud o algún dato del participante, se llena una ficha nueva.',
+      yaT:'¿Ya llenaste la ficha en los últimos 30 días?', yaSub:'Úsala de nuevo con un toque, si la salud y los datos no han cambiado.', usarDe:'Usar la ficha de', valeHasta:'vale hasta el', docYa:'O escribe el RUT o pasaporte', usar:'Usar mi ficha', buscando:'Buscando…',
       aceptamos:'Leímos y aceptamos la declaración.', enviarN:'Guardar las # fichas', faltaNombre:'Falta el nombre', faltaDoc:'Falta el RUT o pasaporte', faltaEdad:'Revisa la edad', faltaUrg:'Falta un contacto en caso de urgencia.', faltaTutor:'Falta el nombre y RUT de quien firma por el menor.', faltaAcepta:'Para seguir, acepta la declaración.' },
-    en: { titulo:'Registration form and acceptance of activity risk', sub:'Required before entering the sea (Sernatur, Decree 19/2018). One per participant. Takes 2 minutes.',
+    en: { titulo:'Registration form and acceptance of activity risk', sub:'Required before entering the sea (Sernatur, Decree 19/2018). One per participant, valid for 30 days. Takes 2 minutes.',
       actividad:'Activity', clase:'Surf lesson', fecha:'Date', inicio:'Start time', termino:'End time', guia:'Guide in charge', rut:'ID', salida:'Departure and arrival',
       ruta:'The lesson begins at Storm Surf Academy, where surfboard, leash and wetsuit are provided. Participants walk along the beach to the "school zone", where a warm-up takes place, technique is practiced, and then participants enter the sea.',
       part:'Participant', quien:'Who is this form for?', personales:'Personal information', nombre:'Full name', nac:'Nationality', doc:'RUT or passport', edad:'Age', peso:'Weight (kg)',
@@ -111,9 +113,11 @@
       yo:'I,', firmante:'Name of the person signing', rutF:'ID of the person signing', acepto:'I have read and accept the declaration.', firma:'Sign here with your finger', borrar:'Clear', enviar:'Save form', guardando:'Saving…',
       listo:'All forms done!', listoTxt:'We have the form for every participant. See you in the water!', siguiente:'Form saved. Continue with participant ', faltan:'Forms missing', red:'We could not connect. Check your internet.',
       error:'This link is not valid. Please contact us on WhatsApp.', yn:'Answer yes or no to every question', faltaFirma:'Signature missing', hecha:'done', guardada:'Your form was saved!', guardadas:'Forms saved!', guardadaDe:'We saved the form for ', estado:'Forms for this booking', falta:'missing', otra:'Fill in the missing form', otras:'Fill in the missing forms',
-      subVarias:'Required before entering the sea (Sernatur, Decree 19/2018). Fill them in here for everyone together, or leave one for that person to fill in with this same link.',
+      subVarias:'Required before entering the sea (Sernatur, Decree 19/2018). Valid for 30 days. Fill them in here for everyone together, or leave one for that person to fill in with this same link.',
       laOtra:'Someone else will fill it in', llenarAqui:'Fill it in here', todoNo:'No to all', firmaPor:'Who signs for', otraPersona:'Their parent or guardian', tutor:'parent or guardian', todos:'for everyone',
       firmaT:'Declaration and signature', firmaDe:'Signature of', tambienPor:'Also signs for', nos:'We,', y:'and', riesgoVarios:'declare that we know and understand the risks involved in participating in this type of activity, which cannot be completely eliminated, even when safety standards accredited by the service provider are complied with, whose purpose is to reduce the risks involved in the development of this activity.',
+      vale:'This form is valid for all lessons at Storm during the 30 days after it is signed. If the participant\'s health or any of this information changes, a new form must be filled in.',
+      yaT:'Already filled in the form in the last 30 days?', yaSub:'Use it again with one tap, if health and details have not changed.', usarDe:'Use the form of', valeHasta:'valid until', docYa:'Or type the RUT or passport', usar:'Use my form', buscando:'Searching…',
       aceptamos:'We have read and accept the declaration.', enviarN:'Save the # forms', faltaNombre:'Name missing', faltaDoc:'RUT or passport missing', faltaEdad:'Check the age', faltaUrg:'An emergency contact is missing.', faltaTutor:'Name and ID of the person signing for the minor are missing.', faltaAcepta:'To continue, accept the declaration.' }
   };
   let L = (navigator.language || 'es').toLowerCase().startsWith('es') ? 'es' : 'en';
@@ -178,6 +182,7 @@
         <div class='fi-sig'><canvas data-c='${k}'></canvas><span>${T('firma')}</span><button type='button' data-cl='${k}'>${T('borrar')}</button></div>`; };
     const nombresF = fs.map(k => k === 't' ? (TU.nombre.trim() || '______') : nom(P.find(p => 'p' + p.n === k)));
     root.innerHTML = lang() + `<h1>${T('titulo')}</h1><p class='fi-sub'>${varias ? T('subVarias') : T('sub')}</p>
+      ${yaCard()}
       <div class='fi-card'><h2>${T('actividad')}: ${T('clase')}</h2><div class='fi-act'>
         <div><span>${T('fecha')}</span><b>${esc(A.fechaLarga)}</b></div><div><span>${T('salida')}</span><b>Storm · ${esc(A.lugar)}</b></div>
         <div><span>${T('inicio')}</span><b>${esc(A.inicio)}</b></div><div><span>${T('termino')}</span><b>${esc(A.termino)}</b></div>
@@ -193,7 +198,7 @@
         <div class='fi-g2'><div><label>${T('tel')}</label><input data-k='U.1.telefono' type='tel' value='${esc(U[1].telefono)}'></div><div><label>${T('mail')}</label><input data-k='U.1.correo' type='email' value='${esc(U[1].correo)}'></div></div>
       </div>
       <div class='fi-card fi-f'><h2>${T('firmaT')}</h2>
-        <div class='fi-decl'><p><b>${fs.length > 1 ? T('nos') + ' ' + nombresF.slice(0, -1).map(esc).join(', ') + ' ' + T('y') + ' ' + esc(nombresF[nombresF.length - 1]) : T('yo') + ' ' + esc(nombresF[0] || '______')}</b>, ${fs.length > 1 ? T('riesgoVarios') : T('riesgo')[0]}</p><p>${T('riesgo')[1]}</p></div>
+        <div class='fi-decl'><p><b>${fs.length > 1 ? T('nos') + ' ' + nombresF.slice(0, -1).map(esc).join(', ') + ' ' + T('y') + ' ' + esc(nombresF[nombresF.length - 1]) : T('yo') + ' ' + esc(nombresF[0] || '______')}</b>, ${fs.length > 1 ? T('riesgoVarios') : T('riesgo')[0]}</p><p>${T('riesgo')[1]}</p><p><b>${T('vale')}</b></p></div>
         ${fs.map(firmaDe).join('')}
         <label class='fi-chk'><input type='checkbox' data-k='acepta'${acepta ? ' checked' : ''}> ${fs.length > 1 ? T('aceptamos') : T('acepto')}</label>
         <button class='fi-go' id='fi-go'>${act.length > 1 ? T('enviarN').replace('#', act.length) : T('enviar')}</button><p class='fi-err' id='fi-err' hidden></p>
@@ -208,6 +213,19 @@
     root.querySelectorAll('[data-re]').forEach(i => i.addEventListener('change', repintar));
     root.querySelectorAll('canvas[data-c]').forEach(firma);
     document.getElementById('fi-go').onclick = guardar;
+    root.querySelectorAll('[data-usa]').forEach(b => b.onclick = () => usarFicha(b, { id: b.dataset.usa }));
+    document.getElementById('fi-ybtn').onclick = e => usarFicha(e.currentTarget, { documento: document.getElementById('fi-ydoc').value });
+  }
+  // Ficha vigente (Isidora 7-12): si la llenó en los últimos 30 días, se usa de nuevo con un toque (sugerida por su correo o teléfono, o por RUT)
+  const yaCard = () => `<div class='fi-card fi-f' id='fi-ya'><h2>${T('yaT')}</h2><p class='fi-ruta' style='margin-top:4px'>${T('yaSub')}</p>
+      ${(D.vigentes || []).map(v => `<button class='fi-go fi-usa' data-usa='${esc(v.id)}' style='margin-top:12px'>${T('usarDe')} ${esc(v.nombre)}<small style='display:block;font-weight:500;font-size:1.25rem;opacity:.8'>${T('valeHasta')} ${esc(L === 'en' ? v.hastaEN : v.hastaLarga)}</small></button>`).join('')}
+      <label>${T('docYa')}</label><div style='display:flex;gap:8px'><input id='fi-ydoc' autocomplete='off' style='flex:1'><button class='fi-lnk' id='fi-ybtn' style='white-space:nowrap;border:1.5px solid var(--ink);border-radius:999px;padding:0 18px;text-decoration:none;color:var(--ink);font-weight:600'>${T('usar')}</button></div>
+      <p class='fi-err' id='fi-yerr' hidden></p></div>`;
+  async function usarFicha(b, body){
+    leerForm();
+    const e = document.getElementById('fi-yerr'), t = b.innerHTML; e.hidden = true; b.disabled = true; b.textContent = T('buscando');
+    try{ D = await post(Object.assign({accion:'ficha-usar', r: REF, k: K}, body)); guardada = [D.usada]; armar(); pintar(); window.scrollTo({top:0, behavior:'smooth'}); }
+    catch(x){ b.disabled = false; b.innerHTML = t; e.hidden = false; e.textContent = x.message; }
   }
   const lang = () => `<div class='fi-lang'><button data-l='es' class='${L==='es'?'on':''}'>Español</button><button data-l='en' class='${L==='en'?'on':''}'>English</button></div>`;
   function bindLang(){ root.querySelectorAll('[data-l]').forEach(b => b.onclick = () => { if(root.querySelector('[data-k]')) leerForm(); L = b.dataset.l; try{ localStorage.setItem('storm-ficha-lang', L); }catch(_){} pintar(); }); }
