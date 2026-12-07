@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="es-CL">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Postula a una beca · Academia de Verano Storm</title>
+<meta name="description" content="Postula a una beca para la Academia de Verano 2027 de Storm (enero).">
+<meta name="theme-color" content="#4A6B70">
+<link rel="icon" href="/icons/storm-app-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/app.css?v=2">
+<style>
+body{background:#F6EDC4;color:#3B2610}
+.bc{max-width:560px;margin:0 auto}
+.bc-hero{background:#4A6B70;border-radius:22px;padding:22px 20px;text-align:center;margin-top:6px}
+.bc-hero img{width:190px;max-width:70%;height:auto;display:block;margin:0 auto}
+.bc h1{margin:18px 0 0;font-size:2.8rem;line-height:1.15;font-weight:700;text-align:center}
+.bc-sub{margin:8px auto 0;text-align:center;font-size:1.5rem;line-height:1.55;max-width:460px}
+.bc-pills{display:flex;justify-content:center;gap:8px;margin:14px 0 0;flex-wrap:wrap}
+.bc-pill{background:#fff;border-radius:999px;padding:6px 14px;font-size:1.4rem;font-weight:600}
+.bc-card{background:#fff;border-radius:22px;padding:6px 18px 20px;margin-top:16px}
+.bc-card h2{font-size:1.6rem;margin:18px 0 2px}
+.bc label{display:block;font-size:1.35rem;font-weight:600;margin:14px 0 6px}
+.bc label small{font-weight:400;color:#6B5F51}
+.bc input[type=text],.bc input[type=email],.bc input[type=tel],.bc input[type=number],.bc textarea{width:100%;border:1.5px solid #e4dcc2;border-radius:14px;padding:12px 14px;font:inherit;font-size:1.6rem;background:#FFFDF6;color:inherit}
+.bc textarea{min-height:110px;resize:vertical}
+.bc input:focus,.bc textarea:focus{outline:none;border-color:#4A6B70}
+.bc-row{display:grid;grid-template-columns:1fr 96px;gap:10px}
+.bc-opts{display:flex;gap:8px;flex-wrap:wrap}
+.bc-opts label{margin:0;flex:1;min-width:110px}
+.bc-opts input{position:absolute;opacity:0}
+.bc-opts span{display:block;text-align:center;border:1.5px solid #e4dcc2;border-radius:14px;padding:11px 8px;font-weight:600;cursor:pointer}
+.bc-opts input:checked+span{background:#FADF70;border-color:#3B2610}
+.bc-opts input:disabled+span{opacity:.35;text-decoration:line-through;cursor:default}
+.bc-check{display:flex!important;gap:10px;align-items:flex-start;font-weight:400!important;font-size:1.45rem!important;line-height:1.45;margin-top:18px!important;cursor:pointer}
+.bc-check input{width:22px;height:22px;flex:none;margin:1px 0 0;accent-color:#4A6B70}
+.bc-go{display:block;width:100%;margin-top:18px;border:2px solid #3B2610;border-radius:999px;background:#FADF70;color:#3B2610;font:inherit;font-weight:700;font-size:1.7rem;padding:15px;cursor:pointer}
+.bc-go[disabled]{opacity:.5}
+.bc-err{margin:10px 0 0;color:#a6402c;font-size:1.4rem;text-align:center;min-height:1em}
+.bc-note{font-size:1.3rem;color:#6B5F51;text-align:center;margin:14px 0 0;line-height:1.5}
+.bc-ok{width:72px;height:72px;border-radius:50%;background:#2f9a6a;color:#fff;display:grid;place-items:center;font-size:3.4rem;font-weight:700;margin:22px auto 4px}
+</style>
+</head>
+<body>
+<header class="ap-top"><a href="https://www.stormsurf.cl" aria-label="Storm"><img src="/img/storm-logo.png" alt="Storm" width="96" height="52"></a></header>
+<main class="storm-section"><div class="bc" id="bc">
+  <div class="bc-hero"><img src="/img/verano-logo.png" alt="Academia de Verano Storm"></div>
+  <h1>Postula a una beca</h1>
+  <p class="bc-sub">Para enero de la Academia de Verano 2027 tenemos dos becas. Cuéntanos por qué tu hijo o hija debería estar en el agua con nosotros: leemos todas las postulaciones y elegimos.</p>
+  <div class="bc-pills"><span class="bc-pill">1 beca de 90%</span><span class="bc-pill">1 beca de 50%</span></div>
+  <div id="bc-body"></div>
+</div></main>
+<script>
+/* Storm · Postulación a becas Academia de Verano, enero (Isidora 7-12-2026). Guarda en la planilla Verano, pestaña Becas. */
+(() => {
+  const API = 'https://script.google.com/macros/s/AKfycbzSHDu8whWWNwq-EFwaWqwKOtyU5pnyPuixutUI8sd5twFaTjDibN11TA3bMH_UddTo/exec';
+  const el = document.getElementById('bc-body');
+  const MES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+  const fecha = iso => { const [y, m, d] = iso.split('-').map(Number); return d + ' de ' + MES[m - 1]; };
+  const post = async b => { const x = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(b) }); const d = await x.json().catch(() => ({ ok: false, error: 'No pudimos conectarnos. Intenta de nuevo.' })); if (!d.ok) throw new Error(d.error || 'Algo falló. Intenta de nuevo.'); return d; };
+  const cerrada = () => { el.innerHTML = `<div class='bc-card'><p class='bc-sub' style='margin:16px auto 4px'>Las postulaciones a beca de enero ya cerraron. ¡Gracias por tu interés! Puedes ver la Academia de Verano en <a href='https://www.stormsurf.cl/products/academia-de-verano-2027'>stormsurf.cl</a>.</p></div>`; };
+  function form(e) {
+    const q = e.quedan || { 90: 1, 50: 1 };
+    el.innerHTML = `<form class='bc-card' novalidate>
+      <h2>El niño o niña</h2>
+      <div class='bc-row'><div><label for='n'>Nombre y apellido</label><input id='n' type='text' autocomplete='off'></div>
+        <div><label for='ed'>Edad</label><input id='ed' type='number' inputmode='numeric' min='4' max='18'></div></div>
+      <label for='dice'>Que nos cuente con sus palabras: ¿por qué quiere estar en la Academia de Verano? <small>(puede escribirlo o dictártelo)</small></label>
+      <textarea id='dice'></textarea>
+      <h2>Tú</h2>
+      <label for='ap'>Tu nombre</label><input id='ap' type='text' autocomplete='name'>
+      <label for='co'>Correo</label><input id='co' type='email' autocomplete='email' inputmode='email'>
+      <label for='te'>Teléfono</label><input id='te' type='tel' autocomplete='tel' inputmode='tel' placeholder='+56 9'>
+      <label for='pq'>¿Por qué postulan a una beca?</label><textarea id='pq'></textarea>
+      <label>Postulan a</label>
+      <div class='bc-opts'>
+        <label><input type='radio' name='po' value='90' ${q[90] ? '' : 'disabled'}><span>90%</span></label>
+        <label><input type='radio' name='po' value='50' ${q[50] ? '' : 'disabled'}><span>50%</span></label>
+        <label><input type='radio' name='po' value='cualquiera' checked><span>Cualquiera</span></label>
+      </div>
+      <label class='bc-check'><input type='checkbox' id='cm'><span>Si recibe la beca, se compromete a venir todos los días de su semana o mes, llegar a la hora y dar lo mejor de sí.</span></label>
+      <p class='bc-err'></p>
+      <button class='bc-go' type='submit'>Enviar postulación</button>
+      <p class='bc-note'>Postulaciones hasta el ${fecha(e.hasta || '2026-12-20')}. Te respondemos por correo. La beca es en las clases de enero; tabla y traje van aparte.</p>
+    </form>`;
+    const f = el.querySelector('form'), b = f.querySelector('.bc-go'), er = f.querySelector('.bc-err'), v = id => f.querySelector('#' + id).value.trim();
+    f.onsubmit = async ev => {
+      ev.preventDefault(); er.textContent = '';
+      const d = { accion: 'postular-beca', nino: v('n'), edad: v('ed'), ninoDice: v('dice'), apoderado: v('ap'), correo: v('co'), telefono: v('te'), porque: v('pq'),
+        postula: (f.querySelector('input[name=po]:checked') || {}).value || 'cualquiera', compromiso: f.querySelector('#cm').checked };
+      const falta = !d.nino ? 'Falta el nombre del niño o niña' : !d.edad ? 'Falta la edad' : !d.ninoDice ? 'Falta lo que nos cuenta ' + d.nino.split(' ')[0]
+        : !d.apoderado ? 'Falta tu nombre' : !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(d.correo) ? 'Revisa tu correo' : !d.telefono ? 'Falta tu teléfono'
+        : !d.porque ? 'Cuéntanos por qué postulan' : !d.compromiso ? 'Para postular, marca el compromiso' : '';
+      if (falta) { er.textContent = falta + '.'; return; }
+      b.disabled = true; b.textContent = 'Enviando…';
+      try {
+        await post(d);
+        el.innerHTML = `<div class='bc-card'><div class='bc-ok'>✓</div><h1 style='margin-top:6px'>¡Postulación enviada!</h1><p class='bc-sub' style='margin-bottom:10px'>Gracias por contarnos la historia de ${d.nino.split(' ')[0].replace(/[<>&"']/g, '')}. Te llegó un correo de confirmación. Cuando cierren las postulaciones te respondemos a ${d.correo.replace(/[<>&"']/g, '')}.</p></div>`;
+        scrollTo(0, 0);
+      } catch (x) { b.disabled = false; b.textContent = 'Enviar postulación'; er.textContent = x.message; }
+    };
+  }
+  el.innerHTML = `<div class='bc-card' style='height:520px;opacity:.6'></div>`;
+  post({ accion: 'becas' }).then(e => e.abierta ? form(e) : cerrada()).catch(() => form({}));
+})();
+</script>
+</body>
+</html>
