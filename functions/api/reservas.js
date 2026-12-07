@@ -1747,27 +1747,35 @@ async function ventasPanel(env, mes) {
 }
 /** Lo cobrado según el Panel (desde PANEL_DESDE), por día de cobro y forma de pago: clases (día en que se anotaron), diferencias, packs, rentas y tienda.
  *  Cada día trae también "pos": qué se anotó con POS (para que Isidora vea el detalle cuando no cuadra). */
+let COBROS_TABLAS_OK = false; // las tablas se revisan una vez por instancia (cada revisión es un viaje a la base de datos)
 async function cobrosPanel(db, desde, hasta) {
-  await rnTablas(db); await packTabla(db);
+  if (!COBROS_TABLAS_OK) { await Promise.all([rnTablas(db), packTabla(db), colCobrada(db), veranoTabla(db)]); COBROS_TABLAS_OK = true; }
   const dias = {}, en = f => f && f >= desde && f <= hasta && f >= PANEL_DESDE;
   // mover = {tipo, id, i}: con eso Isidora dice "esto se pagó otro día" (tuu-mover). Clase: cuenta el día en que se cobró (cobrada) o, si no, el día en que se anotó.
   const sum = (f, medio, m, que, mover) => { if (!en(f) || !m) return; const k = medio === 'POS' ? 'tarjeta' : medio === 'Efectivo' ? 'efectivo' : medio === 'Transferencia' ? 'transferencia' : ''; if (!k) return; const x = dias[f] = dias[f] || { tarjeta: 0, efectivo: 0, transferencia: 0, pos: [] }; x[k] += m; if (k === 'tarjeta') x.pos.push(Object.assign({ que, monto: m }, mover || {})); };
-  await colCobrada(db);
-  (await db.prepare("SELECT * FROM reservas WHERE estado = 'pagada' AND " + CLASE_FP + " >= ?").bind(PANEL_DESDE).all()).results.forEach(r => {
+  // Isidora (7-12): Cerrar el día demoraba. Las 5 consultas van juntas (antes una tras otra).
+  const [res, pks, ren, ven, ver] = (await Promise.all([
+    db.prepare("SELECT * FROM reservas WHERE estado = 'pagada' AND " + CLASE_FP + " >= ?").bind(PANEL_DESDE).all(),
+    db.prepare("SELECT id, fecha_pago, total, medio, nombre FROM packs WHERE estado = 'activo'").all(),
+    db.prepare("SELECT id, " + RENTA_FP + " fp, monto, pago, nombre FROM rentas WHERE estado = 'activa' AND " + RENTA_FP + " >= ?").bind(desde).all(),
+    db.prepare("SELECT id, fecha, monto, pago, detalle FROM ventas WHERE estado = 'activa' AND fecha >= ?").bind(desde).all(),
+    db.prepare("SELECT ref, fecha, monto, pago, detalle FROM verano_cobros WHERE estado = 'activa' AND fecha >= ?").bind(desde).all()
+  ])).map(x => x.results);
+  res.forEach(r => {
     const sl = saldosDe(r), cl = 'Clase ' + (r.nombre || '') + ' (' + String(r.fecha || '').slice(8) + '/' + String(r.fecha || '').slice(5, 7) + ')';
     sum(diaCobro(r), r.medio, (r.total || 0) - sl.reduce((t, x) => t + (x.monto || 0), 0), cl, r.pack ? null : { tipo: 'clase', id: r.ref });
     sl.forEach((x, i) => sum(x.pagado, x.medio, x.monto || 0, cl + ' · diferencia', { tipo: 'saldo', id: r.ref, i }));
   });
-  (await db.prepare("SELECT id, fecha_pago, total, medio, nombre FROM packs WHERE estado = 'activo'").all()).results.forEach(k => sum(k.fecha_pago, k.medio, k.total || 0, 'Pack ' + (k.nombre || ''), { tipo: 'pack', id: k.id }));
-  (await db.prepare("SELECT id, " + RENTA_FP + " fp, monto, pago, nombre FROM rentas WHERE estado = 'activa' AND " + RENTA_FP + " >= ?").bind(desde).all()).results.forEach(x => sum(x.fp, x.pago, x.monto || 0, 'Renta ' + (x.nombre || ''), { tipo: 'renta', id: x.id }));
-  (await db.prepare("SELECT id, fecha, monto, pago, detalle FROM ventas WHERE estado = 'activa' AND fecha >= ?").bind(desde).all()).results.forEach(x => sum(x.fecha, x.pago, x.monto || 0, x.detalle || 'Tienda', { tipo: 'venta', id: x.id }));
-  await veranoTabla(db); // Verano inscrito en la recepción (Isidora 2-12)
-  (await db.prepare("SELECT ref, fecha, monto, pago, detalle FROM verano_cobros WHERE estado = 'activa' AND fecha >= ?").bind(desde).all()).results.forEach(x => sum(x.fecha, x.pago, x.monto || 0, x.detalle || 'Academia de Verano', { tipo: 'verano', id: x.ref }));
+  pks.forEach(k => sum(k.fecha_pago, k.medio, k.total || 0, 'Pack ' + (k.nombre || ''), { tipo: 'pack', id: k.id }));
+  ren.forEach(x => sum(x.fp, x.pago, x.monto || 0, 'Renta ' + (x.nombre || ''), { tipo: 'renta', id: x.id }));
+  ven.forEach(x => sum(x.fecha, x.pago, x.monto || 0, x.detalle || 'Tienda', { tipo: 'venta', id: x.id }));
+  ver.forEach(x => sum(x.fecha, x.pago, x.monto || 0, x.detalle || 'Academia de Verano', { tipo: 'verano', id: x.ref })); // Verano inscrito en la recepción (Isidora 2-12)
   return dias;
 }
 /** Lo pasado con tarjeta en la máquina Tuu, por día (det: además la lista de cada venta). */
+let TUU_TABLAS_OK = false;
 async function tuuTarjetaDias(db, desde, hasta, det) {
-  await tuuTablas(db); const dias = {};
+  if (!TUU_TABLAS_OK) { await tuuTablas(db); TUU_TABLAS_OK = true; } const dias = {};
   (await db.prepare("SELECT fecha, hora, monto, tipo, estado, categoria, items FROM tuu_ventas WHERE fecha >= ? AND fecha <= ? ORDER BY hora").bind(desde, hasta).all()).results
     .filter(v => v.categoria !== 'anulada' && !tuuEfectivo(v.tipo) && !/cancel|rechaz|reject|fail|anul|revers|refund|devol/i.test(v.estado)).forEach(v => {
       dias[v.fecha] = (dias[v.fecha] || 0) + v.monto;
@@ -1871,8 +1879,9 @@ async function tuuMes(env, m, forzar) {
 }
 // ---------- Cierre del día (Isidora 23-11): la recepción cuenta la caja y confirma que todo está anotado ----------
 async function cierreTabla(db) { await db.prepare("CREATE TABLE IF NOT EXISTS cierres (fecha TEXT PRIMARY KEY, ms INTEGER NOT NULL, por TEXT NOT NULL DEFAULT '', tarjeta INTEGER NOT NULL DEFAULT 0, tuu INTEGER NOT NULL DEFAULT 0, efectivo INTEGER NOT NULL DEFAULT 0, contado INTEGER NOT NULL DEFAULT 0, transferencia INTEGER NOT NULL DEFAULT 0, nota TEXT NOT NULL DEFAULT '')").run(); }
+let CIERRE_TABLA_OK = false;
 async function cierresDe(db, desde, hasta) {
-  await cierreTabla(db); const o = {};
+  if (!CIERRE_TABLA_OK) { await cierreTabla(db); CIERRE_TABLA_OK = true; } const o = {};
   (await db.prepare('SELECT * FROM cierres WHERE fecha >= ? AND fecha <= ?').bind(desde, hasta).all()).results.forEach(c => o[c.fecha] = { por: c.por, tarjeta: c.tarjeta, tuu: c.tuu, efectivo: c.efectivo, contado: c.contado, nota: c.nota, diferencia: (c.tuu - c.tarjeta) + (c.contado - c.efectivo) });
   return o;
 }
@@ -1881,9 +1890,9 @@ async function cierreAccion(env, q, d) {
   // Isidora (7-12): también se puede cerrar un día anterior (hasta 7 días atrás), por si quedó sin cerrar.
   const db = env.DB, t = ahoraChile(), desdeC = sumarDias(t.fecha, -6), fecha = esFecha(String(d.fecha || '')) ? d.fecha : t.fecha;
   if (fecha > t.fecha || fecha < desdeC) throw err('Solo se puede cerrar hoy o uno de los últimos 7 días.');
-  const p = (await cobrosPanel(db, fecha, fecha))[fecha] || { tarjeta: 0, efectivo: 0, transferencia: 0 };
-  const tuu = (await tuuTarjetaDias(db, fecha, fecha))[fecha] || 0;
-  await cierreTabla(db);
+  // Una sola vuelta para los 7 días (antes se calculaba el día y después de nuevo los 7 días, una consulta tras otra).
+  const [ps, ts] = await Promise.all([cobrosPanel(db, desdeC, t.fecha), tuuTarjetaDias(db, desdeC, t.fecha), cierreTabla(db)]);
+  const p = ps[fecha] || { tarjeta: 0, efectivo: 0, transferencia: 0 }, tuu = ts[fecha] || 0;
   if (d.op === 'cerrar') {
     const contado = Math.max(0, Math.round(Number(String(d.contado == null ? '' : d.contado).replace(/\D/g, '')) || 0));
     if (d.contado == null || String(d.contado).trim() === '') throw err('Escribe cuánta plata en efectivo hay en la caja (lo de hoy).');
@@ -1898,9 +1907,8 @@ async function cierreAccion(env, q, d) {
     }
     await anotar(db, q, 'cierre ' + fecha + (dt || de ? ' no calza' : ' ok'));
   }
-  const c = (await cierresDe(db, fecha, fecha))[fecha] || null;
   // los últimos 7 días: si se cerraron y si tuvieron cobros (para marcar los que quedaron sin cerrar)
-  const cs = await cierresDe(db, desdeC, t.fecha), ps = await cobrosPanel(db, desdeC, t.fecha), ts = await tuuTarjetaDias(db, desdeC, t.fecha);
+  const cs = await cierresDe(db, desdeC, t.fecha), c = cs[fecha] || null;
   const dias = []; for (let f = t.fecha; f >= desdeC; f = sumarDias(f, -1)) { const x = ps[f] || {}; dias.push({ fecha: f, cerrado: !!cs[f], mov: !!((x.tarjeta || 0) + (x.efectivo || 0) + (x.transferencia || 0) + (ts[f] || 0)) }); }
   return { ok: true, fecha, hoy: t.fecha, tarjeta: p.tarjeta, efectivo: p.efectivo, transferencia: p.transferencia, tuu, cierre: c, dias };
 }
