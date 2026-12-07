@@ -1,0 +1,288 @@
+/*
+ * ------------------------------------------------------------
+ * IMPORTANT: The contents of this file are auto-generated.
+ *
+ * This file may be updated by the Shopify admin theme editor
+ * or related systems. Please exercise caution as any changes
+ * made to this file may be overwritten.
+ * ------------------------------------------------------------
+ */
+{
+  "sections": {
+    "hero": {
+      "type": "sv-hero",
+      "blocks": {
+        "f1": {
+          "type": "fact",
+          "settings": {
+            "value": "LUNES, MIÉRCOLES Y VIERNES",
+            "label": ""
+          }
+        },
+        "f2": {
+          "type": "fact",
+          "settings": {
+            "value": "UNA PLAYA DISTINTA CADA DÍA",
+            "label": ""
+          }
+        },
+        "f3": {
+          "type": "fact",
+          "settings": {
+            "value": "TRASLADO +COLACIÓN INCLUIDO",
+            "label": ""
+          }
+        }
+      },
+      "block_order": [
+        "f1",
+        "f2",
+        "f3"
+      ],
+      "settings": {
+        "anchor": "",
+        "image": "shopify://shop_images/WhatsApp_Image_2026-10-10_at_08.46.37.jpg",
+        "badge": "Solo alumnos federados",
+        "pill1": "Enero 2027",
+        "pill2": "Academia Federados",
+        "heading": "Academia Federados Storm",
+        "text": "Un programa de entrenamiento específico para alumnos federados, con Diego Téllez. Solo 7 cupos y traslado a distintas olas incluido.",
+        "btn1_label": "Inscríbete aquí",
+        "btn1_link": "shopify://products/academia-federados-2027-semana",
+        "btn2_label": "Ver valores",
+        "btn2_link": "#valores"
+      }
+    },
+    "plan": {
+      "type": "sv-cards",
+      "blocks": {
+        "f0": {
+          "type": "card",
+          "settings": {
+            "title": "Con Diego Téllez",
+            "text": "El entrenamiento está a cargo de Diego Téllez, en un grupo de 7 cupos.",
+            "tag": "7 cupos",
+            "highlight": false,
+            "link": "",
+            "link_label": ""
+          }
+        },
+        "f1": {
+          "type": "card",
+          "settings": {
+            "title": "Lunes, miércoles y viernes",
+            "text": "De 9:00 a 13:30-14:00",
+            "tag": "",
+            "highlight": false,
+            "link": "",
+            "link_label": ""
+          }
+        },
+        "f2": {
+          "type": "card",
+          "settings": {
+            "title": "Una playa distinta cada día",
+            "text": "Un día entrenamos en Puertecillo, Topocalma u otras playas. Otro, en Roca Cuadrada. Y otro, en Matanzas o sus olas vecinas.",
+            "tag": "",
+            "highlight": false,
+            "link": "",
+            "link_label": ""
+          }
+        },
+        "f3": {
+          "type": "card",
+          "settings": {
+            "title": "Traslado incluido",
+            "text": "Desde Storm nos encargamos de llevarlos a cada playa.",
+            "tag": "",
+            "highlight": false,
+            "link": "",
+            "link_label": ""
+          }
+        },
+        "f4": {
+          "type": "card",
+          "settings": {
+            "title": "Fruta e hidratación",
+            "text": "Incluidas en cada jornada de entrenamiento.",
+            "tag": "",
+            "highlight": false,
+            "link": "",
+            "link_label": ""
+          }
+        },
+        "f6": {
+          "type": "card",
+          "settings": {
+            "title": "Yoga",
+            "text": "Los miércoles realizamos una sesión de yoga restaurativo.",
+            "tag": "Miércoles",
+            "highlight": true,
+            "link": "",
+            "link_label": ""
+          }
+        },
+        "f5": {
+          "type": "card",
+          "settings": {
+            "title": "Video análisis",
+            "text": "Los viernes revisamos en video las olas de cada deportista.",
+            "tag": "Viernes",
+            "highlight": true,
+            "link": "",
+            "link_label": ""
+          }
+        }
+      },
+      "block_order": [
+        "f0",
+        "f1",
+        "f2",
+        "f3",
+        "f4",
+        "f6",
+        "f5"
+      ],
+      "settings": {
+        "anchor": "plan",
+        "num": "1",
+        "tag": "El plan",
+        "heading": "Qué incluye",
+        "text": "<p>Entrenamiento enfocado en competencia, con Diego Téllez, en distintas playas. <strong>Solo 7 cupos.</strong></p>",
+        "style": "cards",
+        "columns": 3,
+        "center": false,
+        "note": "",
+        "btn_label": "",
+        "btn_link": ""
+      }
+    },
+    "fotos": {
+      "type": "sv-gallery",
+      "blocks": {
+        "p1": {
+          "type": "photo",
+          "settings": {
+            "image": "shopify://shop_images/image00003_b3f81e67-096d-4afd-8b49-f20c4aa00019.jpg"
+          }
+        },
+        "p3": {
+          "type": "photo",
+          "settings": {
+            "image": "shopify://shop_images/IMG_2157.jpg"
+          }
+        },
+        "photo_QcKbfK": {
+          "type": "photo",
+          "settings": {
+            "image": "shopify://shop_images/IMG_2155.jpg"
+          }
+        }
+      },
+      "block_order": [
+        "p1",
+        "p3",
+        "photo_QcKbfK"
+      ],
+      "settings": {
+        "anchor": ""
+      }
+    },
+    "valores": {
+      "type": "sv-prices",
+      "blocks": {
+        "p1": {
+          "type": "price",
+          "settings": {
+            "name": "Semana",
+            "detail": "3 días de entrenamiento • 5 horas",
+            "old": "",
+            "price": "$140.000",
+            "note": "",
+            "flag": "",
+            "highlight": false
+          }
+        },
+        "p2": {
+          "type": "price",
+          "settings": {
+            "name": "Enero completo",
+            "detail": "12 días de entrenamiento • 5 horas",
+            "old": "",
+            "price": "$450.000",
+            "note": "",
+            "flag": "Más conveniente",
+            "highlight": true
+          }
+        }
+      },
+      "block_order": [
+        "p1",
+        "p2"
+      ],
+      "settings": {
+        "anchor": "valores",
+        "num": "2",
+        "tag": "Valores",
+        "heading": "Valores Academia Federados",
+        "promo": "",
+        "price_note": "",
+        "rent_title": "",
+        "rent_note": "",
+        "footer": "<p>El cupo se confirma con el pago y no es reembolsable.</p>",
+        "btn_label": "Inscríbete aquí",
+        "btn_link": "shopify://products/academia-federados-2027-semana"
+      }
+    },
+    "banner": {
+      "type": "image-banner",
+      "blocks": {
+        "text_JEr7HQ": {
+          "type": "text",
+          "settings": {
+            "text": "",
+            "text_style": "body"
+          }
+        }
+      },
+      "block_order": [
+        "text_JEr7HQ"
+      ],
+      "name": "t:sections.image-banner.presets.name",
+      "settings": {
+        "image": "shopify://shop_images/IMG_2207.jpg",
+        "image_overlay_opacity": 0,
+        "image_height": "adapt",
+        "image_behavior": "none",
+        "desktop_content_position": "middle-center",
+        "desktop_content_alignment": "center",
+        "show_text_box": false,
+        "color_scheme": "",
+        "stack_images_on_mobile": false,
+        "mobile_content_alignment": "center",
+        "show_text_below": false
+      }
+    },
+    "cta": {
+      "type": "sv-cta",
+      "settings": {
+        "anchor": "",
+        "heading": "Nos vemos en el agua este verano",
+        "text": "<p>Solo 7 cupos. Asegura tu lugar en la Academia Federados.</p>",
+        "btn1_label": "Inscríbete aquí",
+        "btn1_link": "shopify://products/academia-federados-2027-semana",
+        "btn2_label": "Academia de Verano",
+        "btn2_link": "shopify://pages/verano",
+        "contact": "<p>¿Dudas? Escríbenos: <a href=\"https://wa.me/56977744306?text=Hola%20Storm!%20Tengo%20una%20duda%20sobre%20la%20Academia%20Federados\">+56 9 7774 4306</a> · <a href=\"https://www.instagram.com/_stormsurf/\">@_stormsurf</a></p>"
+      }
+    }
+  },
+  "order": [
+    "hero",
+    "plan",
+    "fotos",
+    "valores",
+    "banner",
+    "cta"
+  ]
+}
