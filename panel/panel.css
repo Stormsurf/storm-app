@@ -130,6 +130,7 @@ button.pn-chip{border:0;font:inherit;font-size:1.35rem;color:inherit;cursor:poin
 .pn-nv{border:1px solid var(--line);background:#fff;border-radius:999px;font:inherit;font-size:1.2rem;font-weight:600;padding:5px 12px;margin-top:6px;cursor:pointer;color:inherit}
 .pn-nvbox{flex-basis:100%;background:#FFF7D6;border-radius:14px;padding:12px;margin-top:4px}
 .pn-nvbox p{margin:0 0 8px;font-size:1.3rem}
+.pn-nvbox .pn-nvfed{margin:10px 0 0;font-size:1.2rem;color:#6B5F51}
 .pn-nvops{display:flex;flex-wrap:wrap;gap:6px}
 .pn-nvops button{border:1px solid rgba(44,44,43,.18);background:#fff;border-radius:999px;font:inherit;font-size:1.3rem;padding:7px 12px;cursor:pointer;color:inherit}
 .pn-nvops button.on{background:#2C2C2B;color:#fff;border-color:#2C2C2B}
