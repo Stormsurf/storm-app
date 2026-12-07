@@ -25,24 +25,24 @@
 <body>
 <header class="ap-top"><a href="https://www.stormsurf.cl" aria-label="Storm"><img src="/img/storm-logo.png" alt="Storm" width="96" height="52"></a></header>
 <main class="storm-section"><div class="hr" id="hr"><div class="hr-skel"></div></div></main>
-<script src="/renta/hoja.js?v=3"></script>
+<script src="/renta/hoja.js?v=4"></script>
 <script>
 /* Storm · Hoja de renta en el celular del cliente (Isidora 6-12-2026). Link: /renta/?r=<renta>&k=<clave> */
 (() => {
   const el = document.getElementById('hr'), u = new URLSearchParams(location.search), r = u.get('r') || '', k = u.get('k') || '';
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const post = async b => { const x = await fetch('/api/reservas', { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ r, k }, b)) }); const d = await x.json().catch(() => ({ ok: false, error: 'No pudimos conectarnos. Intenta de nuevo.' })); if (!d.ok) throw new Error(d.error || 'Algo falló.'); return d; };
-  const aceptada = (d, recien) => { el.innerHTML = `${recien ? `<div class='hr-ok'>✓</div>` : ''}<h1>${recien ? '¡Listo, gracias!' : 'Ya aceptaste esta hoja'}</h1><p class='hr-sub'>Avísale a la recepción de Storm para que te entregue el equipo. ¡Que disfrutes el mar! 🌊</p><div class='hr-card'>${StormHoja.vista(d.aceptada, d.renta.nombre)}</div>`; scrollTo(0, 0); };
+  const aceptada = (d, recien) => { el.innerHTML = `${recien ? `<div class='hr-ok'>✓</div>` : ''}<h1>${recien ? '¡Listo, gracias!' : 'Ya firmaste esta hoja'}</h1><p class='hr-sub'>Avísale a la recepción de Storm para que te entregue el equipo. ¡Que disfrutes el mar! 🌊</p><div class='hr-card'>${StormHoja.vista(d.aceptada, d.renta.nombre)}</div>`; scrollTo(0, 0); };
   function hoja(d) {
-    el.innerHTML = `<h1>Hoja de renta</h1><p class='hr-sub'>Hola ${esc(d.renta.nombre.split(' ')[0])}, antes de entregarte el equipo lee la hoja, completa tus datos y marca "Acepto".</p>
-      <div class='hr-card'><div id='hr-h'></div><p class='hr-err'></p><button class='hr-go' disabled>Aceptar</button></div>`;
+    el.innerHTML = `<h1>Hoja de renta</h1><p class='hr-sub'>Hola ${esc(d.renta.nombre.split(' ')[0])}, antes de entregarte el equipo lee la hoja, completa tus datos y firma con el dedo al final.</p>
+      <div class='hr-card'><div id='hr-h'></div><p class='hr-err'></p><button class='hr-go' disabled>Firmar</button></div>`;
     const b = el.querySelector('.hr-go'), er = el.querySelector('.hr-err');
     const H = StormHoja.montar(el.querySelector('#hr-h'), d.renta, d.hoja, () => { b.disabled = !!H.falta(); });
     b.onclick = async () => {
       const m = H.falta(); if (m) { er.textContent = m + '.'; return; }
       b.disabled = true; b.textContent = 'Guardando…'; er.textContent = '';
       try { aceptada(await post(Object.assign({ accion: 'renta-aceptar' }, H.datos())), true); }
-      catch (x) { b.disabled = false; b.textContent = 'Aceptar'; er.textContent = x.message; }
+      catch (x) { b.disabled = false; b.textContent = 'Firmar'; er.textContent = x.message; }
     };
   }
   post({ accion: 'renta-hoja' }).then(d => d.aceptada ? aceptada(d) : hoja(d))

@@ -191,6 +191,9 @@
   .rn-big{font-size:2rem;text-align:center;font-weight:700;margin-top:10px}
   .rn-tx .rn-fh{color:#b5662b;font-weight:600}
   .rn-hj svg{width:18px;height:18px;vertical-align:-3px}
+  .rn-o3{display:flex;align-items:center;gap:12px;width:100%;margin-top:8px;border:1.5px solid rgba(44,44,43,.12);background:#fff;border-radius:16px;padding:14px;font:inherit;color:#2C2C2B;text-align:left;cursor:pointer}
+  .rn-o3 b{display:grid;place-items:center;flex:none;width:30px;height:30px;border-radius:50%;background:#0f6e74;color:#fff;font-size:1.4rem}
+  .rn-o3 span{flex:1;font-size:1.55rem;font-weight:600}.rn-o3 small{display:block;font-size:1.25rem;font-weight:400;color:#6d6c68;margin-top:2px}
   .rn-hj{border:1.5px solid #0f6e74;background:#fff;color:#0f6e74;border-radius:999px;font:inherit;font-weight:700;font-size:1.35rem;padding:10px 14px;cursor:pointer;white-space:nowrap}
   `;
   let auth = null, R = null, N = null, cargando = null, alCambiar = () => {}, elR = null, elN = null, tabN = 'aviso', verListas = false, verDev = false, nueva = null, CL = [];
@@ -253,7 +256,7 @@
       <div class='rn-top'><div class='rn-ic'>${x.tablas ? `<i>${ICO.tabla}${x.tablas > 1 ? `<b>${x.tablas}</b>` : ''}</i>` : ''}${x.fibras ? `<i class='fib'>${ICO.tabla}${x.fibras > 1 ? `<b>${x.fibras}</b>` : ''}</i>` : ''}${x.trajes ? `<i>${ICO.traje}${x.trajes > 1 ? `<b>${x.trajes}</b>` : ''}</i>` : ''}</div>
         <div class='rn-tx'><b>${esc(x.nombre)}</b><small>${esc(queEs(x))} · ${tiempoT(x.tiempo, diasDe(x))}</small>
           <small>${x.devuelta ? 'Salió ' + esc(x.hora) + ' · volvió ' + esc(x.devueltaHora) : (x.fecha === hoy() ? 'Salió hoy ' + esc(x.hora) + (x.tiempo === 'dia' ? '' : hace(x.fecha, x.hora)) : 'Salió ' + fechaC(x.fecha) + ' ' + esc(x.hora)) + (x.tiempo === 'dia' ? ' · vuelve ' + vuelveT(vuelve(x.fecha, x.hora, x)) : '')}${x.por ? ' · anotó ' + esc(x.por) : ''}</small>
-          ${x.nota ? `<small class='rn-nt'>${esc(x.nota)}</small>` : ''}${!x.firmada && !x.devuelta ? `<small class='rn-fh'>Falta aceptar la hoja</small>` : ''}</div>
+          ${x.nota ? `<small class='rn-nt'>${esc(x.nota)}</small>` : ''}${!x.firmada && !x.devuelta ? `<small class='rn-fh'>Falta firmar la hoja</small>` : ''}</div>
         ${t ? `<span class='rn-tag tarde'>No ha vuelto</span>` : debe(x) ? `<span class='rn-tag debe'>${x.pago === 'Link de pago' ? 'Esperando pago' : 'Falta pagar'}</span>` : `<span class='rn-tag'>${esc(pagoT(x.pago))}${x.monto + (x.aparte || 0) ? ' ' + clp(x.monto + (x.aparte || 0)) : ''}</span>`}</div>
       ${x.devuelta ? `<div class='rn-acc'>${x.firmada ? `<button class='rn-lk' data-verhoja='${esc(x.id)}'>Ver hoja</button>` : ''}<button class='rn-lk' data-op='deshacer' data-id='${esc(x.id)}'>No ha vuelto (deshacer)</button></div>`
         : `<div class='rn-acc'><button class='rn-vol' data-op='devuelta' data-id='${esc(x.id)}'>${ICO.ok}Volvió</button>${debe(x) ? `<button class='rn-pg' data-pagar='${esc(x.id)}'>Pagó</button>` : ''}${x.firmada ? '' : `<button class='rn-hj' data-firmar='${esc(x.id)}'>Hoja de renta</button>`}${wl ? `<a class='rn-wa' href='https://wa.me/${wl}?text=${msg}' target='_blank' rel='noopener' aria-label='WhatsApp'>${ICO.wa}</a>` : ''}</div>
@@ -420,7 +423,7 @@
         try {
           ponerR(await post(Object.assign({ accion: 'rentas', op: x ? 'editar' : 'nueva' }, nueva, { monto: String(monto()) }))); guardarCache(); pintar(); alCambiar();
           if (x) { listo = true; return w.remove(); }
-          if (R && R.nuevo && R.rentas.some(y => y.id === R.nuevo)) { listo = true; w.remove(); return firmarHoja([R.nuevo]); } // Isidora (6-12): al guardar, la hoja para que el cliente la acepte
+          if (R && R.nuevo && R.rentas.some(y => y.id === R.nuevo)) { listo = true; w.remove(); return firmarHoja([R.nuevo]); } // Isidora (6-12): al guardar, la hoja para que el cliente la firme
           hecho();
         } catch (x) { b.disabled = false; pie(); er.textContent = x.message; er.scrollIntoView({ block: 'center' }); }
       }
@@ -429,13 +432,14 @@
 
   // ---------- Hoja de renta (Isidora 6-12) ----------
   // Al guardar una renta aparece la hoja (renta/hoja.js, la misma que ve el cliente con el link). El cliente pone su RUT o pasaporte,
-  // lee y marca "Acepto" (sin firma con el dedo). Se puede hacer en el celular de recepción o mandarle el link por WhatsApp.
-  // Mientras no la acepte, la tarjeta dice "Falta aceptar la hoja".
+  // lee y firma con el dedo. Isidora (7-12): igual que la ficha de la clase, 3 opciones: 1) mandar el link por WhatsApp,
+  // 2) llenar la hoja aquí (en el celular o tablet de recepción), 3) la llenó en papel (hoja impresa).
+  // Mientras no la firme, la tarjeta dice "Falta firmar la hoja".
   async function linkHoja(id) { return (await post({ accion: 'rentas', op: 'linkhoja', id })).link; }
   async function mandarLink(x, como, b) {
     const t = b.innerHTML; b.disabled = true;
     try {
-      const l = await linkHoja(x.id), msg = 'Hola ' + x.nombre.split(' ')[0] + ', antes de entregarte el equipo de Storm lee y acepta la hoja de renta aquí: ' + l;
+      const l = await linkHoja(x.id), msg = 'Hola ' + x.nombre.split(' ')[0] + ', antes de entregarte el equipo de Storm lee y firma la hoja de renta aquí: ' + l;
       if (como === 'wa') { const n = wa(x.telefono); window.open(n ? 'https://wa.me/' + n + '?text=' + encodeURIComponent(msg) : 'https://wa.me/?text=' + encodeURIComponent(msg), '_blank'); }
       else { await (navigator.clipboard ? navigator.clipboard.writeText(l) : Promise.reject()).catch(() => prompt('Copia el link:', l)); b.textContent = '✓ Copiado'; setTimeout(() => { b.innerHTML = t; }, 1800); }
     } catch (y) { alert(y.message); } finally { b.disabled = false; }
@@ -443,41 +447,59 @@
   function firmarHoja(cola) {
     const id = cola[0], x = R && R.rentas.find(y => y.id === id); if (!x) return;
     const w = document.createElement('div'); w.className = 'rn-f'; document.body.appendChild(w);
-    let listo = false;
-    w.innerHTML = `<div class='rn-cart'><div class='rn-ch2 solo'><h2>Hoja de renta</h2><button class='rn-x' aria-label='Cerrar'>✕</button></div><div class='rn-cb'>
-      <p class='rn-vu' style='margin:10px 0 0;color:#6d6c68;font-weight:400'>Pásale el celular al cliente para que la lea y acepte, mándale el link a su celular, o usa la hoja impresa si no hay internet:</p>
-      <div class='rn-acc' style='margin-top:8px'><button class='rn-hj' data-lwa>${ICO.wa} WhatsApp</button><button class='rn-hj' data-lcp>Copiar link</button></div>
-      <div class='rh-cuerpo'></div><p class='rn-err'></p>
-      <div class='rn-acc' style='justify-content:center;gap:18px;margin-top:4px'><button class='rn-lk' data-papel>Firmó en papel</button><button class='rn-lk' data-despues style='color:#8a8986'>Después</button></div>
-      </div><div class='rn-cf'></div></div>`;
-    const cf = w.querySelector('.rn-cf'), er = w.querySelector('.rn-err');
-    const pie = () => { const m = H.falta(); cf.innerHTML = `<div class='rn-tt'><small>${esc(m || 'Listo para guardar')}</small><b style='font-size:1.6rem'>${esc(x.nombre.split(' ')[0])}</b></div><button class='rn-go' data-guardar ${m ? 'disabled' : ''}>Guardar</button>`; };
-    const H = StormHoja.montar(w.querySelector('.rh-cuerpo'), x, (R && R.hoja) || {}, () => pie()); pie();
+    const nom = x.nombre.split(' ')[0];
+    let listo = false, H = null;
     const siguiente = () => { const resto = cola.slice(1); if (resto.length) firmarHoja(resto); };
-    function fin() {
+    // Paso 1: cómo la llena (las 3 opciones, igual que la ficha de la clase)
+    function opciones() {
+      H = null;
+      w.innerHTML = `<div class='rn-cart'><div class='rn-ch2 solo'><h2>Hoja de renta</h2><button class='rn-x' aria-label='Cerrar'>✕</button></div><div class='rn-cb'>
+        <p class='rn-vu' style='margin:10px 0 0;color:#6d6c68;font-weight:400'>${esc(nom)} tiene que firmar la hoja antes de llevarse el equipo. ¿Cómo la llena?</p>
+        <button class='rn-o3' data-lwa><b>1</b><span>Mandar link por WhatsApp<small>La llena y firma en su celular</small></span></button>
+        <button class='rn-lk' data-lcp style='display:block;margin:4px 0 0 56px'>Copiar link</button>
+        <button class='rn-o3' data-llenar><b>2</b><span>Llenar la hoja aquí<small>En este celular o tablet, firma con el dedo</small></span></button>
+        <button class='rn-o3' data-papel><b>3</b><span>Llenó la hoja en papel<small>Firmó la hoja impresa</small></span></button>
+        <p class='rn-err'></p>
+        <button class='rn-lk' data-despues style='display:block;margin:6px auto 0;color:#8a8986'>Después</button>
+        </div></div>`;
+    }
+    // Paso 2 (opción 2): la hoja con firma con el dedo
+    function llenar() {
+      w.innerHTML = `<div class='rn-cart'><div class='rn-ch2 solo'><button class='rn-back' data-volver aria-label='Volver'>‹</button><h2>Hoja de renta</h2><button class='rn-x' aria-label='Cerrar'>✕</button></div><div class='rn-cb'>
+        <p class='rn-vu' style='margin:10px 0 0;color:#6d6c68;font-weight:400'>Pásale el celular a ${esc(nom)} para que lo lea, complete y firme con el dedo.</p>
+        <div class='rh-cuerpo'></div><p class='rn-err'></p></div><div class='rn-cf'></div></div>`;
+      const cf = w.querySelector('.rn-cf');
+      const pie = () => { const m = H.falta(); cf.innerHTML = `<div class='rn-tt'><small>${esc(m || 'Listo para guardar')}</small><b style='font-size:1.6rem'>${esc(nom)}</b></div><button class='rn-go' data-guardar ${m ? 'disabled' : ''}>Guardar</button>`; };
+      H = StormHoja.montar(w.querySelector('.rh-cuerpo'), x, (R && R.hoja) || {}, () => pie()); pie();
+    }
+    function fin(txt) {
       listo = true; const resto = cola.slice(1), sig = resto.length && R.rentas.find(y => y.id === resto[0]);
-      w.innerHTML = `<div class='rn-cart rn-ok2'><div class='rn-cb'><div class='rn-big'>✓</div><h2>Hoja aceptada</h2><p>${esc(x.nombre)}</p><p class='rn-res' style='text-align:center'>${esc(H.equipo().join(' · '))}${H.carnet() ? ' · dejó carnet' : ''}<br>Ya puedes entregar el equipo.</p></div><div class='rn-cf'><button class='rn-go' data-fin>${sig ? 'Siguiente hoja: ' + esc(sig.nombre.split(' ')[0]) : 'Listo'}</button></div></div>`;
+      w.innerHTML = `<div class='rn-cart rn-ok2'><div class='rn-cb'><div class='rn-big'>✓</div><h2>${esc(txt)}</h2><p>${esc(x.nombre)}</p><p class='rn-res' style='text-align:center'>Ya puedes entregar el equipo.</p></div><div class='rn-cf'><button class='rn-go' data-fin>${sig ? 'Siguiente hoja: ' + esc(sig.nombre.split(' ')[0]) : 'Listo'}</button></div></div>`;
       w.onclick = e => { if (e.target === w || e.target.closest('[data-fin]')) { w.remove(); siguiente(); } };
     }
     w.onclick = async e => {
-      if (e.target === w || e.target.closest('.rn-x')) { if (!listo && H.empezada() && !confirm('¿Salir sin guardar la hoja? La renta queda guardada.')) return; w.remove(); return siguiente(); }
+      const er = w.querySelector('.rn-err');
+      if (e.target === w || e.target.closest('.rn-x')) { if (!listo && H && H.empezada() && !confirm('¿Salir sin guardar la hoja? La renta queda guardada.')) return; w.remove(); return siguiente(); }
       const b = e.target.closest('button'); if (!b || b.disabled) return;
+      if (b.dataset.volver !== undefined) { if (H && H.empezada() && !confirm('¿Volver sin guardar la hoja?')) return; return opciones(); }
       if (b.dataset.lwa !== undefined) return mandarLink(x, 'wa', b);
       if (b.dataset.lcp !== undefined) return mandarLink(x, 'copiar', b);
+      if (b.dataset.llenar !== undefined) return llenar();
       if (b.dataset.despues !== undefined) { w.remove(); return siguiente(); }
       if (b.dataset.papel !== undefined) {
-        if (!confirm('¿' + x.nombre.split(' ')[0] + ' firmó la hoja impresa?')) return;
-        b.disabled = true; b.textContent = 'Guardando…';
-        try { ponerR(await post({ accion: 'rentas', op: 'papel', id: x.id })); guardarCache(); pintar(); alCambiar(); listo = true; w.remove(); return siguiente(); }
-        catch (y) { b.disabled = false; b.textContent = 'Firmó en papel'; er.textContent = y.message; }
+        if (!confirm('¿' + nom + ' firmó la hoja impresa?')) return;
+        b.disabled = true;
+        try { ponerR(await post({ accion: 'rentas', op: 'papel', id: x.id })); guardarCache(); pintar(); alCambiar(); return fin('Hoja en papel anotada'); }
+        catch (y) { b.disabled = false; er.textContent = y.message; }
       }
       if (b.dataset.guardar !== undefined) {
         const m = H.falta(); if (m) { er.textContent = m + '.'; return; }
         b.disabled = true; b.textContent = 'Guardando…'; er.textContent = '';
-        try { ponerR(await post(Object.assign({ accion: 'rentas', op: 'firmar', id: x.id }, H.datos()))); guardarCache(); pintar(); alCambiar(); fin(); }
+        try { ponerR(await post(Object.assign({ accion: 'rentas', op: 'firmar', id: x.id }, H.datos()))); guardarCache(); pintar(); alCambiar(); fin('Hoja firmada'); }
         catch (y) { b.disabled = false; b.textContent = 'Guardar'; er.textContent = y.message; er.scrollIntoView({ block: 'center' }); }
       }
     };
+    opciones();
   }
   async function verHoja(id, btn) {
     const t = btn && btn.textContent; if (btn) { btn.disabled = true; btn.textContent = 'Abriendo…'; }
@@ -591,7 +613,7 @@
         w.querySelectorAll('button').forEach(x => x.disabled = true); b.innerHTML = 'Guardando…';
         v.totalOk = total(); v.resOk = resumen();
         try { ponerR(await post(Object.assign({ accion: 'tienda', op: 'venta', pago: b.dataset.pg }, base()))); guardarCache(); pintar(); alCambiar();
-          const nv = ((R && R.nuevas) || []).filter(id => R.rentas.some(y => y.id === id)); // rentas nuevas del cobro: cada cliente acepta su hoja
+          const nv = ((R && R.nuevas) || []).filter(id => R.rentas.some(y => y.id === id)); // rentas nuevas del cobro: cada cliente firma su hoja
           if (nv.length) { v.paso = 'listo'; w.remove(); return firmarHoja(nv); }
           listo(pagoT(b.dataset.pg)); }
         catch (x) { pago(x.message); }

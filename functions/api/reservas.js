@@ -1244,7 +1244,7 @@ async function rnTablas(db) {
   try { await db.prepare('ALTER TABLE rentas ADD COLUMN dias INTEGER NOT NULL DEFAULT 1').run(); } catch (_) {} // Isidora (25-11): día completo por varios días (1 tabla × 3 días)
   try { await db.prepare('ALTER TABLE rentas ADD COLUMN aparte INTEGER NOT NULL DEFAULT 0').run(); } catch (_) {} // Isidora (30-11): lo ya pagado en ventas propias al editar la renta
   try { await db.prepare("ALTER TABLE rentas ADD COLUMN pagado TEXT NOT NULL DEFAULT ''").run(); } catch (_) {} // Isidora (30-11): día en que se pagó (una renta 'Falta pagar' cuenta el día que paga, no el día que salió)
-  // Isidora (6-12): hoja de renta aceptada en la app (casilla "Acepto", sin firma con el dedo), en recepción o con un link en el celular del cliente.
+  // Isidora (6-12): hoja de renta firmada con el dedo en la app (Isidora 7-12; antes casilla "Acepto"), en recepción o con un link en el celular del cliente.
   try { await db.prepare('ALTER TABLE rentas ADD COLUMN firmada_ms INTEGER NOT NULL DEFAULT 0').run(); } catch (_) {}
   await db.prepare("CREATE TABLE IF NOT EXISTS rentas_hojas (id TEXT PRIMARY KEY, firmada_ms INTEGER NOT NULL, documento TEXT NOT NULL DEFAULT '', telefono TEXT NOT NULL DEFAULT '', equipo TEXT NOT NULL DEFAULT '', carnet INTEGER NOT NULL DEFAULT 0, texto TEXT NOT NULL DEFAULT '{}', firma TEXT NOT NULL, por TEXT NOT NULL DEFAULT '')").run();
   // Isidora (3-12): cada aviso va a "recepcionistas" (lo ve todo el equipo) o "isidora" (solo los administradores y quien lo escribió).
@@ -1261,12 +1261,14 @@ async function hojaClave(env, id) { return (await firmar(env.CLAVE_WEB || 'storm
 async function guardarHoja(env, x, d, por) {
   const db = env.DB, documento = String(d.documento || '').trim().slice(0, 40);
   if (documento.replace(/[^0-9a-z]/gi, '').length < 5) throw err('Escribe tu RUT o pasaporte.');
-  if (d.acepto !== true) throw err('Marca "Acepto" al final de la hoja.');
+  const firma = String(d.trazo || ''); // 'firma' es la de la sesión; la del cliente llega como 'trazo' (Isidora 7-12: firma con el dedo)
+  if (!/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(firma) || firma.length < 400) throw err('Falta la firma.');
+  if (firma.length > 400000) throw err('La firma quedó muy pesada. Bórrala y firma de nuevo.');
   const equipo = (Array.isArray(d.equipo) ? d.equipo : []).map(e => String(e).trim().slice(0, 60)).filter(Boolean).slice(0, 12).join(' · ');
   if (!equipo) throw err('Falta el equipo que recibe.');
   const telefono = String(d.telefono || x.telefono || '').trim().slice(0, 30), ms = Date.now();
   await db.batch([
-    db.prepare("INSERT OR REPLACE INTO rentas_hojas (id, firmada_ms, documento, telefono, equipo, carnet, texto, firma, por) VALUES (?, ?, ?, ?, ?, ?, ?, '', ?)").bind(x.id, ms, documento, telefono, equipo, d.carnet ? 1 : 0, JSON.stringify(HOJA_RENTA), por),
+    db.prepare("INSERT OR REPLACE INTO rentas_hojas (id, firmada_ms, documento, telefono, equipo, carnet, texto, firma, por) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(x.id, ms, documento, telefono, equipo, d.carnet ? 1 : 0, JSON.stringify(HOJA_RENTA), firma, por),
     db.prepare("UPDATE rentas SET firmada_ms = ?, telefono = CASE WHEN telefono = '' THEN ? ELSE telefono END WHERE id = ?").bind(ms, telefono, x.id)
   ]);
 }
@@ -1280,7 +1282,7 @@ async function hojaPublica(env, d, aceptar) {
   const h = y.firmada_ms ? await db.prepare('SELECT * FROM rentas_hojas WHERE id = ?').bind(id).first() : null;
   let texto = HOJA_RENTA; if (h) try { texto = JSON.parse(h.texto); } catch (_) {}
   return { ok: true, hoja: HOJA_RENTA, renta: { nombre: y.nombre, fecha: y.fecha, hora: y.hora, telefono: y.telefono, tablas: y.tablas, fibras: y.fibras || 0, trajes: y.trajes, tiempo: y.tiempo, dias: y.dias || 1 },
-    aceptada: h ? { firmada: ahoraChile(h.firmada_ms), documento: h.documento, telefono: h.telefono, equipo: h.equipo, carnet: !!h.carnet, texto, por: h.por } : null };
+    aceptada: h ? { firmada: ahoraChile(h.firmada_ms), documento: h.documento, telefono: h.telefono, equipo: h.equipo, carnet: !!h.carnet, texto, firma: h.firma || '', por: h.por } : null };
 }
 // Hoja de renta (Isidora 6-12, igual que "Hoja de renta - Storm.pdf"): lo que el cliente acepta al firmar. Se guarda una copia con cada firma.
 const HOJA_RENTA = {
@@ -1382,9 +1384,9 @@ async function rentasAccion(env, q, d) {
   let nuevo = '';
   if (op === 'hoja') { // ver la hoja firmada de una renta
     const h = await db.prepare('SELECT * FROM rentas_hojas WHERE id = ?').bind(String(d.id || '')).first();
-    if (!h) throw err('Esta renta no tiene la hoja aceptada.');
+    if (!h) throw err('Esta renta no tiene la hoja firmada.');
     let texto = {}; try { texto = JSON.parse(h.texto); } catch (_) {}
-    return { ok: true, hoja: { id: h.id, firmada: ahoraChile(h.firmada_ms), documento: h.documento, telefono: h.telefono, equipo: h.equipo, carnet: !!h.carnet, texto, por: h.por } };
+    return { ok: true, hoja: { id: h.id, firmada: ahoraChile(h.firmada_ms), documento: h.documento, telefono: h.telefono, equipo: h.equipo, carnet: !!h.carnet, texto, firma: h.firma || '', por: h.por } };
   }
   if (op === 'linkhoja') { // link para que el cliente acepte la hoja en su propio celular
     const x = await db.prepare("SELECT id FROM rentas WHERE id = ? AND estado = 'activa'").bind(String(d.id || '')).first();
