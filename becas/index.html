@@ -106,8 +106,12 @@ body{background:#F6EDC4;color:#3B2610}
       } catch (x) { b.disabled = false; b.textContent = 'Enviar postulación'; er.textContent = x.message; }
     };
   }
-  el.innerHTML = `<div class='bc-card' style='height:520px;opacity:.6'></div>`;
-  post({ accion: 'becas' }).then(e => e.abierta ? form(e) : cerrada()).catch(() => form({}));
+  // El formulario sale al tiro; la planilla (que tarda unos segundos) solo avisa en silencio si ya cerró o si una beca ya no queda.
+  form({});
+  post({ accion: 'becas' }).then(e => {
+    if (!e.abierta) return cerrada();
+    ['90', '50'].forEach(k => { const i = el.querySelector(`input[name=po][value='${k}']`); if (i && !e.quedan[k]) { i.disabled = true; i.checked = false; } });
+  }).catch(() => {});
 })();
 </script>
 </body>
