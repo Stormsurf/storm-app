@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Postula a una beca · Academia de Verano Storm</title>
-<meta name="description" content="Postula a una beca para la Academia de Verano 2027 de Storm (enero).">
+<meta name="description" content="Postula a una beca para la Academia de Verano 2027 de Storm (enero o febrero).">
 <meta name="theme-color" content="#4A6B70">
 <link rel="icon" href="/icons/storm-app-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -47,19 +47,19 @@ body{background:#F6EDC4;color:#3B2610}
 <main class="storm-section"><div class="bc" id="bc">
   <div class="bc-hero"><img src="/img/verano-logo.png" alt="Academia de Verano Storm"></div>
   <h1>Postula a una beca</h1>
-  <p class="bc-sub">Para enero de la Academia de Verano 2027 tenemos dos becas. Cuéntanos por qué tu hijo o hija debería estar en el agua con nosotros: leemos todas las postulaciones y elegimos.</p>
+  <p class="bc-sub">Para la Academia de Verano 2027 tenemos dos becas, en enero o febrero. Cuéntanos por qué tu hijo o hija debería estar en el agua con nosotros: leemos todas las postulaciones y elegimos.</p>
   <div class="bc-pills"><span class="bc-pill">1 beca de 90%</span><span class="bc-pill">1 beca de 50%</span></div>
   <div id="bc-body"></div>
 </div></main>
 <script>
-/* Storm · Postulación a becas Academia de Verano, enero (Isidora 7-12-2026). Guarda en la planilla Verano, pestaña Becas. */
+/* Storm · Postulación a becas Academia de Verano, enero o febrero (Isidora 7-12-2026). Guarda en la planilla Verano, pestaña Becas. */
 (() => {
   const API = 'https://script.google.com/macros/s/AKfycbzSHDu8whWWNwq-EFwaWqwKOtyU5pnyPuixutUI8sd5twFaTjDibN11TA3bMH_UddTo/exec';
   const el = document.getElementById('bc-body');
   const MES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
   const fecha = iso => { const [y, m, d] = iso.split('-').map(Number); return d + ' de ' + MES[m - 1]; };
   const post = async b => { const x = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(b) }); const d = await x.json().catch(() => ({ ok: false, error: 'No pudimos conectarnos. Intenta de nuevo.' })); if (!d.ok) throw new Error(d.error || 'Algo falló. Intenta de nuevo.'); return d; };
-  const cerrada = () => { el.innerHTML = `<div class='bc-card'><p class='bc-sub' style='margin:16px auto 4px'>Las postulaciones a beca de enero ya cerraron. ¡Gracias por tu interés! Puedes ver la Academia de Verano en <a href='https://www.stormsurf.cl/products/academia-de-verano-2027'>stormsurf.cl</a>.</p></div>`; };
+  const cerrada = () => { el.innerHTML = `<div class='bc-card'><p class='bc-sub' style='margin:16px auto 4px'>Las postulaciones a beca ya cerraron. ¡Gracias por tu interés! Puedes ver la Academia de Verano en <a href='https://www.stormsurf.cl/products/academia-de-verano-2027'>stormsurf.cl</a>.</p></div>`; };
   function form(e) {
     const q = e.quedan || { 90: 1, 50: 1 };
     el.innerHTML = `<form class='bc-card' novalidate>
@@ -73,7 +73,12 @@ body{background:#F6EDC4;color:#3B2610}
       <label for='co'>Correo</label><input id='co' type='email' autocomplete='email' inputmode='email'>
       <label for='te'>Teléfono</label><input id='te' type='tel' autocomplete='tel' inputmode='tel' placeholder='+56 9'>
       <label for='pq'>¿Por qué postulan a una beca?</label><textarea id='pq'></textarea>
-      <label>Postulan a</label>
+      <label>Mes al que postulan</label>
+      <div class='bc-opts'>
+        <label><input type='radio' name='me' value='Enero'><span>Enero</span></label>
+        <label><input type='radio' name='me' value='Febrero'><span>Febrero</span></label>
+      </div>
+      <label>Beca a la que postulan</label>
       <div class='bc-opts'>
         <label><input type='radio' name='po' value='90' ${q[90] ? '' : 'disabled'}><span>90%</span></label>
         <label><input type='radio' name='po' value='50' ${q[50] ? '' : 'disabled'}><span>50%</span></label>
@@ -82,16 +87,16 @@ body{background:#F6EDC4;color:#3B2610}
       <label class='bc-check'><input type='checkbox' id='cm'><span>Si recibe la beca, se compromete a venir todos los días de su semana o mes, llegar a la hora y dar lo mejor de sí.</span></label>
       <p class='bc-err'></p>
       <button class='bc-go' type='submit'>Enviar postulación</button>
-      <p class='bc-note'>Postulaciones hasta el ${fecha(e.hasta || '2026-12-20')}. Te respondemos por correo. La beca es en las clases de enero; tabla y traje van aparte.</p>
+      <p class='bc-note'>Postulaciones hasta el ${fecha(e.hasta || '2026-12-20')}. Te respondemos por correo. La beca es en las clases del mes que elijan; tabla y traje van aparte.</p>
     </form>`;
     const f = el.querySelector('form'), b = f.querySelector('.bc-go'), er = f.querySelector('.bc-err'), v = id => f.querySelector('#' + id).value.trim();
     f.onsubmit = async ev => {
       ev.preventDefault(); er.textContent = '';
       const d = { accion: 'postular-beca', nino: v('n'), edad: v('ed'), ninoDice: v('dice'), apoderado: v('ap'), correo: v('co'), telefono: v('te'), porque: v('pq'),
-        postula: (f.querySelector('input[name=po]:checked') || {}).value || 'cualquiera', compromiso: f.querySelector('#cm').checked };
+        mes: (f.querySelector('input[name=me]:checked') || {}).value || '', postula: (f.querySelector('input[name=po]:checked') || {}).value || 'cualquiera', compromiso: f.querySelector('#cm').checked };
       const falta = !d.nino ? 'Falta el nombre del niño o niña' : !d.edad ? 'Falta la edad' : !d.ninoDice ? 'Falta lo que nos cuenta ' + d.nino.split(' ')[0]
         : !d.apoderado ? 'Falta tu nombre' : !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(d.correo) ? 'Revisa tu correo' : !d.telefono ? 'Falta tu teléfono'
-        : !d.porque ? 'Cuéntanos por qué postulan' : !d.compromiso ? 'Para postular, marca el compromiso' : '';
+        : !d.porque ? 'Cuéntanos por qué postulan' : !d.mes ? 'Elige el mes: enero o febrero' : !d.compromiso ? 'Para postular, marca el compromiso' : '';
       if (falta) { er.textContent = falta + '.'; return; }
       b.disabled = true; b.textContent = 'Enviando…';
       try {
