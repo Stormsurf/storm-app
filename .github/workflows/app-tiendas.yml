@@ -1,0 +1,57 @@
+# Arma la app de tiendas (app-tiendas/) para probarla: Android (APK para instalar en un celular)
+# y iPhone (simulador + captura de pantalla). No publica nada en las tiendas ni toca app.stormsurf.cl.
+name: App tiendas (prueba)
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'app-tiendas/**'
+      - '.github/workflows/app-tiendas.yml'
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: app-tiendas } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - run: npm ci
+      - run: npx cap sync android
+      - run: cd android && ./gradlew assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: storm-android-prueba
+          path: app-tiendas/android/app/build/outputs/apk/debug/app-debug.apk
+
+  iphone:
+    runs-on: macos-26
+    defaults: { run: { working-directory: app-tiendas } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: npm ci
+      - run: npx cap sync ios
+      - name: Compilar para el simulador
+        run: |
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO build | tail -40
+      - name: Abrir en un iPhone de prueba y sacar captura
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];print(next(x['udid'] for k in d for x in d[k] if 'iPhone' in x['name'] and 'Pro' in x['name']))")
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl install "$UDID" build/Build/Products/Debug-iphonesimulator/App.app
+          xcrun simctl launch "$UDID" cl.stormsurf.app
+          sleep 25
+          mkdir -p capturas
+          xcrun simctl io "$UDID" screenshot capturas/iphone-inicio.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: storm-iphone-captura
+          path: app-tiendas/capturas/

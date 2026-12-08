@@ -1,0 +1,24 @@
+// Avisos de Storm (OneSignal) para la app de Android.
+apply plugin: 'com.android.library'
+
+android {
+    namespace = "cl.stormsurf.avisos"
+    compileSdk = rootProject.hasProperty('compileSdkVersion') ? rootProject.ext.compileSdkVersion : 37
+    defaultConfig {
+        minSdkVersion rootProject.hasProperty('minSdkVersion') ? rootProject.ext.minSdkVersion : 26
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_21
+        targetCompatibility JavaVersion.VERSION_21
+    }
+}
+
+repositories {
+    google()
+    mavenCentral()
+}
+
+dependencies {
+    implementation project(':capacitor-android')
+    implementation 'com.onesignal:OneSignal:[5.1.0, 5.99.99]'
+}

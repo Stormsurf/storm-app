@@ -1,0 +1,34 @@
+{
+  "appId": "cl.stormsurf.app",
+  "appName": "Storm",
+  "webDir": "www",
+  "server": {
+    "url": "https://app.stormsurf.cl",
+    "errorPath": "sin-conexion.html",
+    "allowNavigation": [
+      "app.stormsurf.cl",
+      "*.transbank.cl",
+      "webpay3g.transbank.cl"
+    ]
+  },
+  "backgroundColor": "#EFECE8",
+  "ios": {
+    "contentInset": "never",
+    "limitsNavigationsToAppBoundDomains": false
+  },
+  "android": {
+    "allowMixedContent": false
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 800,
+      "backgroundColor": "#EFECE8",
+      "showSpinner": false
+    },
+    "StatusBar": {
+      "style": "LIGHT",
+      "backgroundColor": "#EFECE8",
+      "overlaysWebView": false
+    }
+  }
+}

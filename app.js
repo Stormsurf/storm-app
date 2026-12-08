@@ -4,7 +4,10 @@
   const ua = navigator.userAgent;
   const ios = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const movil = ios || /Android/i.test(ua);
-  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  // App de App Store / Google Play: abre esta misma web y trae sus propios avisos (StormAvisos, en app-tiendas/).
+  const cap = window.Capacitor, nativa = !!(cap && cap.isNativePlatform && cap.isNativePlatform());
+  const AV = nativa && cap.Plugins ? cap.Plugins.StormAvisos : null;
+  const standalone = nativa || matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
   const ls = {
     get: k => { try { return localStorage.getItem(k); } catch (_) { return null; } },
     set: (k, v) => { try { localStorage.setItem(k, v); } catch (_) {} }
@@ -51,8 +54,13 @@
 
   // ---------- Notificaciones (OneSignal) ----------
   let OS = null, permiso = typeof Notification !== 'undefined' ? Notification.permission : 'unsupported';
-  const pushPosible = () => !!C.appId && 'serviceWorker' in navigator && 'PushManager' in window && (!ios || standalone);
-  if (C.appId) {
+  const pushPosible = () => AV ? true : !!C.appId && 'serviceWorker' in navigator && 'PushManager' in window && (!ios || standalone);
+  if (AV) {
+    // En la app de tiendas los avisos son del celular (no de la web): mismo OneSignal, mismo usuario.
+    OS = { nativo: true };
+    AV.estado().then(r => { permiso = r.permiso; sincronizar(); decidir(); }).catch(() => {});
+    addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') AV.estado().then(r => { if (r.permiso !== permiso) { permiso = r.permiso; decidir(); } }).catch(() => {}); });
+  } else if (C.appId) {
     window.OneSignalDeferred = window.OneSignalDeferred || [];
     OneSignalDeferred.push(async OneSignal => {
       try {
@@ -71,6 +79,10 @@
     const a = auth(), email = a ? String(a.email).toLowerCase() : '';
     if (email === ultimo) return;
     ultimo = email;
+    if (AV) {
+      try { if (email) await AV.entrar({ id: email, tipo: C.clave === 'storm-panel' ? 'equipo' : 'familia' }); else await AV.salir(); } catch (x) { console.warn('StormAvisos', x); }
+      return;
+    }
     try {
       // iPhone: cada ícono instalado tiene su propia suscripción. Si una administradora entra a Mi clase con su correo,
       // ese ícono no se registra: sus avisos (equipo y familia) le llegan una sola vez, por el ícono Storm (Isidora 6-12).
@@ -82,8 +94,8 @@
   async function activar() {
     quitar();
     if (!OS) return;
-    try { await OS.Notifications.requestPermission(); } catch (_) {}
-    permiso = Notification.permission;
+    if (AV) { try { permiso = (await AV.pedirPermiso()).permiso; } catch (_) {} }
+    else { try { await OS.Notifications.requestPermission(); } catch (_) {} permiso = Notification.permission; }
     if (permiso === 'granted') {
       ls.set('storm-push-ok', '1');
       mostrar(`<span class="st-bell">${svg.check}</span><p><b>¡Listo!</b>Te avisaremos aquí cuando Storm mande un mensaje.</p><button class="st-go">OK</button><button class="st-x" aria-label="Cerrar">×</button>`, quitar);

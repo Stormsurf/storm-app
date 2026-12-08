@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Los avisos con link de la app se abren dentro de la app, no en Chrome -->
+        <meta-data android:name="com.onesignal.suppressLaunchURLs" android:value="true" />
+    </application>
+</manifest>
