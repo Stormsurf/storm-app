@@ -758,6 +758,15 @@ async function enviarCorreo(env, o) {
   if (!ok && env.DB) await env.DB.prepare('INSERT INTO registro (ms, quien, que) VALUES (?, ?, ?)').bind(Date.now(), 'app', 'correo no salió: ' + o.to + ' · ' + String(o.subject).slice(0, 80) + ' · ' + detalle).run().catch(() => {});
   return ok;
 }
+// Prueba de envío (una vez por valor de PRUEBA_CORREO, desde la tarea de cada 5 min): deja el resultado en el registro.
+const PRUEBA_CORREO = '2026-12-08a';
+async function pruebaCorreo(env) {
+  const ya = await env.DB.prepare("SELECT valor FROM ajustes WHERE clave = 'pruebaCorreo'").first();
+  if (ya && ya.valor === JSON.stringify(PRUEBA_CORREO)) return;
+  await env.DB.prepare("INSERT OR REPLACE INTO ajustes (clave, valor) VALUES ('pruebaCorreo', ?)").bind(JSON.stringify(PRUEBA_CORREO)).run();
+  const ok = await enviarCorreo(env, { to: 'contacto@stormsurf.cl', subject: 'Prueba de correos de la app Storm', body: 'Si te llegó este correo, los correos de la app funcionan.' });
+  await env.DB.prepare('INSERT INTO registro (ms, quien, que) VALUES (?, ?, ?)').bind(Date.now(), 'app', 'prueba correo ' + PRUEBA_CORREO + ': ' + (ok ? 'salió' : 'no salió') + (env.CLAVE_CORREO ? '' : ' (falta CLAVE_CORREO)')).run();
+}
 const correoStorm = (env, asunto, texto) => enviarCorreo(env, { to: CORREO_STORM, subject: asunto, body: texto });
 function cajaCorreo(titulo, filas, pie, despedida) {
   const F = 'font-family:Helvetica,Arial,sans-serif;';
@@ -2818,6 +2827,7 @@ export async function onRequest(context) {
     }
     if (url.searchParams.get('tarea')) {
       if (!env.TAREA_CLAVE || url.searchParams.get('tarea') !== env.TAREA_CLAVE) return json({ ok: false }, 403);
+      await pruebaCorreo(env).catch(e => console.error(e));
       const rv = await revisionAutomatica(env, context);
       rv.boletas = await reintentarBoletas(env).catch(() => 0);
       return json(rv);
