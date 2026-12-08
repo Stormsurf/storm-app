@@ -744,10 +744,18 @@ async function pushResumen(env, a) {
 // ---------- correos ----------
 async function enviarCorreo(env, o) {
   if (!env.CLAVE_CORREO) return false;
-  const r = await fetch(env.CORREO_URL || CORREO_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain; charset=utf-8' }, redirect: 'follow',
-    body: JSON.stringify({ clave: env.CLAVE_CORREO, to: o.to, subject: o.subject, body: o.body, htmlBody: o.html || '', bcc: o.bcc || '', name: 'Storm Surf Academy' }) });
-  const ok = r.ok && /"ok"\s*:\s*true/.test(await r.text().catch(() => ''));
-  if (!ok && env.DB) await env.DB.prepare('INSERT INTO registro (ms, quien, que) VALUES (?, ?, ?)').bind(Date.now(), 'app', 'correo no salió: ' + o.to + ' · ' + String(o.subject).slice(0, 80)).run().catch(() => {});
+  const cuerpo = JSON.stringify({ clave: env.CLAVE_CORREO, to: o.to, subject: o.subject, body: o.body, htmlBody: o.html || '', bcc: o.bcc || '', name: 'Storm Surf Academy' });
+  let ok = false, detalle = '';
+  for (let i = 0; i < 2 && !ok; i++) { // si Google falla, un segundo intento
+    if (i) await new Promise(res => setTimeout(res, 2000));
+    try {
+      const r = await fetch(env.CORREO_URL || CORREO_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain; charset=utf-8' }, redirect: 'follow', body: cuerpo });
+      const t = await r.text().catch(() => '');
+      ok = r.ok && /"ok"\s*:\s*true/.test(t);
+      if (!ok) detalle = 'HTTP ' + r.status + ' ' + t.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160);
+    } catch (x) { detalle = 'error ' + String(x.message || x).slice(0, 160); }
+  }
+  if (!ok && env.DB) await env.DB.prepare('INSERT INTO registro (ms, quien, que) VALUES (?, ?, ?)').bind(Date.now(), 'app', 'correo no salió: ' + o.to + ' · ' + String(o.subject).slice(0, 80) + ' · ' + detalle).run().catch(() => {});
   return ok;
 }
 const correoStorm = (env, asunto, texto) => enviarCorreo(env, { to: CORREO_STORM, subject: asunto, body: texto });
