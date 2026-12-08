@@ -322,7 +322,7 @@ main .pn{max-width:1440px}
   const esAdmin = () => { const E = StormEscuela.datos(); if(E) return E.rol === 'admin'; const d = StormPanel.datos(); return d ? d.rol !== 'instructor' : true; };
 
   const esRecep = () => (StormEscuela.datos() || {}).rol === 'recepcion';
-  const RECEP = ['particulares', 'verano', 'rentas', 'notas']; // lo que ve la recepción (Verano sin montos ni pagos: Isidora 5-12)
+  const RECEP = ['hoy', 'particulares', 'verano', 'rentas', 'notas']; // lo que ve la recepción (Verano sin montos ni pagos: Isidora 5-12; Hoy sin plata: 8-12)
   // Academia de Adultos: solo la ven los administradores y el instructor que la da
   const INST_ADULTOS = ['Emerson'];
   const adultosVisible = () => { if(esAdmin()) return true; const E = StormEscuela.datos(); return !!(E && INST_ADULTOS.includes(E.yo)); };
@@ -331,7 +331,7 @@ main .pn{max-width:1440px}
   function nav(){
     const adm = esAdmin(), ac = '<div class="sp-sep">';
     const nAv = StormRN.avisos(), bAv = nAv ? `<em class='sp-badge'>${nAv}</em>` : '';
-    if(esRecep()) return `<nav class='sp-nav sp-nav--recep'><div class='sp-brand'><img src='/img/storm-logo.png' alt='Storm'></div><button class='sp-ni' data-area='particulares'>${I.particulares}<span>Agenda</span></button><button class='sp-ni' data-area='verano'>${I.verano}<span>Verano</span></button><button class='sp-ni' data-area='rentas'>${I.tienda}<span>Tienda</span></button><button class='sp-ni' data-area='notas'>${I.nota}<span>Notas</span>${bAv}</button><div class='sp-yo'>${esc(auth.email)}<button data-salir>Salir</button></div></nav>`;
+    if(esRecep()) return `<nav class='sp-nav sp-nav--recep'><div class='sp-brand'><img src='/img/storm-logo.png' alt='Storm'></div><button class='sp-ni' data-area='hoy'>${I.hoy}<span>Hoy</span></button><button class='sp-ni' data-area='particulares'>${I.particulares}<span>Agenda</span></button><button class='sp-ni' data-area='verano'>${I.verano}<span>Verano</span></button><button class='sp-ni' data-area='rentas'>${I.tienda}<span>Tienda</span></button><button class='sp-ni' data-area='notas'>${I.nota}<span>Notas</span>${bAv}</button><div class='sp-yo'>${esc(auth.email)}<button data-salir>Salir</button></div></nav>`;
     const b = (k, t, ico, extra) => `<button class='sp-ni' data-area='${k}'${extra || ''}>${ico}<span>${t}</span></button>`;
     return `<nav class='sp-nav'><div class='sp-brand'><img src='/img/storm-logo.png' alt='Storm'></div>
       ${adm ? `<button class='sp-mas-pc' data-anotar>${I.mas2}<span>Anotar</span></button>` : ''}
@@ -496,9 +496,10 @@ main .pn{max-width:1440px}
     const aduDe = f => verAdu && ADU && ADU.clases ? ADU.clases.filter(c => c.fecha === f) : [];
     const aduLinea = c => `<button class='sp-line adultos${c.cancelada ? ' cancel' : ''}' data-go='adultos'><span class='h'>${esc(String(c.hora || c.horario || '').slice(0, 5))}</span><span><b>Academia de Adultos</b><small>${c.cancelada ? 'Cancelada' : (c.voy || []).length + ' dijeron que van'}${c.cambio ? ' · ' + esc(c.cambio) : ''}</small></span><span class='tag'>Adultos</span></button>`;
     const E = StormEscuela.datos(), P = StormPanel.datos(), V = StormPanel.verano(), adm = esAdmin();
+    const rec = esRecep(), equipo = adm || rec; // recepción (8-12): ve el día completo, rentas y avisos, nunca plata ni cobros
     if(!E && !P){ el.innerHTML = `<div class='pn-skel'></div><div class='pn-skel'></div>`; return; }
     const yo = E && E.yo;
-    const part = E ? E.reservas.filter(r => r.estado !== 'cancelada' && (adm || r.instructores.includes(yo))) : [];
+    const part = E ? E.reservas.filter(r => r.estado !== 'cancelada' && (equipo || r.instructores.includes(yo))) : [];
     const hoyF = E ? E.hoy : '';
     const partHoy = part.filter(r => r.fecha === hoyF);
     const falta = r => (r.saldos || []).some(x => !x.medio);
@@ -515,14 +516,14 @@ main .pn{max-width:1440px}
       ${adm ? tile(faltan ? 'warn' : 'ok', I.pago, faltan, 'faltan por pagar', 'Academia Anual', 'anual:pagos') : ''}
       ${adm ? tile(espera.length + atras.length ? 'warn' : 'ok', I.pago, espera.length + atras.length, 'particulares sin pagar', atras.length ? atras.length + (atras.length === 1 ? ' ya pasó' : ' ya pasaron') : '', atras.length ? 'sin-pagar' : 'particulares:reservas') : ''}
       ${adm && avisos ? tile('warn', I.grupo, avisos, 'avisos de la Anual', 'alumnos sin grupo o pagos', 'anual:avisos') : ''}
-      ${adm && StormRN.listo() ? tile(StormRN.tarde() ? 'warn' : '', I.renta, StormRN.afuera(), StormRN.afuera() === 1 ? 'renta afuera' : 'rentas afuera', StormRN.tarde() ? StormRN.tarde() + ' no ha vuelto de otro día' : 'tablas y trajes', 'rentas') : ''}
+      ${equipo && StormRN.listo() ? tile(StormRN.tarde() ? 'warn' : '', I.renta, StormRN.afuera(), StormRN.afuera() === 1 ? 'renta afuera' : 'rentas afuera', StormRN.tarde() ? StormRN.tarde() + ' no ha vuelto de otro día' : 'tablas y trajes', 'rentas') : ''}
       ${(() => { const d0 = new Date(), fm = new Date(d0.getFullYear(), d0.getMonth() + 1, 0).getDate() - d0.getDate() < 3; return adm && (fm || [5, 6, 0].includes(d0.getDay())) ? tile('', I.pago, '$', fm ? 'revisar sueldos del mes' : 'revisar sueldos de la semana', 'instructores', fm ? 'sueldos' : 'particulares:pagos') : ''; })()}
     </div>`;
     // avisos del equipo: una franja delgada, solo si hay
-    const nAv = adm && StormRN.listo() ? StormRN.avisos() : 0;
+    const nAv = equipo && StormRN.listo() ? StormRN.avisos() : 0;
     if(nAv) h += `<button class='sp-strip' data-go='notas'><i>${I.nota}</i><span>${nAv} ${nAv === 1 ? 'aviso' : 'avisos'} del equipo${StormRN.importantes().length ? ` <small>· ${StormRN.importantes().length} importante${StormRN.importantes().length === 1 ? '' : 's'}</small>` : ''}</span>${I.flecha}</button>`;
     // avisos importantes del equipo, arriba de todo
-    if(adm && StormRN.listo() && StormRN.importantes().length) h = StormRN.importantes().map(x => `<button class='sp-line nota' data-go='notas'><span><b>${esc(x.texto.length > 120 ? x.texto.slice(0, 120) + '…' : x.texto)}</b><small>${esc(x.por || 'Storm')}</small></span><span class='tag'>Importante</span></button>`).join('') + `<div style='height:12px'></div>` + h;
+    if(equipo && StormRN.listo() && StormRN.importantes().length) h = StormRN.importantes().map(x => `<button class='sp-line nota' data-go='notas'><span><b>${esc(x.texto.length > 120 ? x.texto.slice(0, 120) + '…' : x.texto)}</b><small>${esc(x.por || 'Storm')}</small></span><span class='tag'>Importante</span></button>`).join('') + `<div style='height:12px'></div>` + h;
     // línea de tiempo del día
     const lineas = [];
     partHoy.forEach(r => lineas.push({ h: r.hora, html: `<button class='sp-line' data-go='particulares:dia'><span class='h'>${esc(r.hora)}</span><span><b>${esc(r.nombre)}</b><small>${r.personas} persona${r.personas === 1 ? '' : 's'} · ${r.instructores.map(esc).join(' y ')}</small></span><span class='tag'>Particular</span></button>` }));
@@ -552,6 +553,7 @@ main .pn{max-width:1440px}
       const [a, s] = b.dataset.go.split(':');
       if(a === 'hoy-lista') return document.getElementById('hoy-lista').scrollIntoView({ behavior: 'smooth' });
       if(a === 'sin-pagar') return document.getElementById('sin-pagar').scrollIntoView({ behavior: 'smooth' });
+      if(rec && !RECEP.includes(a)) return; // la recepción no abre la Anual ni Adultos
       ir(a);
       if(a === 'particulares' && s) StormEscuela.ir(s);
       if(a === 'anual' && s) setTimeout(() => StormPanel.tab(s), 50);
