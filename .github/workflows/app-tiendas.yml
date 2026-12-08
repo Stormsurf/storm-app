@@ -29,6 +29,7 @@ jobs:
 
   iphone:
     runs-on: macos-26
+    permissions: { contents: write }
     defaults: { run: { working-directory: app-tiendas } }
     steps:
       - uses: actions/checkout@v4
@@ -55,3 +56,10 @@ jobs:
         with:
           name: storm-iphone-captura
           path: app-tiendas/capturas/
+      - name: Guardar la captura en la rama (para verla sin descargar)
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add capturas/iphone-inicio.png
+          git commit -m "Captura iPhone de la app de tiendas" || exit 0
+          git pull --rebase origin "${GITHUB_REF_NAME}" && git push origin "HEAD:${GITHUB_REF_NAME}"
