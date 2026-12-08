@@ -111,7 +111,7 @@
   /* tienda y cierre (23-11) */
   .rn-2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
   .rn-go.sec{background:#fff;color:#0f6e74;border:2px solid #0f6e74}
-  .rn-f>div.rn-cart{display:flex;flex-direction:column;padding:0;height:92vh;overflow:hidden}
+  .rn-f>div.rn-cart{display:flex;flex-direction:column;padding:0;height:92vh;overflow:hidden}.rn-f .rn-cb{overscroll-behavior:contain}
   .rn-ch2{position:relative;padding:18px 16px 10px;border-bottom:1px solid var(--line)}.rn-ch2 h2{margin:0 44px 10px 0;font-size:2.2rem}.rn-ch2 .rn-in{margin:0}
   .rn-back{position:absolute;left:10px;top:12px;width:38px;height:38px;border-radius:50%;border:0;background:#f3f1ec;font-size:2.2rem;line-height:1;cursor:pointer;color:var(--ink)}
   .rn-back~h2{margin-left:44px}.rn-res{margin:0;font-size:1.3rem;color:#6d6c68}.rn-back~.rn-res{margin-left:44px}
@@ -480,9 +480,11 @@
       w.innerHTML = `<div class='rn-cart rn-ok2'><div class='rn-cb'><div class='rn-big'>✓</div><h2>${esc(txt)}</h2><p>${esc(x.nombre)}</p><p class='rn-res' style='text-align:center'>Ya puedes entregar el equipo.</p></div><div class='rn-cf'><button class='rn-go' data-fin>${sig ? 'Siguiente hoja: ' + esc(sig.nombre.split(' ')[0]) : 'Listo'}</button></div></div>`;
       w.onclick = e => { if (e.target === w || e.target.closest('[data-fin]')) { w.remove(); siguiente(); } };
     }
+    // Isidora (8-12): firmando, la hoja a veces se cerraba sola: solo se cierra tocando afuera si el toque también empezó afuera.
+    let afuera = false; w.addEventListener('pointerdown', e => { afuera = e.target === w; });
     w.onclick = async e => {
       const er = w.querySelector('.rn-err');
-      if (e.target === w || e.target.closest('.rn-x')) { if (!listo && H && H.empezada() && !confirm('¿Salir sin guardar la hoja? La renta queda guardada.')) return; w.remove(); return siguiente(); }
+      if ((e.target === w && afuera) || e.target.closest('.rn-x')) { if (!listo && H && H.empezada() && !confirm('¿Salir sin guardar la hoja? La renta queda guardada.')) return; w.remove(); return siguiente(); }
       const b = e.target.closest('button'); if (!b || b.disabled) return;
       if (b.dataset.volver !== undefined) { if (H && H.empezada() && !confirm('¿Volver sin guardar la hoja?')) return; return opciones(); }
       if (b.dataset.lwa !== undefined) return mandarLink(x, 'wa', b);

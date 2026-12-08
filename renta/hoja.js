@@ -31,7 +31,7 @@
   .rh-ck i{flex:none;width:22px;height:22px;border-radius:6px;border:2px solid #b9b6b0;display:grid;place-items:center;font-style:normal;font-size:1.4rem;color:#fff}
   .rh-ck.on{border-color:#0f6e74}.rh-ck.on i{background:#0f6e74;border-color:#0f6e74}
   .rh-fz{position:relative;height:170px;margin-top:8px;border:1.5px dashed #b9b6b0;border-radius:14px;background:#fff;overflow:hidden}
-  .rh-fz canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair}
+  .rh-fz{touch-action:none;-webkit-user-select:none;user-select:none;overscroll-behavior:contain}.rh-fz canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair;-webkit-touch-callout:none}
   .rh-fz p{position:absolute;left:0;right:0;bottom:12px;margin:0;text-align:center;font-size:1.3rem;color:#a3a09a;pointer-events:none}
   .rh-fz.listo p{display:none}
   .rh-lb{display:block;margin:6px auto 0;border:0;background:none;font:inherit;font-size:1.3rem;font-weight:600;color:#0f6e74;cursor:pointer}
@@ -66,7 +66,11 @@
     let trazos = 0, ult = null;
     const ajustar = () => { const r = cv.getBoundingClientRect(); if (!r.width) return; const k = window.devicePixelRatio || 1; cv.width = Math.round(r.width * k); cv.height = Math.round(r.height * k); ctx.setTransform(k, 0, 0, k, 0, 0); ctx.lineWidth = 2.4; ctx.lineCap = ctx.lineJoin = 'round'; ctx.strokeStyle = '#1d2a44'; trazos = 0; fz.classList.remove('listo'); };
     const pto = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
-    cv.onpointerdown = e => { e.preventDefault(); if (!cv.width || cv.width < 10) ajustar(); cv.setPointerCapture && cv.setPointerCapture(e.pointerId); ult = pto(e); ctx.beginPath(); ctx.arc(ult[0], ult[1], 1.2, 0, 7); ctx.fillStyle = '#1d2a44'; ctx.fill(); };
+    // Isidora (8-12): al firmar la pantalla se movía y a veces se cerraba la hoja. El recuadro queda quieto: el dedo sobre él no
+    // desplaza la página (iPhone necesita además touchstart/touchmove con preventDefault) y, si el teclado estaba abierto, se cierra antes.
+    const quieto = e => { if (e.cancelable) e.preventDefault(); };
+    cv.addEventListener('touchstart', quieto, { passive: false }); cv.addEventListener('touchmove', quieto, { passive: false });
+    cv.onpointerdown = e => { e.preventDefault(); const a = document.activeElement; if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) a.blur(); if (!cv.width || cv.width < 10) ajustar(); cv.setPointerCapture && cv.setPointerCapture(e.pointerId); ult = pto(e); ctx.beginPath(); ctx.arc(ult[0], ult[1], 1.2, 0, 7); ctx.fillStyle = '#1d2a44'; ctx.fill(); };
     cv.onpointermove = e => { if (!ult) return; e.preventDefault(); const p = pto(e); ctx.beginPath(); ctx.moveTo(ult[0], ult[1]); ctx.lineTo(p[0], p[1]); ctx.stroke(); ult = p; };
     cv.onpointerup = cv.onpointercancel = () => { if (!ult) return; ult = null; trazos++; fz.classList.add('listo'); alCambiar(); };
     requestAnimationFrame(ajustar);
