@@ -675,16 +675,16 @@
   const clasesDe = c => { const t = wa(c.telefono), n = String(c.nombre || '').trim().toLowerCase(); return E.reservas.filter(r => r.nombre.trim().toLowerCase() === n || (t && wa(r.telefono) === t)).sort((a, b) => (b.fecha + b.hora).localeCompare(a.fecha + a.hora)); };
   function clientesVista() {
     const l = E.clientes || [];
-    return `<div class='es-srch'>${ICO_S.buscar}<input data-cq type='search' placeholder='Buscar por nombre, teléfono o correo' autocomplete='off'></div>
-      <div class='es-grp'>${l.map(c => `<button class='es-row' data-cliv='${esc(c.nombre)}' data-q='${esc((c.nombre + ' ' + c.telefono + ' ' + c.correo).toLowerCase())}'>${avatar(c.nombre)}<span class='es-rx'><b>${esc(c.nombre)}</b><small>${esc([c.telefono, c.clases ? c.clases + (c.clases === 1 ? ' clase' : ' clases') : ''].filter(Boolean).join(' · '))}</small></span><span class='es-rc'>›</span></button>`).join('') || `<p class='pn-empty' style='padding:16px'>Todavía no hay clientes.</p>`}</div>
+    return `<div class='es-srch'>${ICO_S.buscar}<input data-cq type='search' placeholder='Buscar por nombre, teléfono, correo o RUT' autocomplete='off'></div>
+      <div class='es-grp'>${l.map(c => `<button class='es-row' data-cliv='${esc(c.nombre)}' data-q='${esc((c.nombre + ' ' + c.telefono + ' ' + c.correo + ' ' + (c.rut || '')).toLowerCase())}'>${avatar(c.nombre)}<span class='es-rx'><b>${esc(c.nombre)}</b><small>${esc([c.telefono, c.clases ? c.clases + (c.clases === 1 ? ' clase' : ' clases') : ''].filter(Boolean).join(' · '))}</small></span><span class='es-rc'>›</span></button>`).join('') || `<p class='pn-empty' style='padding:16px'>Todavía no hay clientes.</p>`}</div>
       <p class='pn-note'>Cada persona que reserva queda guardada aquí.</p>`;
   }
   function paginaCliente(nombre) {
     const c = (E.clientes || []).find(x => x.nombre === nombre) || { nombre, telefono: '', correo: '', clases: 0 }, cl = clasesDe(c);
     let h = `<div class='es-pg'>${cabeza('Cliente')}<div class='es-pgb'>`;
-    h += `<div class='es-hero'>${avatar(c.nombre, 'xl')}<div><b>${esc(c.nombre)}</b><small>${c.clases ? `${c.clases} clase${c.clases === 1 ? '' : 's'} con Storm` : packsDeCliente(c).some(esGift) ? 'Gift card' : 'Cliente de AgendaPro'}</small></div></div>`;
+    h += `<div class='es-hero'>${avatar(c.nombre, 'xl')}<div><b>${esc(c.nombre)}</b><small>${c.clases ? `${c.clases} clase${c.clases === 1 ? '' : 's'} con Storm` : packsDeCliente(c).some(esGift) ? 'Gift card' : c.origen === 'renta' ? 'Arrendó equipo' : c.origen === 'ficha' ? 'Llenó la ficha de una clase' : 'Cliente de AgendaPro'}</small></div></div>`;
     h += botonesContacto(c.telefono, c.correo);
-    h += grupo('Datos', [c.telefono ? fila(ICO_S.tel, esc(c.telefono), 'Teléfono') : '', c.correo ? fila(ICO_S.mail, esc(c.correo), 'Correo') : '', !c.telefono && !c.correo ? fila(ICO_S.persona, 'Sin teléfono ni correo', '') : '']);
+    h += grupo('Datos', [c.telefono ? fila(ICO_S.tel, esc(c.telefono), 'Teléfono') : '', c.correo ? fila(ICO_S.mail, esc(c.correo), 'Correo') : '', c.rut ? fila(ICO_S.ficha, esc(c.rut), 'RUT o pasaporte') : '', !c.telefono && !c.correo && !c.rut ? fila(ICO_S.persona, 'Sin teléfono ni correo', '') : '']);
     h += grupo('', [cobroFila(c.nombre, c.telefono)]);
     h += packGrupo(c);
     h += grupo('Clases', cl.map(r => { const E0 = estadoDe(r); return fila(ICO_S.cal, esc(flarga(r.fecha)) + ' · ' + esc(r.hora), esc(gentes(r) + ' · ' + E0.t), { tag: 'button', at: `data-ver='${esc(r.ref)}'`, ic: E0.c }); }));

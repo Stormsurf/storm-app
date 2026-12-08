@@ -45,10 +45,10 @@
   /** Hoja para firmar. alCambiar() avisa cuando cambia algo (para habilitar el botón Firmar). */
   function montar(el, x, h, alCambiar) {
     css(); alCambiar = alCambiar || (() => {});
-    const f = { doc: '', tel: x.telefono || '', fib: [], carnet: x.tiempo === 'dia' };
+    const f = { doc: x.rut || '', tel: x.telefono || '', fib: [], carnet: x.tiempo === 'dia' };
     el.classList.add('rh');
     el.innerHTML = `<p class='rh-t'>Datos</p><div class='rh-d'><span>Nombre</span><b>${esc(x.nombre)}</b><span>Fecha</span><b>${fechaC(x.fecha)} · ${esc(x.hora)}</b></div>
-      <input data-doc class='rh-in' placeholder='RUT o pasaporte' autocomplete='off' autocapitalize='characters'>
+      <input data-doc class='rh-in' placeholder='RUT o pasaporte' autocomplete='off' autocapitalize='characters' value='${esc(f.doc)}'>
       <input data-tel class='rh-in' placeholder='Teléfono' inputmode='tel' autocomplete='tel' value='${esc(f.tel)}'>
       <p class='rh-t'>Equipo que recibo</p><ul class='rh-eq'>
         ${x.tablas ? `<li>${x.tablas} × Tabla soft</li>` : ''}
@@ -83,7 +83,7 @@
     const equipo = () => [x.tablas ? x.tablas + ' × Tabla soft' : '', x.fibras ? x.fibras + ' × ' + (f.fib.length ? f.fib.join(', ') : 'Tabla de fibra') : '', x.trajes ? x.trajes + ' × Traje' : ''].filter(Boolean);
     return {
       falta: () => f.doc.replace(/[^0-9a-z]/gi, '').length < 5 ? 'Escribe tu RUT o pasaporte' : x.fibras && !f.fib.length ? 'Elige qué tabla de fibra' : !trazos ? 'Firma con el dedo al final' : '',
-      empezada: () => !!(trazos || f.doc.trim()),
+      empezada: () => !!(trazos || f.doc.trim() !== (x.rut || '')),
       equipo, carnet: () => f.carnet,
       datos: () => ({ documento: f.doc.trim().toUpperCase(), telefono: f.tel.trim(), carnet: f.carnet, equipo: equipo(), trazo: png() })
     };

@@ -1039,20 +1039,49 @@ async function clientesLista(env) {
   const cl = await env.DB.prepare("SELECT nombre, telefono, correo, MAX(creada_ms) AS ult, COUNT(*) AS n FROM reservas WHERE estado IN ('pagada', 'pendiente', 'revisar') GROUP BY lower(nombre) ORDER BY ult DESC LIMIT 1000").all();
   const out = cl.results.map(c => ({ nombre: c.nombre, telefono: c.telefono || '', correo: c.correo || '', clases: c.n }));
   try {
+    const ruts = await rutsGuardados(env.DB); out.forEach(c => { c.rut = rutDe(ruts, c.nombre, c.telefono); });
     const sol = t => String(t || '').replace(/\D/g, '').slice(-8);
     const ya = new Set(); out.forEach(c => { ya.add('n' + c.nombre.toLowerCase()); if (sol(c.telefono)) ya.add('t' + sol(c.telefono)); if (c.correo) ya.add('m' + c.correo.toLowerCase()); });
-    const gu = await env.DB.prepare('SELECT nombre, telefono, correo FROM clientes ORDER BY nombre LIMIT 3000').all();
-    gu.results.forEach(c => { if (ya.has('n' + c.nombre.toLowerCase()) || (sol(c.telefono) && ya.has('t' + sol(c.telefono))) || (c.correo && ya.has('m' + c.correo.toLowerCase()))) return; out.push({ nombre: c.nombre, telefono: c.telefono, correo: c.correo, clases: 0 }); });
+    const gu = await env.DB.prepare('SELECT nombre, telefono, correo, origen, rut FROM clientes ORDER BY nombre LIMIT 3000').all();
+    gu.results.forEach(c => { if (ya.has('n' + c.nombre.toLowerCase()) || (sol(c.telefono) && ya.has('t' + sol(c.telefono))) || (c.correo && ya.has('m' + c.correo.toLowerCase()))) return; out.push({ nombre: c.nombre, telefono: c.telefono, correo: c.correo, clases: 0, origen: c.origen || '', rut: c.rut || '' }); });
   } catch (x) { console.error('clientes', x); }
   return out;
 }
 /** Isidora (25-11): quien arrienda queda guardado como cliente (igual que al agendar una clase). Si ya existe, solo completa el teléfono. */
 async function guardarCliente(db, nombre, telefono, origen, fecha) {
   try {
-    await db.prepare("CREATE TABLE IF NOT EXISTS clientes (nombre TEXT NOT NULL, telefono TEXT NOT NULL DEFAULT '', correo TEXT NOT NULL DEFAULT '', origen TEXT NOT NULL DEFAULT '', creado TEXT NOT NULL DEFAULT '')").run();
-    await db.prepare('CREATE UNIQUE INDEX IF NOT EXISTS clientes_nombre ON clientes (lower(nombre))').run();
+    await clientesTabla(db);
     await db.prepare('INSERT INTO clientes (nombre, telefono, origen, creado) VALUES (?, ?, ?, ?) ON CONFLICT DO UPDATE SET telefono = excluded.telefono WHERE clientes.telefono = \'\' AND excluded.telefono != \'\'').bind(nombre, telefono, origen, fecha).run();
   } catch (x) { console.error('guardarCliente', x); }
+}
+let clientesListos = false;
+async function clientesTabla(db) {
+  if (clientesListos) return;
+  await db.prepare("CREATE TABLE IF NOT EXISTS clientes (nombre TEXT NOT NULL, telefono TEXT NOT NULL DEFAULT '', correo TEXT NOT NULL DEFAULT '', origen TEXT NOT NULL DEFAULT '', creado TEXT NOT NULL DEFAULT '')").run();
+  await db.prepare('CREATE UNIQUE INDEX IF NOT EXISTS clientes_nombre ON clientes (lower(nombre))').run();
+  try { await db.prepare("ALTER TABLE clientes ADD COLUMN rut TEXT NOT NULL DEFAULT ''").run(); } catch (_) {} // Isidora (8-12): RUT de la hoja de renta o de la ficha de la clase
+  clientesListos = true;
+}
+const rutLimpio = v => String(v || '').trim().toUpperCase().replace(/\s+/g, ' ').slice(0, 40);
+const rutValido = v => rutLimpio(v).replace(/[^0-9A-Z]/g, '').length >= 5;
+/** Isidora (8-12): el RUT o pasaporte que escribe en la hoja de renta o en la ficha de la clase queda guardado en el cliente (siempre el último). */
+async function guardarRut(db, nombre, telefono, rut, origen) {
+  if (!rutValido(rut) || String(nombre || '').trim().length < 2) return;
+  try {
+    await clientesTabla(db);
+    await db.prepare("INSERT INTO clientes (nombre, telefono, origen, creado, rut) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO UPDATE SET rut = excluded.rut, telefono = CASE WHEN clientes.telefono = '' THEN excluded.telefono ELSE clientes.telefono END")
+      .bind(nombrePropio(nombre), String(telefono || '').trim().slice(0, 30), origen, ahoraChile().fecha, rutLimpio(rut)).run();
+  } catch (x) { console.error('guardarRut', x); }
+}
+/** RUT guardado de un cliente: por nombre y, si no, por teléfono. */
+function rutDe(guardados, nombre, telefono) {
+  const sol = t => String(t || '').replace(/\D/g, '').slice(-8), n = norm(nombre), t = sol(telefono);
+  const uno = v => norm(v).normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(' ')[0];
+  const c = guardados.find(c => c.rut && norm(c.nombre) === n) || (t.length === 8 && guardados.find(c => c.rut && sol(c.telefono) === t && uno(c.nombre) === uno(nombre)));
+  return c ? c.rut : '';
+}
+async function rutsGuardados(db) {
+  try { await clientesTabla(db); return (await db.prepare("SELECT nombre, telefono, rut FROM clientes WHERE rut != ''").all()).results; } catch (_) { return []; }
 }
 
 /** Pago semanal (lunes a domingo): cuánto transferir a cada instructor y qué clases ya se le pagaron.
@@ -1288,6 +1317,7 @@ async function guardarHoja(env, x, d, por) {
     db.prepare("INSERT OR REPLACE INTO rentas_hojas (id, firmada_ms, documento, telefono, equipo, carnet, texto, firma, por) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(x.id, ms, documento, telefono, equipo, d.carnet ? 1 : 0, JSON.stringify(HOJA_RENTA), firma, por),
     db.prepare("UPDATE rentas SET firmada_ms = ?, telefono = CASE WHEN telefono = '' THEN ? ELSE telefono END WHERE id = ?").bind(ms, telefono, x.id)
   ]);
+  await guardarRut(db, x.nombre, telefono, documento, 'renta');
 }
 /** Página /renta/ (sin sesión): el cliente ve su hoja y la acepta con el link que le mandó la recepción. */
 async function hojaPublica(env, d, aceptar) {
@@ -1298,7 +1328,7 @@ async function hojaPublica(env, d, aceptar) {
   const y = aceptar ? await db.prepare('SELECT * FROM rentas WHERE id = ?').bind(id).first() : x;
   const h = y.firmada_ms ? await db.prepare('SELECT * FROM rentas_hojas WHERE id = ?').bind(id).first() : null;
   let texto = HOJA_RENTA; if (h) try { texto = JSON.parse(h.texto); } catch (_) {}
-  return { ok: true, hoja: HOJA_RENTA, renta: { nombre: y.nombre, fecha: y.fecha, hora: y.hora, telefono: y.telefono, tablas: y.tablas, fibras: y.fibras || 0, trajes: y.trajes, tiempo: y.tiempo, dias: y.dias || 1 },
+  return { ok: true, hoja: HOJA_RENTA, renta: { rut: h ? '' : rutDe(await rutsGuardados(db), y.nombre, y.telefono), nombre: y.nombre, fecha: y.fecha, hora: y.hora, telefono: y.telefono, tablas: y.tablas, fibras: y.fibras || 0, trajes: y.trajes, tiempo: y.tiempo, dias: y.dias || 1 },
     aceptada: h ? { firmada: ahoraChile(h.firmada_ms), documento: h.documento, telefono: h.telefono, equipo: h.equipo, carnet: !!h.carnet, texto, firma: h.firma || '', por: h.por } : null };
 }
 // Hoja de renta (Isidora 6-12, igual que "Hoja de renta - Storm.pdf"): lo que el cliente acepta al firmar. Se guarda una copia con cada firma.
@@ -1344,7 +1374,8 @@ const nuevoId = (p, t) => p + '-' + t.fecha.slice(2).replace(/-/g, '') + '-' + M
 async function rentasLista(env) {
   const db = env.DB, desde = Date.now() - 35 * 86400000;
   const r = (await db.prepare("SELECT * FROM rentas WHERE estado = 'activa' AND (devuelta_ms = 0 OR devuelta_ms > ?) ORDER BY creada_ms DESC LIMIT 300").bind(desde).all()).results;
-  return r.map(x => ({ id: x.id, fecha: x.fecha, hora: x.hora, nombre: x.nombre, telefono: x.telefono, tablas: x.tablas, fibras: x.fibras || 0, trajes: x.trajes, tiempo: x.tiempo, dias: x.tiempo === 'dia' ? x.dias || 1 : 1, pago: x.pago, monto: x.monto || 0, aparte: x.aparte || 0, nota: x.nota, por: x.por,
+  const ruts = r.some(x => !x.firmada_ms) ? await rutsGuardados(db) : [];
+  return r.map(x => ({ ...(x.firmada_ms ? {} : { rut: rutDe(ruts, x.nombre, x.telefono) }), id: x.id, fecha: x.fecha, hora: x.hora, nombre: x.nombre, telefono: x.telefono, tablas: x.tablas, fibras: x.fibras || 0, trajes: x.trajes, tiempo: x.tiempo, dias: x.tiempo === 'dia' ? x.dias || 1 : 1, pago: x.pago, monto: x.monto || 0, aparte: x.aparte || 0, nota: x.nota, por: x.por,
     devuelta: !!x.devuelta_ms, devueltaHora: x.devuelta_hora, devueltaPor: x.devuelta_por, firmada: !!x.firmada_ms }));
 }
 /** Anota una renta nueva (desde Nueva renta o desde el carro de Cobrar). Devuelve su id. */
@@ -2499,6 +2530,13 @@ async function fichasGuardar(env, d, request, lista) {
       .bind(r.ref, slot, f.datos.nombre, JSON.stringify(f.datos), f.firma, tt.fecha + ' ' + tt.hora, ip));
   }
   await env.DB.batch(st);
+  // Isidora (8-12): el RUT de cada adulto (y el de quien firma por un menor) queda guardado en el cliente
+  const mismaP = (a, b) => mismo(a) === mismo(b);
+  for (const f of limpias) {
+    const x = f.datos;
+    if (x.edad >= 18) await guardarRut(env.DB, x.nombre, mismaP(x.nombre, r.nombre) ? r.telefono : '', x.documento, 'ficha');
+    if (x.firmante && !mismaP(x.firmante, x.nombre)) await guardarRut(env.DB, x.firmante, mismaP(x.firmante, r.nombre) ? r.telefono : '', x.rutFirmante, 'ficha');
+  }
   await fichasAJuntas(env, r);
   return fichaVer(env, d);
 }
