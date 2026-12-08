@@ -759,12 +759,17 @@ async function enviarCorreo(env, o) {
   return ok;
 }
 // Prueba de envío (una vez por valor de PRUEBA_CORREO, desde la tarea de cada 5 min): deja el resultado en el registro.
-const PRUEBA_CORREO = '2026-12-08b';
+const PRUEBA_CORREO = '2026-12-08c';
 async function pruebaCorreo(env) {
   const ya = await env.DB.prepare("SELECT valor FROM ajustes WHERE clave = 'pruebaCorreo'").first();
   if (ya && ya.valor === JSON.stringify(PRUEBA_CORREO)) return;
   await env.DB.prepare("INSERT OR REPLACE INTO ajustes (clave, valor) VALUES ('pruebaCorreo', ?)").bind(JSON.stringify(PRUEBA_CORREO)).run();
   const ok = await enviarCorreo(env, { to: 'contacto@stormsurf.cl', subject: 'Prueba de correos de la app Storm', body: 'Si te llegó este correo, los correos de la app funcionan.' });
+  // Reenviar el comprobante al cliente de reservas que no lo recibieron (correos caídos 4 al 8-12; Isidora 8-12: solo Ángeles Larraín)
+  for (const ref of ['ES-261207-1612-6470']) {
+    const r = await env.DB.prepare("SELECT * FROM reservas WHERE ref = ? AND estado = 'pagada' AND correo != ''").bind(ref).first();
+    if (r) { await avisarReserva(env, r, await ajustes(env.DB), true); await env.DB.prepare('INSERT INTO registro (ms, quien, que) VALUES (?, ?, ?)').bind(Date.now(), 'app', 'comprobante reenviado ' + ref).run(); }
+  }
   await env.DB.prepare('INSERT INTO registro (ms, quien, que) VALUES (?, ?, ?)').bind(Date.now(), 'app', 'prueba correo ' + PRUEBA_CORREO + ': ' + (ok ? 'salió' : 'no salió') + (env.CLAVE_CORREO ? '' : ' (falta CLAVE_CORREO)')).run();
 }
 const correoStorm = (env, asunto, texto) => enviarCorreo(env, { to: CORREO_STORM, subject: asunto, body: texto });
@@ -837,7 +842,7 @@ function correoReservadaEN(r, a) {
     '<p style="text-align:center;margin:16px 0 0;font-size:12px;color:#8a8986">Storm Surf Academy · Playa de Matanzas, Navidad · <a href="https://www.stormsurf.cl" style="color:#2d6e94">stormsurf.cl</a></p></div>';
   return html.replace(/[^\x00-\x7F]/gu, c => '&#' + c.codePointAt(0) + ';');
 }
-async function avisarReserva(env, r, a) {
+async function avisarReserva(env, r, a, soloCliente) {
   const ins = parseLista(r.instructores);
   if (r.pack && !esGift(r.pack)) try { const p = (await packsLista(env.DB)).find(x => x.id === r.pack); if (p) r = Object.assign({}, r, { packInfo: { vence: p.vence, clases: p.clases, quedan: p.quedan, n: Math.max(1, p.refs.indexOf(r.ref) + 1), link: p.link } }); } catch (x) { console.error(x); }
   const cuando = fechaLarga(r.fecha) + ', ' + r.hora + ' hrs';
@@ -846,7 +851,7 @@ async function avisarReserva(env, r, a) {
   const p = [enIngles(r) ? enviarCorreo(env, { to: r.correo, subject: 'Your surf lesson is booked! · ' + dateLong(r.fecha) + ', ' + r.hora, html,
     body: 'Lesson booked!\n\n' + dateLong(r.fecha) + ', ' + r.hora + '\n' + r.personas + ' people · ' + a.lugar + (r.packInfo ? '\nPack: lesson ' + r.packInfo.n + ' of ' + r.packInfo.clases + (r.packInfo.quedan ? '. Book the next ones here: ' + r.packInfo.link + '&l=en' : '') : '\nTotal paid: ' + clp(r.total) + ' CLP') + (r.fichasListas ? '' : '\n\nBefore the lesson, fill in the form for each participant: ' + linkFicha(r)) + '\n\n📍 Location: ' + MAPA + '\n\n🏄 What to bring:\n' + BRING.map(t => '✅ ' + t).join('\n') + '\n\nWe provide all the equipment you need 💙\nBooking ' + r.ref }) : enviarCorreo(env, { to: r.correo, subject: '¡Tu clase de surf está reservada! · ' + cuando, html,
     body: '¡Clase reservada!\n\n' + cuando + '\n' + r.personas + ' persona(s) · ' + a.lugar + (r.packInfo ? '\nPack: clase ' + r.packInfo.n + ' de ' + r.packInfo.clases + (r.packInfo.quedan ? '. Agenda las próximas aquí: ' + r.packInfo.link : '') : '\nTotal pagado: ' + clp(r.total)) + (r.fichasListas ? '' : '\n\nAntes de la clase, llena la ficha de cada participante: ' + linkFicha(r)) + '\n\n📍 Nuestra ubicación: ' + MAPA + '\n\n🏄 ¿Qué debes traer?\n' + TRAER.map(t => '✅ ' + t).join('\n') + '\n\nNosotros te entregamos todo el equipamiento necesario 💙\nReferencia ' + r.ref })];
-  const lista = await env.DB.prepare('SELECT nombre, correo FROM instructores').all();
+  const lista = soloCliente ? { results: [] } : await env.DB.prepare('SELECT nombre, correo FROM instructores').all();
   lista.results.filter(i => ins.includes(i.nombre) && i.correo).forEach(i => p.push(enviarCorreo(env, { to: i.correo, subject: 'Nueva clase particular · ' + cuando,
     body: 'Hola ' + i.nombre + ',\n\nTienes una clase particular:\n' + cuando + '\n' + r.personas + ' persona(s)' + edades(r) + '\nCliente: ' + r.nombre + ' · ' + r.telefono + (r.comentario ? '\nComentario: ' + r.comentario : '') + '\n\nLa ves en Agenda Storm: ' + PANEL + '\n\nEquipo Storm' })));
   await Promise.all(p);
