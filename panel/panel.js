@@ -1470,7 +1470,7 @@
         <div class='pn-vdat'>${dato('Semanas', esc(semanasTxt(a.semanas)))}${dato('Esta semana', sigueTxt(a))}
           ${(admin || rec) && a.apoderado ? dato('Apoderado', esc(a.apoderado) + (a.telefono ? `<br><a href='tel:+${wa(a.telefono)}'>${esc(a.telefono)}</a>` : '') + (rec && a.correo ? '<br>' + esc(a.correo) : '')) : ''}
           ${a.emergencia ? dato('Emergencia', esc(a.emergencia) + (a.emergenciaTel ? `<br><a href='tel:+${wa(a.emergenciaTel)}'>${esc(a.emergenciaTel)}</a>` : '')) : ''}</div>
-        <div class='pn-vact'>${tel ? `<a class='pn-vwa' target='_blank' rel='noopener' href='https://wa.me/${tel}'>WhatsApp</a>` : ''}${notaBtn(a.nombre)}${falta ? autBtn('verano', a.nombre) : ''}${admin && vCambio !== a.nombre ? `<button class='pn-nv' data-cn='${esc(a.nombre)}'>Cambiar nivel</button>` : ''}</div>
+        <div class='pn-vact'>${tel ? `<a class='pn-vwa' target='_blank' rel='noopener' href='https://wa.me/${tel}'>WhatsApp</a>` : ''}${notaBtn(a.nombre)}${falta ? autBtn('verano', a.nombre) : ''}${(admin || rec) && vCambio !== a.nombre ? `<button class='pn-nv' data-cn='${esc(a.nombre)}'>Cambiar nivel</button>` : ''}</div>
         ${vCambio === a.nombre ? `<div class='pn-nvbox'><p>¿A qué nivel pasa <b>${esc(a.nombre.split(' ')[0])}</b>? Hoy está en ${esc(a.nivel)}.</p>
           <div class='pn-nvops'>${NIV.map(x => `<button data-nv='${x}' class='${x===a.nivel?'act':''}${x===vNuevo?' on':''}'${x===a.nivel?' disabled':''}>${x}</button>`).join('')}</div>
           ${vNuevo === 'Federados' ? `<p class='pn-nvfed'>Federados es solo en enero, lunes, miércoles y viernes de 9:00 a 14:00, con máximo 7 por semana.</p>` : ''}
