@@ -759,7 +759,7 @@ async function enviarCorreo(env, o) {
   return ok;
 }
 // Prueba de envío (una vez por valor de PRUEBA_CORREO, desde la tarea de cada 5 min): deja el resultado en el registro.
-const PRUEBA_CORREO = '2026-12-08a';
+const PRUEBA_CORREO = '2026-12-08b';
 async function pruebaCorreo(env) {
   const ya = await env.DB.prepare("SELECT valor FROM ajustes WHERE clave = 'pruebaCorreo'").first();
   if (ya && ya.valor === JSON.stringify(PRUEBA_CORREO)) return;
