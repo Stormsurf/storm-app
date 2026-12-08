@@ -78,7 +78,7 @@
   @media (max-width:999px){.sp-shell .es-mes,.es-emb .es-mes{margin-bottom:76px}}
   .sp-cal .es-mes{margin:0;padding:8px 6px 4px}
   .sp-cal .es-messel select{font-size:1.4rem;padding-right:18px}
-  .sp-cal .es-mesh>button{width:30px;height:34px;font-size:1.9rem}
+  .sp-cal .es-mesh{gap:0}.sp-cal .es-mesh>button{width:24px;height:34px;font-size:1.9rem}.sp-cal .es-mest{min-width:0}
   .sp-cal .es-md{min-height:38px}.sp-cal .es-md b{width:28px;height:28px;font-size:1.25rem}
   .es-ahora{position:absolute;left:0;right:0;border-top:2px solid #e0484e;z-index:3}
   /* cascarón: barra abajo en el celular, menú a la izquierda en el computador */
@@ -90,6 +90,7 @@
   .es-ni svg{width:23px;height:23px}
   .es-ni.on{color:#0f6e74}
   .es-main{padding-bottom:96px}
+  .es-side{display:contents}.es-side .sp-cal{display:none}
   .es-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:8px 0 14px}
   .es-top h2{margin:0;font-size:2.3rem;font-weight:600;line-height:1.15}
   .es-topb{display:flex;align-items:center;gap:12px;flex:none}
@@ -103,7 +104,8 @@
   @media (min-width:1000px){
     main .pn{max-width:1440px}
     .es-app{display:grid;grid-template-columns:230px minmax(0,1fr);gap:28px;align-items:start;margin-top:8px}
-    .es-nav{position:sticky;top:16px;flex-direction:column;justify-content:flex-start;align-items:stretch;gap:2px;border:1px solid var(--line);border-radius:18px;padding:18px 12px;box-shadow:none}
+    .es-side{display:flex;flex-direction:column;gap:14px;min-width:0}.es-side .sp-cal{display:block}.es-side .sp-cal:empty{display:none} /* Agenda sola en el computador: calendario del mes debajo del menú (Isidora 8-12) */
+    .es-nav{position:static;flex-direction:column;justify-content:flex-start;align-items:stretch;gap:2px;border:1px solid var(--line);border-radius:18px;padding:18px 12px;box-shadow:none}
     .es-brand{display:flex;align-items:center;gap:10px;padding:2px 8px 16px;font-weight:600;font-size:1.6rem;color:#8a8986}
     .es-brand img{width:84px;height:auto}
     .es-nav .es-nueva{display:block;margin:0 0 12px;width:100%}
@@ -436,7 +438,7 @@
     const IT = recep ? [['dia', 'Agenda'], ['reservas', 'Clases'], ['packs', 'Packs']] : admin ? [['dia', 'Agenda'], ['reservas', 'Clases'], ['packs', 'Packs'], ['pagos', 'Pagos'], ['ajustes', 'Ajustes']] : [['dia', 'Agenda'], ['reservas', 'Mis clases'], ['calendario', 'Disponibilidad'], ['pagos', 'Mis pagos']];
     const TIT = { dia: 'Agenda del día', clientes: 'Clientes', reservas: admin ? 'Clases' : 'Mis clases', calendario: admin ? 'Disponibilidad de instructores' : 'Mi disponibilidad', pagos: admin ? 'Pagos a instructores' : 'Mis pagos', ajustes: 'Ajustes' };
     if (window.STORM_SHELL) h += `<div class='es-emb'><div class='es-tabs2'>${IT.map(([k, t]) => `<button class='es-chip${admin && !recep && k === 'ajustes' && sub === 'calendario' ? ' on' : ''}' data-sub='${k}'>${t}</button>`).join('')}${admin && ['dia', 'reservas', 'packs'].includes(sub) ? `<button class='es-nueva' data-nueva>+ Nueva clase</button>` : ''}</div>` + cuerpo;
-    else h += `<div class='es-app'><nav class='es-nav'><div class='es-brand'><img src='/img/storm-logo.png' alt='Storm'><span>Agenda</span></div>${admin ? `<button class='es-nueva' data-nueva>+ Nueva clase</button>` : ''}${IT.map(([k, t]) => `<button class='es-ni' data-sub='${k}'>${ICO[k]}<span>${t}</span></button>`).join('')}<div class='es-yo'>${esc(auth.email)}<button data-salir>Salir</button></div></nav>
+    else h += `<div class='es-app'><div class='es-side'><nav class='es-nav'><div class='es-brand'><img src='/img/storm-logo.png' alt='Storm'><span>Agenda</span></div>${admin ? `<button class='es-nueva' data-nueva>+ Nueva clase</button>` : ''}${IT.map(([k, t]) => `<button class='es-ni' data-sub='${k}'>${ICO[k]}<span>${t}</span></button>`).join('')}<div class='es-yo'>${esc(auth.email)}<button data-salir>Salir</button></div></nav><div class='sp-cal'></div></div>
       <div class='es-main'><div class='es-top'><h2>${TIT[sub] || ''}</h2><div class='es-topb'>${admin ? `<button class='es-nueva' data-nueva>+ Nueva</button>` : ''}<button class='es-salir-m' data-salir>Salir</button></div></div>` + cuerpo;
     cuerpo = '';
     if (sub === 'dia') h += diaVista(admin);
