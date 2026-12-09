@@ -404,7 +404,30 @@ body:has(.mc-hero--login) .ap-top{display:none}
 
   // Sesión: 1) vuelta del pago (link firmado), 2) la guardada en este navegador, 3) cuenta de la tienda.
   let auth = null;
-  if(q.get('e') && q.get('ts') && q.get('f')) auth = {email:q.get('e'), ts:q.get('ts'), firma:q.get('f')};
+  // Vista previa (solo *.storm-app.pages.dev con ?demo=1): Mi clase de ejemplo, sin código y sin cobrar. Nunca corre en app.stormsurf.cl.
+  const DEMO = /\.storm-app\.pages\.dev$/.test(location.hostname) && (q.get('demo') === '1' || sessionStorage.getItem('storm-demo') === '1');
+  if(DEMO) sessionStorage.setItem('storm-demo', '1');
+  function demo(b){
+    const DS = ['domingo','lunes','martes','miércoles','jueves','viernes','sábado'];
+    const F = [['2026-12-03','Surf','jueves','16:00 a 18:00'],['2026-12-06','Surf','domingo','10:00 a 12:00'],['2026-12-07','Surfskate','lunes','16:30 a 18:00'],['2026-12-10','Surf','jueves','16:00 a 18:00'],['2026-12-13','Surf','domingo','10:00 a 12:00'],['2026-12-14','Surfskate','lunes','16:30 a 18:00'],['2026-12-15','Surf','vacaciones','10:00 a 12:00'],['2026-12-16','Surf','vacaciones','10:00 a 12:00'],['2026-12-17','Surf','jueves','16:00 a 18:00'],['2026-12-22','Surf','vacaciones','10:00 a 12:00']];
+    const hoy = isoHoy(), clases = F.map(([f,c,g,h]) => ({fecha:f, texto: DS[new Date(f+'T12:00').getDay()]+' '+(+f.slice(8))+' de diciembre', clase:c, grupo:g, horario:h, pasada: f <= hoy, extra: g === 'vacaciones'}));
+    const fz = g => clases.filter(c => g.includes(c.grupo)).map(c => c.fecha), pl = (v, g, quita, tope, extras) => ({pasadas:true, valor:v, clases:fz(g), quita, tope, extras});
+    const r = {
+      'mis-clases': {ok:true, aviso:1, informes:[], extrasPend:[], alumnos:[
+        {alumno:'Martina Soto', grupo:'Iniciante', plan:'Básico', mes:'noviembre 2026', clases:[], pagado:80000, dias:'jueves', futuro:false, beca:null},
+        {alumno:'Tomás Soto', grupo:'Progress', plan:'Medio', mes:'noviembre 2026', clases:[], pagado:120000, dias:'domingo y lunes (surfskate)', futuro:false, beca:null}]},
+      'opciones-pago': {ok:true, maxDesc:0.25, extra:20000, meses:[{mes:'diciembre 2026', yoga:0, clases, planes:{
+        'Básico|jueves': pl(60000, ['jueves'], {surf:20000}, {surf:1}, true), 'Básico|domingo': pl(40000, ['domingo'], {surf:20000}, {surf:1}, true),
+        'Medio|jueves': pl(80000, ['jueves','lunes'], {surf:20000, surfskate:10000}, {surf:1}, true), 'Medio|domingo': pl(60000, ['domingo','lunes'], {surf:20000, surfskate:10000}, {surf:1}, true),
+        'Plus': pl(123000, ['jueves','domingo','vacaciones'], {surf:12000}, {}, false), 'Full': pl(140000, ['jueves','domingo','lunes','vacaciones'], {surf:8000, surfskate:4000}, {}, false),
+        'Skate': pl(49000, ['lunes'], {surfskate:15000}, {}, false)}}],
+        alumnos:[{alumno:'Martina Soto', beca:null, pendientes:[]}, {alumno:'Tomás Soto', beca:null, pendientes:[]}]},
+      'calendario': {ok:true, clases, canceladas:[]}, 'uso': {ok:true}
+    }[b.accion];
+    return r ? Promise.resolve(JSON.parse(JSON.stringify(r))) : Promise.reject(new Error(b.accion === 'pagar-mes' ? 'Vista de ejemplo: aquí se abre el pago con Webpay.' : 'Vista de ejemplo: esta opción no está disponible.'));
+  }
+  if(DEMO) auth = {email:'ejemplo@storm.cl', ts:'1', firma:'demo'};
+  else if(q.get('e') && q.get('ts') && q.get('f')) auth = {email:q.get('e'), ts:q.get('ts'), firma:q.get('f')};
   else auth = leer();
   
   if(auth) guardar(auth);
@@ -415,6 +438,7 @@ body:has(.mc-hero--login) .ap-top{display:none}
   const revisar = (q.get('ref') && API) ? post({accion:'revisar-pago', ref:q.get('ref')}).catch(()=>null) : null;
 
   async function post(body, url){
+    if(DEMO) return demo(body);
     url = url || API;
     if(!url) throw new Error('El sistema aún no está conectado.');
     const r = await fetch(url, {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify(body)});
@@ -425,7 +449,7 @@ body:has(.mc-hero--login) .ap-top{display:none}
   const call = body => post(Object.assign({}, auth, body));
   // Uso de la app: avisa al programa cuándo entra la familia y qué recurso abre (solo correo, fecha y qué abrió).
   function uso(que, detalle){
-    if(!auth || !API) return;
+    if(!auth || !API || DEMO) return;
     if(que === 'entro'){ const k = 'storm-uso-' + new Date().toISOString().slice(0,10); try{ if(localStorage.getItem(k)) return; localStorage.setItem(k, '1'); }catch(_){} }
     const ap = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
     const av = typeof Notification !== 'undefined' && Notification.permission === 'granted';
