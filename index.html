@@ -17,7 +17,7 @@
 <link rel="stylesheet" href="/app.css?v=2">
 </head>
 <body>
-<header class="ap-top"><a href="https://www.stormsurf.cl" aria-label="Storm"><img src="/img/storm-logo.png" alt="Storm" width="96" height="52"></a></header>
+<header class="ap-top"><a href="https://www.stormsurf.cl" target="_blank" rel="noopener" aria-label="Storm"><img src="/img/storm-logo.png" alt="Storm" width="96" height="52"></a></header>
 <main>
 <style>
 .mc{--aa:#61A1C8;--aa-dk:#2d6e94;--aa-soft:#E6F1F8;--ink:#2C2C2B;--line:rgba(44,44,43,.09);max-width:680px;margin:0 auto;color:var(--ink)}
@@ -180,6 +180,31 @@
 .mc-vac__tot{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}
 .mc-vac__tot span{font-size:1.4rem}.mc-vac__tot b{display:block;font-size:2.2rem}
 .mc-vac__tot .mc-go{background:#3E9B76}.mc-vac__tot .mc-go:disabled{opacity:.45}
+/* Pagar la mensualidad dentro de la app (9-12) */
+.mc-pm__a{margin-top:16px;padding:14px;border:1.5px solid var(--line);border-radius:16px;background:#fff}
+.mc-pm__a.off{background:#F6F4F1;border-style:dashed}
+.mc-pm__in{display:flex;gap:10px;align-items:flex-start;cursor:pointer;font-size:1.45rem;line-height:1.4}
+.mc-pm__in input{flex:none;width:22px;height:22px;margin:1px 0 0;accent-color:var(--aa)}
+.mc-pm__in b{display:block;font-size:1.6rem}.mc-pm__in small{display:block;font-size:1.25rem;opacity:.65}
+.mc-pm__in a{color:var(--aa-dk)}
+.mc-pm__nuevo{display:flex;justify-content:space-between;align-items:center;font-size:1.55rem;margin-bottom:8px}
+.mc-pm__nom{margin:0;width:100%;box-sizing:border-box}
+.mc-pm__plans{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.mc-pm__plans button{border:1.5px solid var(--line);background:#fff;border-radius:14px;padding:10px 12px;font:inherit;color:var(--ink);text-align:left;cursor:pointer;line-height:1.3}
+.mc-pm__plans b{font-size:1.45rem}.mc-pm__plans span{float:right;font-size:1.35rem;font-weight:600}.mc-pm__plans small{display:block;clear:both;font-size:1.15rem;opacity:.65;margin-top:2px}
+.mc-pm__plans button.on{border-color:var(--aa);background:var(--aa-soft)}
+.mc-pm__cl{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.mc-pm__cl button{border:1.5px solid var(--line);background:#fff;border-radius:12px;padding:8px 10px;font:inherit;font-size:1.25rem;color:var(--ink);text-align:left;cursor:pointer;opacity:.55;text-decoration:line-through}
+.mc-pm__cl button.on{border-color:var(--aa);background:var(--aa-soft);opacity:1;text-decoration:none}
+.mc-pm__cl button:disabled{cursor:default}.mc-pm__cl small{display:block;font-size:1.1rem;opacity:.65}
+.mc-pm__nota{margin:8px 0 0;font-size:1.25rem;line-height:1.45;color:#55544f}
+.mc-pm__vac{margin-top:14px;padding:12px;border-radius:14px;background:#E7F4EE}
+.mc-pm__vac>b{display:block;font-size:1.45rem;color:#1f5c43}.mc-pm__vac>span{display:block;font-size:1.25rem;color:#2E5E4A;margin:2px 0 8px}
+.mc-pm__yoga{margin-top:14px}
+.mc-pm__add{display:block;width:100%;margin-top:14px;padding:12px;border:1.5px dashed rgba(44,44,43,.25);border-radius:14px;background:transparent;font:inherit;font-size:1.4rem;color:var(--ink);cursor:pointer}
+.mc-pm__terms{margin-top:16px;font-size:1.35rem}
+.mc-pm__tot{position:sticky;bottom:calc(-22px - env(safe-area-inset-bottom));background:#fff;padding-bottom:12px;margin-left:-4px;margin-right:-4px}
+.mc-pm__tot .mc-go{background:var(--aa)}
 .mc-res.mc-res--q i{background:rgba(59,38,16,.1)}
 .mc-sheet{--aa:#61A1C8;--aa-dk:#2d6e94;--aa-soft:#E6F1F8;--ink:#2C2C2B;--line:rgba(44,44,43,.12);color:var(--ink);position:fixed;inset:0;z-index:80;background:rgba(22,56,76,.45);display:flex;align-items:flex-end;justify-content:center}
 .mc-sheet[hidden]{display:none}
@@ -340,6 +365,7 @@ body:has(.mc-hero--login) .ap-top{display:none}
 (()=>{
   const API = "https://script.google.com/macros/s/AKfycbyFZiJBhEoWR3-mekjXfea3O0BbDItazLHQRUkCpWOUZOwJ4612kgiGsg4ocWpGBgO3/exec";
   const PAY = "https://www.stormsurf.cl/products/mensualidad-academia-anual";
+  let REN = null, OPC = null, OPC_T = 0, OPC_P = null; // Pagar en la app: renovación y opciones de pago (abajo)
   const NOTA = "Puedes mover una clase hasta el d\u00eda antes. Solo aplica a surf en los planes B\u00e1sico y Medio.";
   // Cuánto aviso pide la planilla para mover (AVISO_DIAS). Con 1 se puede hasta el día antes.
   const avisoTxt = n => +n <= 1 ? 'hasta el día antes de la clase' : 'avisando con ' + n + ' días de anticipación';
@@ -417,7 +443,7 @@ body:has(.mc-hero--login) .ap-top{display:none}
            <button class='mc-go' id='mc-ok'>Recibir código</button>`}
       ${err ? `<div class='mc-msg mc-msg--err' style='text-align:left'>${esc(err)}</div>` : ''}
     </div>
-    <p class='mc-note'>¿Todavía no tienes inscripción? <a href='${esc(PAY)}'>Academia Anual</a> · <a href='${esc(PAY.replace(/mensualidad-academia-anual.*$/, 'academia-de-verano-2027'))}'>Academia de Verano</a> · <a href='/adultos/'>Academia de Adultos</a></p>`;
+    <p class='mc-note'>¿Todavía no tienes inscripción? <a href='${esc(PAY)}' target='_blank' rel='noopener'>Academia Anual</a> · <a href='${esc(PAY.replace(/mensualidad-academia-anual.*$/, 'academia-de-verano-2027'))}' target='_blank' rel='noopener'>Academia de Verano</a> · <a href='/adultos/'>Academia de Adultos</a></p>`;
     const ok = document.getElementById('mc-ok');
     const input = document.getElementById(paso==='codigo' ? 'mc-code' : 'mc-email');
     input.focus();
@@ -876,12 +902,12 @@ body:has(.mc-hero--login) .ap-top{display:none}
     if(ren){
       h += `<div class='mc-card mc-cta mc-ren'><p><b>Renovar ${esc(cap(ren.mes.split(' ')[0]))}</b>Mismo plan y días, con todas las clases del mes.</p>
         <ul>${ren.alumnos.map(a=>`<li><b>${esc(a.nombre)}</b> · Plan ${esc(a.plan)}${a.dia?' · '+esc(a.dia):''}${a.yoga?' + Yoga':''}${a.beca?' · $'+Number(a.beca).toLocaleString('es-CL'):''}${(a.extras||[]).length?`<br><small>+ ${a.extras.length === 1 ? 'clase extra del' : a.extras.length + ' clases extra:'} ${a.extras.map(e => e.fecha.slice(8).replace(/^0/,'') + '/' + e.fecha.slice(5,7).replace(/^0/,'')).join(', ')} · $${a.extras.reduce((t,e)=>t+e.monto,0).toLocaleString('es-CL')}</small>`:''}</li>`).join('')}</ul>
-        <a class='mc-go mc-go--sm' href='${esc(PAY + (PAY.indexOf('?')<0?'?':'&') + 'renovar=' + encodeURIComponent(JSON.stringify(ren)))}'>Pagar en un toque</a>
-        <a class='mc-link mc-ren__otro' href='${esc(PAY)}'>Elegir otro plan</a></div>`;
+        <button class='mc-go mc-go--sm' data-pm='ren'>Pagar en un toque</button>
+        <button class='mc-link mc-ren__otro' data-pm='ren'>Elegir otro plan</button></div>`;
     } else if(d.alumnos.length && d.alumnos.every(a => a.beca && a.beca.valor === 0)){
       h += `<div class='mc-card mc-cta'><p><b>Beca Storm</b>Sus clases se anotan solas cada mes. No tienes nada que pagar.</p></div>`;
     } else {
-      h += `<div class='mc-card mc-cta'><p><b>¿Toca pagar el próximo mes?</b>Elige el plan y sus clases quedan agendadas.</p><a class='mc-go mc-go--sm' href='${esc(PAY)}'>Pagar mensualidad</a></div>`;
+      h += `<div class='mc-card mc-cta'><p><b>¿Toca pagar el próximo mes?</b>Elige el plan y sus clases quedan agendadas.</p><button class='mc-go mc-go--sm' data-pm>Pagar mensualidad</button></div>`;
     }
     h += `<div id='mc-s-cal'></div><div class='mc-calmes' data-calmes hidden><h2 class='mc-h2'>Calendario Academia</h2><div class='mc-card mc-calmes__card'><div class='mc-calmes__tabs' data-calmes-tabs></div><div data-calmes-grid></div></div></div>`;
     { const a = activos[0] || d.alumnos[0] || {}; h += familiasCard(a.grupo || '', parseInt(a.edad, 10) || '', 'anual', (activos.length ? activos : d.alumnos || []).map(x => x.grupo).concat(((D.verano && D.verano.hijos) || []).map(x => x.nivel))); }
@@ -889,8 +915,8 @@ body:has(.mc-hero--login) .ap-top{display:none}
     if(pasados.length){
       h += `<details class='mc-old'><summary>Meses anteriores (${pasados.length})</summary>` + pasados.map(a=>alumnoCard(a, d.alumnos.indexOf(a), d.aviso)).join('') + `</details>`;
     }
-    { const payHref = ren ? PAY + (PAY.indexOf('?')<0?'?':'&') + 'renovar=' + encodeURIComponent(JSON.stringify(ren)) : PAY;
-      h += (d.alumnos.length && !ren && d.alumnos.every(a => a.beca && a.beca.valor === 0)) ? barra(`<button data-ir='mc-s-pago'>${IC.pay}Pagos</button>`) : barra(`<a href='${esc(payHref)}'>${IC.pay}Pagos</a>`); }
+    REN = ren;
+    h += (d.alumnos.length && !ren && d.alumnos.every(a => a.beca && a.beca.valor === 0)) ? barra(`<button data-ir='mc-s-pago'>${IC.pay}Pagos</button>`) : barra(`<button data-pm='${ren ? 'ren' : ''}'>${IC.pay}Pagos</button>`);
     app.innerHTML = h;
     bindSw(); bindProxima(proximas); bindNuevo();
     marcarVistos(d.mensajes || []);
@@ -968,6 +994,146 @@ body:has(.mc-hero--login) .ap-top{display:none}
       }catch(x){ er.hidden = false; er.textContent = /desconocida/i.test(x.message) ? 'Esta opción se está activando. Intenta de nuevo en un rato o escríbenos por WhatsApp.' : x.message; upd(); }
     };
   }
+  // ---------- Pagar la mensualidad dentro de la app (Isidora 9-12: la app no lleva a la web; v54 del programa) ----------
+  // Precios y reglas vienen del programa de la planilla (opciones-pago): lo que se ve aquí es lo mismo que se cobra.
+  const opcionesPago = (fresco) => {
+    if(!fresco && OPC && Date.now() - OPC_T < 5*60e3) return Promise.resolve(OPC);
+    return OPC_P = OPC_P || call({accion:'opciones-pago'}).then(r => { OPC = r; OPC_T = Date.now(); return r; }).finally(() => { OPC_P = null; });
+  };
+  const TERMINOS = 'https://www.stormsurf.cl/pages/terminos-academia-anual';
+  const tipoPm = c => sinTilde(c) === 'surfskate' ? 'surfskate' : 'surf';
+  const DIAS_PM = ['Jueves','Domingo'];
+  // Plan y día del último mes de cada alumno (igual que Renovar).
+  function planDe(a){
+    const partes = String(a.plan).split('+').map(x => x.trim());
+    const plan = PLANES_OK.find(p => partes.some(x => sinTilde(x) === sinTilde(p))) || '';
+    const dl = String(a.dias).toLowerCase();
+    return {plan, dia: (plan === 'Básico' || plan === 'Medio') ? (dl.includes('domingo') ? 'Domingo' : dl.includes('jueves') ? 'Jueves' : '') : '', yoga: partes.some(x => sinTilde(x) === 'yoga')};
+  }
+  function abrirPago(ren){
+    document.querySelectorAll('body > [data-pm-sheet]').forEach(x => x.remove());
+    const sh = document.createElement('div'); sh.className = 'mc-sheet'; sh.dataset.pmSheet = '';
+    sh.innerHTML = `<div class='mc-card mc-duda mc-pm'><button type='button' class='mc-sheet__x' data-x aria-label='Cerrar'>×</button><h3>Pagar mensualidad</h3><div data-pm-body><p>Cargando planes…</p></div></div>`;
+    document.body.appendChild(sh); document.body.style.overflow = 'hidden';
+    const cerrar = () => { sh.remove(); document.body.style.overflow = ''; };
+    sh.onclick = e => { if(e.target === sh || e.target.closest('[data-x]')) cerrar(); };
+    const body = sh.querySelector('[data-pm-body]');
+    const webRen = PAY + (ren ? '?renovar=' + encodeURIComponent(JSON.stringify(ren)) : '');
+    const aWeb = txt => `<p>${txt}</p><a class='mc-go' style='width:100%;box-sizing:border-box;margin-top:14px' href='${esc(webRen)}' target='_blank' rel='noopener'>Pagar en stormsurf.cl</a><p class='mc-note' style='text-align:left;margin-top:10px'>Se abre en otra pestaña. Cuando termines, vuelve a la app.</p>`;
+    opcionesPago().then(O => { if(sh.isConnected) armar(O); }).catch(x => {
+      if(!sh.isConnected) return;
+      body.innerHTML = /desconocida/i.test(x.message) ? aWeb('El pago dentro de la app se está activando.') : `<p class='mc-duda__err'>${esc(x.message)}</p><button class='mc-go' style='width:100%;margin-top:12px' data-re>Intentar de nuevo</button>`;
+      const re = body.querySelector('[data-re]'); if(re) re.onclick = () => { body.innerHTML = '<p>Cargando planes…</p>'; opcionesPago(true).then(armar).catch(e => { body.innerHTML = `<p class='mc-duda__err'>${esc(e.message)}</p>`; }); };
+    });
+    function armar(O){
+      if(!(O.meses || []).length){ body.innerHTML = `<p>Por ahora no hay un mes abierto para pagar. Te avisaremos cuando se abra el próximo.</p>`; return; }
+      const D_ = (D.anual && D.anual.alumnos) || [];
+      const pagado = (nombre, mes) => D_.some(a => sinTilde(a.alumno) === sinTilde(nombre) && sinTilde(a.mes) === sinTilde(mes) && !a.debe);
+      const ultimoMes = Math.max(-1, ...D_.map(a => nMes(a.mes)));
+      let mes = (ren && O.meses.find(m => sinTilde(m.mes) === sinTilde(ren.mes))) ? ren.mes.toLowerCase() : O.meses[0].mes;
+      // Alumnos de la familia: el plan y día de su último mes. Van marcados los del último mes pagado (o los de Renovar).
+      const vistos = new Set(); const S = [];
+      const add = (nombre, base, on) => { const k = sinTilde(nombre); if(!nombre || vistos.has(k)) return; vistos.add(k);
+        const info = (O.alumnos || []).find(x => sinTilde(x.alumno) === k) || {};
+        S.push({nombre, plan: base.plan || '', dia: base.dia || '', yoga: !!base.yoga, on, fuera: new Set(), extras: new Set(), beca: info.beca || null, pend: info.pendientes || [], nuevo: false}); };
+      if(ren) ren.alumnos.forEach(a => add(a.nombre, a, !pagado(a.nombre, mes)));
+      D_.slice().sort((a,b) => nMes(b.mes) - nMes(a.mes)).forEach(a => add(a.alumno, planDe(a), !ren && nMes(a.mes) === ultimoMes && !(a.beca && a.beca.valor === 0) && !pagado(a.alumno, mes)));
+      const M = () => O.meses.find(m => m.mes === mes);
+      const opt = s => { const P = M().planes; const dia = P[s.plan + '|jueves'] ? (s.dia || 'Jueves') : ''; return P[s.plan + (dia ? '|' + dia.toLowerCase() : '')] || null; };
+      const conBeca = s => s.beca && s.beca.plan === s.plan;
+      const valor = s => {
+        const o = opt(s); if(!o || !s.on) return 0;
+        let v = conBeca(s) ? s.beca.valor : o.valor - [...s.fuera].reduce((t, f) => { const c = M().clases.find(x => x.fecha === f); return t + ((c && o.quita[tipoPm(c.clase)]) || 0); }, 0);
+        v += s.extras.size * O.extra + (s.yoga ? M().yoga : 0) + s.pend.reduce((t, e) => t + e.monto, 0);
+        return v;
+      };
+      const precioChip = (s, p) => { const P = M().planes, o = P[p] || P[p + '|' + (s.dia || 'Jueves').toLowerCase()]; return s.beca && s.beca.plan === p ? s.beca.valor : o ? o.valor : 0; };
+      function pintar(){
+        const m = M(), mn = cap(mes.split(' ')[0]);
+        let h = `<p>Elige el plan de cada surfista. Sus clases de ${esc(mn.toLowerCase())} quedan agendadas.</p>`;
+        if(O.meses.length > 1) h += `<p class='mc-duda__lbl'>Mes</p><div class='mc-duda__chips'>${O.meses.map(x => `<button type='button' data-mes='${esc(x.mes)}' class='${x.mes === mes ? 'on' : ''}'>${esc(cap(x.mes))}</button>`).join('')}</div>`;
+        S.forEach((s, i) => {
+          const ya = !s.nuevo && pagado(s.nombre, mes);
+          h += `<div class='mc-pm__a${s.on ? '' : ' off'}'>` + (s.nuevo
+            ? `<div class='mc-pm__nuevo'><b>Alumno nuevo</b><button type='button' class='mc-link' data-quitar='${i}'>Quitar</button></div><input class='mc-in mc-pm__nom' data-nom='${i}' placeholder='Nombre y apellido' autocomplete='off' value='${esc(s.nombre)}'>`
+            : `<label class='mc-pm__in'><input type='checkbox' data-on='${i}' ${s.on ? 'checked' : ''}><span><b>${esc(s.nombre)}</b>${ya ? `<small>Ya pagó ${esc(mn.toLowerCase())}</small>` : s.on ? '' : '<small>Toca para pagar su mes</small>'}</span></label>`);
+          if(s.on){
+            h += `<p class='mc-duda__lbl'>Plan</p><div class='mc-pm__plans'>` + PLANES_OK.filter(p => m.planes[p] || m.planes[p + '|jueves']).map(p =>
+              `<button type='button' data-plan='${i}|${p}' class='${s.plan === p ? 'on' : ''}'><b>${p}</b><span>${clp(precioChip(s, p))}</span><small>${PLAN_TXT[p]}</small></button>`).join('') + `</div>`;
+            const o = opt(s);
+            if(s.plan && m.planes[s.plan + '|jueves']) h += `<p class='mc-duda__lbl'>Día de surf</p><div class='mc-duda__chips'>${DIAS_PM.map(d => `<button type='button' data-dia='${i}|${d}' class='${s.dia === d ? 'on' : ''}'>${d}</button>`).join('')}</div>`;
+            if(conBeca(s)) h += `<p class='mc-duda__nota'>Valor con beca Storm.</p>`;
+            if(o && (!m.planes[s.plan + '|jueves'] || s.dia)){
+              const lista = m.clases.filter(c => o.clases.includes(c.fecha)), max = Math.floor(lista.length * O.maxDesc), porT = {};
+              s.fuera.forEach(f => { const c = lista.find(x => x.fecha === f); if(c) porT[tipoPm(c.clase)] = (porT[tipoPm(c.clase)] || 0) + 1; });
+              const puede = c => !c.pasada && o.quita[tipoPm(c.clase)] && !conBeca(s);
+              const lleno = s.fuera.size >= max;
+              h += `<p class='mc-duda__lbl'>Clases del mes · va a ${lista.length - s.fuera.size} de ${lista.length}</p><div class='mc-pm__cl'>` + lista.map(c => {
+                const off = s.fuera.has(c.fecha), t = tipoPm(c.clase), bloq = !puede(c) || (!off && (lleno || (o.tope[t] != null && (porT[t] || 0) >= o.tope[t])));
+                return `<button type='button' data-cl='${i}|${c.fecha}' class='${off ? '' : 'on'}' ${bloq ? 'disabled' : ''}><b>${t === 'surfskate' ? 'Skate' : 'Surf'}</b> ${esc(cap(c.texto))}<small>${c.pasada ? 'Ya pasó' : esc(c.horario)}</small></button>`; }).join('') + `</div>`;
+              if(max && !conBeca(s) && lista.some(puede)) h += `<p class='mc-pm__nota'>Si no va a alguna, desmárcala y no la pagas (máximo ${max}${o.tope.surf != null && max > o.tope.surf && lista.some(c => tipoPm(c.clase) === 'surfskate') ? ', solo ' + o.tope.surf + ' de surf' : ''}).</p>`;
+              if(o.extras){
+                const ex = m.clases.filter(c => c.extra && !c.pasada && !o.clases.includes(c.fecha));
+                if(ex.length) h += `<div class='mc-pm__vac'><b>¿Sumar clases de vacaciones?</b><span>${clp(O.extra)} cada una</span><div class='mc-vac__d'>` + ex.map(c =>
+                  `<button type='button' data-ex='${i}|${c.fecha}' class='${s.extras.has(c.fecha) ? 'on' : ''}'><span>${esc(cap(c.texto))}<small>${esc(c.clase + ' · ' + c.horario)}</small></span><i>✓</i></button>`).join('') + `</div></div>`;
+              }
+            }
+            if(s.plan && m.yoga) h += `<label class='mc-pm__in mc-pm__yoga'><input type='checkbox' data-yoga='${i}' ${s.yoga ? 'checked' : ''}><span><b>Agregar yoga</b><small>4 clases al mes · ${clp(m.yoga)}</small></span></label>`;
+            if(s.pend.length) h += `<p class='mc-pm__nota'>Se suma ${s.pend.length === 1 ? 'la clase extra' : 'las clases extra'} que vino: ${esc(listaY(s.pend.map(e => e.texto)))} (${clp(s.pend.reduce((t, e) => t + e.monto, 0))}).</p>`;
+          }
+          h += `</div>`;
+        });
+        if(!S.some(s => s.on)) h += `<p class='mc-duda__nota'>${S.length && S.every(s => s.nuevo || pagado(s.nombre, mes)) ? 'Ya está todo pagado en ' + esc(mn.toLowerCase()) + '. ' : ''}Marca a quién quieres pagarle el mes.</p>`;
+        h += `<button type='button' class='mc-pm__add' data-add>+ Agregar otro alumno</button>`;
+        h += `<label class='mc-pm__in mc-pm__terms'><input type='checkbox' data-terms ${sh.dataset.terms ? 'checked' : ''}><span>Acepto los <a href='${TERMINOS}' target='_blank' rel='noopener'>términos y la exención de responsabilidad</a> de la Academia Anual.</span></label>`;
+        const total = S.reduce((t, s) => t + valor(s), 0);
+        h += `<p class='mc-duda__err' data-err hidden></p><div class='mc-vac__tot mc-pm__tot'><span>Total<b>${clp(total)}</b></span><button type='button' class='mc-go' data-pagar ${total > 0 ? '' : 'disabled'}>Pagar</button></div>
+          <p class='mc-note' style='text-align:left;margin-top:10px'>Pagas con tarjeta (Webpay) y vuelves a Mi clase.</p>`;
+        const top = sh.firstElementChild.scrollTop;
+        body.innerHTML = h; sh.firstElementChild.scrollTop = top;
+      }
+      const PLAN_TXT = {'Básico':'1 surf a la semana','Medio':'1 surf + 1 skate (lunes)','Plus':'2 surf (jueves y domingo)','Full':'2 surf + 1 skate (lunes)','Skate':'1 skate a la semana (lunes)'};
+      body.onclick = e => {
+        const b = e.target.closest('button[data-mes],button[data-plan],button[data-dia],button[data-cl],button[data-ex],button[data-add],button[data-quitar]'); if(!b || b.disabled) return;
+        if(b.dataset.quitar){ S.splice(+b.dataset.quitar, 1); pintar(); return; }
+        const [i, v] = String(b.dataset.plan || b.dataset.dia || b.dataset.cl || b.dataset.ex || '').split('|'), s = S[+i];
+        if(b.dataset.mes){ mes = b.dataset.mes; S.forEach(x => { x.fuera.clear(); x.extras.clear(); }); }
+        else if(b.dataset.plan){ if(s.plan !== v){ s.plan = v; s.fuera.clear(); s.extras.clear(); } }
+        else if(b.dataset.dia){ if(s.dia !== v){ s.dia = v; s.fuera.clear(); s.extras.clear(); } }
+        else if(b.dataset.cl){ s.fuera.has(v) ? s.fuera.delete(v) : s.fuera.add(v); }
+        else if(b.dataset.ex){ s.extras.has(v) ? s.extras.delete(v) : s.extras.add(v); }
+        else if('add' in b.dataset){ S.push({nombre:'', plan:'', dia:'', yoga:false, on:true, fuera:new Set(), extras:new Set(), beca:null, pend:[], nuevo:true}); pintar(); const n = body.querySelector(`[data-nom='${S.length-1}']`); if(n) n.focus(); return; }
+        pintar();
+      };
+      body.onchange = e => {
+        const t = e.target;
+        if(t.dataset.on){ S[+t.dataset.on].on = t.checked; pintar(); }
+        else if(t.dataset.yoga){ S[+t.dataset.yoga].yoga = t.checked; pintar(); }
+        else if('terms' in t.dataset){ sh.dataset.terms = t.checked ? '1' : ''; const er = body.querySelector('[data-err]'); if(er && t.checked) er.hidden = true; }
+      };
+      body.oninput = e => { const t = e.target; if(t.dataset.nom) S[+t.dataset.nom].nombre = t.value; };
+      body.addEventListener('click', async e => {
+        const go = e.target.closest('[data-pagar]'); if(!go) return;
+        const er = body.querySelector('[data-err]'), err = t => { er.hidden = false; er.textContent = t; };
+        const van = S.filter(s => s.on);
+        for(const s of van){
+          const n = s.nombre.trim() || 'el alumno nuevo';
+          if(!s.nombre.trim()) return err('Falta el nombre del alumno nuevo.');
+          if(!s.plan) return err('Elige el plan de ' + n + '.');
+          if(M().planes[s.plan + '|jueves'] && !s.dia) return err('Elige el día de surf de ' + n + '.');
+        }
+        if(!van.length) return err('Marca al menos un surfista.');
+        if(!body.querySelector('[data-terms]').checked) return err('Para pagar, acepta los términos y la exención de responsabilidad.');
+        go.disabled = true; go.textContent = 'Abriendo el pago…'; er.hidden = true;
+        try{
+          const r = await call({accion:'pagar-mes', mes, acepta:true, alumnos: van.map(s => ({alumno: s.nombre.trim(), plan: s.plan, dia: s.dia, noAsiste: [...s.fuera], yoga: s.yoga, extras: [...s.extras]}))});
+          location.href = (u => { const m = /[?&]order_id=(ORD[A-Z0-9]+)/.exec(u || ''); return m ? '/pagar/?o=' + m[1] : u; })(r.url);
+        }catch(x){ go.disabled = false; go.textContent = 'Pagar'; err(/desconocida/i.test(x.message) ? 'El pago dentro de la app se está activando. Intenta de nuevo en un rato.' : x.message); }
+      });
+      pintar();
+    }
+  }
+  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-pm]'); if(!b) return; e.preventDefault(); abrirPago(REN); });
   // ---------- Academia de Adultos ----------
   const AD_RECURSOS = [
     { url:'/familias/seguridad-en-el-mar.html', icono:'🛟', titulo:'Seguridad en el mar', texto:'Las 4 señales del agua, corrientes y qué hacer si te caes.' },

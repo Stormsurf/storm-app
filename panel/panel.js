@@ -47,14 +47,19 @@
   const colaLeer = () => { try{ const c = JSON.parse(localStorage.getItem(COLA) || '[]'); return Array.isArray(c) ? c : []; }catch(_){ return []; } };
   const colaGuardar = c => { try{ localStorage.setItem(COLA, JSON.stringify(c)); }catch(_){} };
   let enviando = false, despertar = null, pill = null, pillT = 0;
-  function estado(t, mal){
+  // Lo anotado queda guardado en el teléfono al instante (cola) y la planilla se escribe por detrás, sin aviso.
+  // Solo se avisa si no hay internet o hay que reintentar; al anotar sale "Guardado ✓" un momento.
+  let listoHasta = 0;
+  function estado(t, mal, listo){
     clearTimeout(pillT);
-    if(!t){ if(pill){ pill.classList.remove('on'); } return; }
+    if(!t){ if(pill){ const q = listoHasta - Date.now(); if(q > 0) pillT = setTimeout(() => pill.classList.remove('on'), q); else pill.classList.remove('on'); } return; }
     const pon = () => {
       if(!pill){ pill = document.createElement('div'); pill.className = 'pn-pill'; pill.setAttribute('role', 'status'); document.body.appendChild(pill); }
-      pill.className = 'pn-pill on' + (mal ? ' mal' : ''); pill.innerHTML = (mal ? '' : `<i class='pn-spin'></i>`) + esc(t);
+      pill.className = 'pn-pill on' + (mal ? ' mal' : ''); pill.innerHTML = (mal || listo ? '' : `<i class='pn-spin'></i>`) + esc(t);
     };
-    if(mal) pon(); else pillT = setTimeout(pon, 900); // si guarda rápido, no se muestra nada
+    if(!mal && !listo){ pillT = setTimeout(pon, 900); return; } // si guarda rápido, no se muestra nada
+    pon();
+    if(listo){ listoHasta = Date.now() + 1200; pillT = setTimeout(() => pill.classList.remove('on'), 1200); }
   }
   function toastError(t, reintentar){
     const a = document.createElement('div'); a.className = 'pn-toast';
@@ -84,6 +89,7 @@
     const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
     const c = colaLeer(); c.push({ id, que, body: Object.assign({}, body, { idem: id }) }); colaGuardar(c);
     alListo[id] = { ok, mal };
+    if(navigator.onLine !== false) estado('Guardado ✓', false, true);
     procesar(); return id;
   }
   const pausa = ms => new Promise(r => { const t = setTimeout(r, ms); despertar = () => { clearTimeout(t); r(); }; });
@@ -94,7 +100,7 @@
       for(;;){
         const c = colaLeer(), it = c[0]; if(!it) break;
         if(it.body.email !== auth.email){ colaGuardar(c.slice(1)); continue; } // de otra persona que usó este teléfono
-        estado(navigator.onLine === false ? 'Sin internet · se guarda al volver' : 'Guardando…', navigator.onLine === false);
+        if(navigator.onLine === false) estado('Sin internet · se guarda al volver', true);
         let d = null;
         try{ const r = await fetch(API, {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify(Object.assign({}, it.body, { ts: auth.ts, firma: auth.firma }))}); d = await r.json(); }
         catch(_){ fallos++; estado(navigator.onLine === false ? 'Sin internet · se guarda al volver' : 'Reintentando…', navigator.onLine === false); await pausa(Math.min(30000, 1500 * Math.pow(2, fallos))); continue; }
@@ -832,7 +838,7 @@
     pane.querySelectorAll('[data-fij]').forEach(b => b.onclick = () => {
       const x = (FIN.fijos || []).find(y => y.detalle === b.dataset.fij); if(!x) return;
       x.pagado = x.pagado ? '' : new Date().toISOString().slice(0, 10); pintarFinanzas(); // al tiro
-      enFondo(Object.assign({}, auth, {accion:'movimiento', mes: fMes, fijo: b.dataset.fij}), 'el gasto fijo', d => { if(fBorrando) return; FIN = d; cacheGuardar('finanzas', d); pintarFinanzas(); }, () => { x.pagado = x.pagado ? '' : 'antes'; pintarFinanzas(); });
+      enFondo(Object.assign({}, auth, {accion:'movimiento', mes: fMes, fijo: b.dataset.fij}), 'el gasto fijo', d => { if(fBorrando || colaLeer().some(it => it.body.fijo)) return; /* si tocó varios seguidos, espera el último */ FIN = d; cacheGuardar('finanzas', d); pintarFinanzas(); }, () => { x.pagado = x.pagado ? '' : 'antes'; pintarFinanzas(); });
     });
     pane.querySelectorAll('[data-fdel]').forEach(b => b.onclick = async () => {
       if(!b.dataset.ok){ b.dataset.ok = 1; b.textContent = '¿Borrar?'; b.classList.add('ask'); return; }
