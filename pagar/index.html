@@ -108,6 +108,9 @@
     });
   }
 
+  // Isidora 9-12: si el pago viene de Mi clase (app), un botón para volver sin pagar. Nunca a la web.
+  const volverApp = () => { const v = D && D.volver ? new URL(D.volver, location.href) : null;
+    return v && (v.origin === location.origin || v.hostname === 'app.stormsurf.cl') && v.pathname === '/' ? `<p class="pg-note"><a href="/">${EN ? '← Back to Mi clase' : '← Volver a Mi clase'}</a></p>` : ''; };
   // Link de pago de la Tienda: el detalle de lo que paga, cada cosa con su precio y el total abajo
   const carroH = () => `<div class="pg-hero"><h1 class="pg-hola">${D.carro.nombre ? (EN ? 'Hi ' : 'Hola ') + esc(D.carro.nombre) : (EN ? 'Your payment' : 'Tu pago')}</h1></div>
     <div class="pg-carro">${D.carro.items.map(i => { const [a, ...b] = String(i.t).split(' · '); return `<div class="pg-it"><span><b>${esc(a)}</b>${b.length ? `<small>${esc(b.join(' · '))}</small>` : ''}</span><em>${clp(i.m)}</em></div>`; }).join('')}
@@ -130,7 +133,7 @@
         <button class="pg-opt" id="op-wp" type="button"><i>💳</i><span><b>${EN ? 'Card' : 'Tarjeta'}</b><small>${EN ? 'Credit, debit or prepaid, Chilean or foreign (Webpay)' : 'Crédito, débito o prepago, chilena o extranjera (Webpay)'}</small></span></button>
         ${D.transferencia ? `<button class="pg-opt" id="op-tr" type="button"><i>🏦</i><span><b>${EN ? 'Bank transfer' : 'Transferencia'}</b><small>${EN ? 'Transfer and upload the receipt' : 'Transfiere y sube el comprobante'}</small></span></button>` : ''}
         <div class="pg-err" id="err" hidden></div>
-        <p class="pg-note">${EN ? 'Payments are processed securely by Transbank (Webpay).' : 'Pago seguro con Webpay (Transbank).'}</p>`;
+        <p class="pg-note">${EN ? 'Payments are processed securely by Transbank (Webpay).' : 'Pago seguro con Webpay (Transbank).'}</p>${volverApp()}`;
       const b = document.getElementById('op-wp');
       b.onclick = async () => {
         if(b.disabled) return; b.disabled = true; b.classList.add('on'); error('');

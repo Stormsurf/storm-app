@@ -43,7 +43,7 @@ body{background:#F6EDC4;color:#3B2610}
 </style>
 </head>
 <body>
-<header class="ap-top"><a href="https://www.stormsurf.cl" aria-label="Storm"><img src="/img/storm-logo.png" alt="Storm" width="96" height="52"></a></header>
+<header class="ap-top"><a href="https://www.stormsurf.cl" target="_blank" rel="noopener" aria-label="Storm"><img src="/img/storm-logo.png" alt="Storm" width="96" height="52"></a></header>
 <main class="storm-section"><div class="bc" id="bc">
   <div class="bc-hero"><img src="/img/verano-logo.png" alt="Academia de Verano Storm"></div>
   <h1>Postula a una beca</h1>
@@ -59,7 +59,7 @@ body{background:#F6EDC4;color:#3B2610}
   const MES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
   const fecha = iso => { const [y, m, d] = iso.split('-').map(Number); return d + ' de ' + MES[m - 1]; };
   const post = async b => { const x = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(b) }); const d = await x.json().catch(() => ({ ok: false, error: 'No pudimos conectarnos. Intenta de nuevo.' })); if (!d.ok) throw new Error(d.error || 'Algo falló. Intenta de nuevo.'); return d; };
-  const cerrada = () => { el.innerHTML = `<div class='bc-card'><p class='bc-sub' style='margin:16px auto 4px'>Las postulaciones a beca ya cerraron. ¡Gracias por tu interés! Puedes ver la Academia de Verano en <a href='https://www.stormsurf.cl/products/academia-de-verano-2027'>stormsurf.cl</a>.</p></div>`; };
+  const cerrada = () => { el.innerHTML = `<div class='bc-card'><p class='bc-sub' style='margin:16px auto 4px'>Las postulaciones a beca ya cerraron. ¡Gracias por tu interés! Puedes ver la Academia de Verano en <a href='https://www.stormsurf.cl/products/academia-de-verano-2027' target='_blank' rel='noopener'>stormsurf.cl</a>.</p></div>`; };
   function form(e) {
     const q = e.quedan || { 90: 1, 50: 1 };
     el.innerHTML = `<form class='bc-card' novalidate>

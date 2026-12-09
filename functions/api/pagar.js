@@ -145,11 +145,23 @@ async function mp(env, path, opt = {}) {
 
 /** Lee la orden en Mercado Pago. Isidora 28-11: un link recién creado a veces todavía no aparece (Robbe vio "No encontramos este pago"),
  *  así que se reintenta un par de veces. Si igual no aparece y es un link de pago (LK-), se arma con lo guardado en Storm (tabla links). */
+// Isidora 9-12: después de pagar (o al volver sin pagar) la familia queda en Mi clase de la app, nunca en la web stormsurf.cl.
+// Mi clase de la web (/pages/mi-clase?ref=…&e=…) y la portada de la web pasan a Mi clase en la app, con los mismos datos.
+function aLaApp(u) {
+  const s = String(u || ''), m = /^https:\/\/(?:www\.)?stormsurf\.cl\/pages\/mi-clase\/?(\?.*)?$/.exec(s);
+  if (m) return '/' + (m[1] || '');
+  return /^https:\/\/(?:www\.)?stormsurf\.cl\/?$/.test(s) ? '/' : s;
+}
+function conVueltaApp(o) {
+  const on = o && o.config && o.config.online;
+  if (on) ['success_url', 'pending_url', 'failure_url'].forEach(k => { if (on[k]) on[k] = aLaApp(on[k]); });
+  return o;
+}
 async function ordenDe(env, id, sig) {
   if (AV_REF.test(String(id || ''))) return ordenVerano(env, id, sig); // Verano (3-12): sin orden de Mercado Pago
   for (let i = 0; i < 3; i++) {
     const { code, body } = await mp(env, '/v1/orders/' + encodeURIComponent(id));
-    if (code === 200 && body && body.id) return body;
+    if (code === 200 && body && body.id) return conVueltaApp(body);
     if (code && code < 500 && code !== 404 && code !== 429) break;
     await new Promise(r => setTimeout(r, 700 * (i + 1)));
   }
@@ -335,7 +347,7 @@ export async function onRequest(context) {
     const r = token ? await revisarFlow(env, token, origen) : {};
     if (fl !== 'vuelta') return json({ ok: true });
     const o = r.o || {}, online = (o.config && o.config.online) || {}, oid = url.searchParams.get('o') || o.id || '';
-    if (r.pagado) return Response.redirect(/^PRUEBA-/.test(o.external_reference || '') ? origen + '/pagar/?listo=1' : (online.success_url || origen + '/'), 303);
+    if (r.pagado) return Response.redirect(/^PRUEBA-/.test(o.external_reference || '') ? origen + '/pagar/?listo=1' : new URL(online.success_url || '/', origen).toString(), 303);
     const pend = r.st && Number(r.st.status) === 1;
     return Response.redirect(origen + '/pagar/?o=' + encodeURIComponent(oid) + '&flow=' + (pend ? 'pendiente' : 'error'), 303);
   }
