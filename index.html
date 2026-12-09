@@ -192,10 +192,14 @@
 .mc-pm__plans{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .mc-pm__plans button{border:1.5px solid var(--line);background:#fff;border-radius:14px;padding:10px 12px;font:inherit;color:var(--ink);text-align:left;cursor:pointer;line-height:1.3}
 .mc-pm__plans b{font-size:1.45rem}.mc-pm__plans span{float:right;font-size:1.35rem;font-weight:600}.mc-pm__plans small{display:block;clear:both;font-size:1.15rem;opacity:.65;margin-top:2px}
-.mc-pm__plans button.on{border-color:var(--aa);background:var(--aa-soft)}
+.mc-pm__plans button.on{border-color:var(--aa);background:var(--aa);color:#fff}.mc-pm__plans button.on small{opacity:.85}
+.mc-pm .mc-duda__chips button.on{border-color:var(--aa);background:var(--aa);color:#fff}
+.mc-pm__clw{margin-top:16px;padding:12px;border-radius:14px;background:#FBF6EA}
+.mc-pm__clw .mc-duda__lbl{margin-top:0;color:#7a5a12;opacity:1}
+.mc-pm__clw .mc-pm__nota{color:#6b5524}
 .mc-pm__cl{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .mc-pm__cl button{border:1.5px solid var(--line);background:#fff;border-radius:12px;padding:8px 10px;font:inherit;font-size:1.25rem;color:var(--ink);text-align:left;cursor:pointer;opacity:.55;text-decoration:line-through}
-.mc-pm__cl button.on{border-color:var(--aa);background:var(--aa-soft);opacity:1;text-decoration:none}
+.mc-pm__cl button.on{border-color:#E9B93A;background:#F8E7B0;opacity:1;text-decoration:none}
 .mc-pm__cl button:disabled{cursor:default}.mc-pm__cl small{display:block;font-size:1.1rem;opacity:.65}
 .mc-pm__nota{margin:8px 0 0;font-size:1.25rem;line-height:1.45;color:#55544f}
 .mc-pm__vac{margin-top:14px;padding:12px;border-radius:14px;background:#E7F4EE}
@@ -1070,11 +1074,12 @@ body:has(.mc-hero--login) .ap-top{display:none}
               let cuenta = 0; s.fuera.forEach(f => { const c = lista.find(x => x.fecha === f); if(c && !libre(c)){ cuenta++; porT[tipoPm(c.clase)] = (porT[tipoPm(c.clase)] || 0) + 1; } });
               const puede = c => (!c.pasada || o.pasadas) && o.quita[tipoPm(c.clase)] && !conBeca(s);
               const lleno = cuenta >= max;
-              h += `<p class='mc-duda__lbl'>Clases del mes · va a ${lista.length - s.fuera.size} de ${lista.length}</p><div class='mc-pm__cl'>` + lista.map(c => {
+              h += `<div class='mc-pm__clw'><p class='mc-duda__lbl'>Clases del mes · va a ${lista.length - s.fuera.size} de ${lista.length}</p><div class='mc-pm__cl'>` + lista.map(c => {
                 const off = s.fuera.has(c.fecha), t = tipoPm(c.clase), bloq = !puede(c) || (!off && !libre(c) && (lleno || (o.tope[t] != null && (porT[t] || 0) >= o.tope[t])));
                 return `<button type='button' data-cl='${i}|${c.fecha}' class='${off ? '' : 'on'}' ${bloq ? 'disabled' : ''}><b>${t === 'surfskate' ? 'Skate' : 'Surf'}</b> ${esc(cap(c.texto))}<small>${c.pasada ? (libre(c) && !conBeca(s) ? (off ? 'No fue' : 'Ya pasó · ¿no fue? tócala') : 'Ya pasó') : esc(c.horario)}</small></button>`; }).join('') + `</div>`;
               if(!conBeca(s) && lista.some(c => puede(c) && !libre(c)) && max) h += `<p class='mc-pm__nota'>Si no va a alguna, desmárcala y no la pagas (máximo ${max}${o.tope.surf != null && max > o.tope.surf && lista.some(c => tipoPm(c.clase) === 'surfskate') ? ', solo ' + o.tope.surf + ' de surf' : ''}).</p>`;
               if(!conBeca(s) && lista.some(c => libre(c) && puede(c))) h += `<p class='mc-pm__nota'>Las clases que ya pasaron y a las que no fue también se descuentan: desmárcalas.</p>`;
+              h += `</div>`;
               if(o.extras){
                 const ex = m.clases.filter(c => c.extra && !c.pasada && !o.clases.includes(c.fecha));
                 if(ex.length) h += `<div class='mc-pm__vac'><b>¿Sumar clases de vacaciones?</b><span>${clp(O.extra)} cada una</span><div class='mc-vac__d'>` + ex.map(c =>
