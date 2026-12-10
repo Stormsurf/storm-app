@@ -144,7 +144,7 @@
   async function cargar(){
     root.innerHTML = `<div class='fi-skel'></div>`;
     try{ D = await post({accion:'ficha', r: REF, k: K}); armar(); pintar(); }
-    catch(x){ root.innerHTML = `<div class='fi-card fi-done'><h2>${esc(x.message)}</h2><p><a href='https://wa.me/56977744306'>WhatsApp +56 9 7774 4306</a></p></div>`; }
+    catch(x){ root.innerHTML = `<div class='fi-card fi-done'><h2>${esc(x.message)}</h2><p><a href='https://wa.me/56966392504'>WhatsApp +56 9 6639 2504</a></p></div>`; }
   }
   // data-k='P.0.nombre', 'U.0.telefono', 'TU.rut' o 'acepta': de dónde se lee cada campo
   const R = { get P(){ return P; }, get U(){ return U; }, get TU(){ return TU; }, get acepta(){ return acepta; }, set acepta(v){ acepta = v; } };

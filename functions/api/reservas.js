@@ -22,7 +22,7 @@ const CORREO_URL = 'https://script.google.com/macros/s/AKfycbzmzD794KtxFxndjERPQ
 const CORREO_STORM = 'isidoravergara@gmail.com';
 const MAPA = 'https://maps.app.goo.gl/xcFSTmgfwwKACqfb7';
 const TRAER = ['Traje de baño (para usar debajo del wetsuit)', 'Toalla', 'Bloqueador solar', 'Botella con agua', 'Ropa cómoda para después de la clase'];
-const WHATSAPP = '56977744306';
+const WHATSAPP = '56966392504';
 // Reseñas (Isidora 16-11): reemplaza el correo de AgendaPro. Sin link de Google no se manda nada.
 const GOOGLE_RESENA = 'https://g.page/r/CVXN28sfJWmyEAE/review';
 const RESENA_DESDE = '2026-11-17'; // solo clases desde este día (no se le escribe a clientes antiguos)
@@ -780,7 +780,7 @@ function cajaCorreo(titulo, filas, pie, despedida) {
     '<h1 style="font-size:26px;line-height:1.15;margin:0 0 14px">' + titulo + '</h1>' + filas +
     '<p style="margin:22px 0 0;font-size:15px;line-height:1.55;color:#5c5b58">' + pie + '</p>' +
     '<p style="margin:18px 0 0;font-size:16px">' + (despedida || 'Nos vemos en el agua 🌊<br><b>Equipo Storm</b>') + '</p></td></tr>' +
-    '<tr><td style="text-align:center;padding:18px 8px 0;font-size:12px;color:#8a8986">Storm Surf Academy · Playa de Matanzas · <a href="https://wa.me/' + WHATSAPP + '" style="color:#2d6e94">WhatsApp +56 9 7774 4306</a></td></tr></table></div>')
+    '<tr><td style="text-align:center;padding:18px 8px 0;font-size:12px;color:#8a8986">Storm Surf Academy · Playa de Matanzas · <a href="https://wa.me/' + WHATSAPP + '" style="color:#2d6e94">WhatsApp +56 9 6639 2504</a></td></tr></table></div>')
     .replace(/[^\x00-\x7F]/gu, c => '&#' + c.codePointAt(0) + ';');
 }
 const botonFicha = r => '<span style="display:block;margin:0 0 18px;padding:16px;border-radius:14px;background:#FFF6DA;color:#3B2610"><b style="font-size:16px">Falta un paso: la ficha de cada participante</b><br>' +
