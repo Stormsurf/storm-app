@@ -348,7 +348,10 @@ main .pn{max-width:1440px}
       <div class='sp-yo'>${esc(auth.email)}<button data-salir>Salir</button></div></nav>`;
   }
 
+  // Vista previa sin código (Isidora 11-12): ?demo=1 en *.storm-app.pages.dev abre solo Responder. Nunca en app.stormsurf.cl.
+  const DEMO = /\.storm-app\.pages\.dev$/.test(location.hostname) && (/[?&]demo=1/.test(location.search) || sessionStorage.getItem('storm-demo') === '1');
   function abrir(){
+    if(DEMO){ sessionStorage.setItem('storm-demo', '1'); root.innerHTML = `<div style='max-width:760px;margin:0 auto;padding:18px 14px 40px'><div data-a='dudas'></div></div>`; StormDudas.montar(root.querySelector('[data-a="dudas"]'), {email:'vista-previa', demo:'1'}); StormDudas.abrir(); return; }
     if(!auth) return login();
     root.innerHTML = `<div class='sp-app'><div class='sp-side'>${nav()}<div class='sp-cal'></div></div><div class='sp-main'>
       <div class='sp-top'><div><h1></h1><p></p></div><button class='st-ref sp-ref' data-actualizar aria-label='Actualizar' title='Actualizar'><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg></button><button class='sp-anot' data-anotar aria-label='Anotar gasto o ingreso' title='Anotar gasto o ingreso' hidden>${I.mas2}<span>Anotar</span></button><button class='sp-yo-cel' data-cuenta aria-label='Mi cuenta'>${esc((auth.email || '?')[0].toUpperCase())}</button><div class='sp-bus'><span>${I.lupa}</span><input id='sp-q' type='search' placeholder='Buscar alumno o cliente' autocomplete='off'><div class='sp-res' hidden></div></div></div>

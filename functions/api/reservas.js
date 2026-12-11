@@ -2876,6 +2876,8 @@ export async function onRequest(context) {
     if (acc === 'resena') return json(await resenaGuardar(env, d, context));
     if (acc === 'renta-hoja') return json(await hojaPublica(env, d, false));
     if (acc === 'renta-aceptar') return json(await hojaPublica(env, d, true));
+    // Vista previa sin código (Isidora 11-12): solo Responder, solo donde está la variable RESPONDER_DEMO (nunca en producción).
+    if (acc === 'dudas' && d.demo === '1' && env.RESPONDER_DEMO === '1' && /\.storm-app\.pages\.dev$/.test(url.hostname)) return json(await dudasAccion(env, { email: 'vista-previa', rol: 'recepcion' }, d));
     const q = await quien(env, d);
     if (acc === 'fichas') return json(await fichasLeer(env, q, d));
     if (acc === 'ficha-vigente') return json(await fichaVigentePanel(env, q, d));
