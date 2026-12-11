@@ -8,7 +8,7 @@
   const sv = d => `<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'>${d}</svg>`;
   const ENVIAR = sv("<path d='M5 12h13M13 6l6 6-6 6'/>");
   const COPIAR = sv("<rect x='8' y='8' width='12' height='12' rx='2.5'/><path d='M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8'/>");
-  const EJEMPLOS = ['¿Qué boleta uso si cobro una clase y una renta?', '¿Puedo rentar a alguien que nunca ha surfeado?', '¿Qué hago si un instructor no llega?'];
+  const EJEMPLOS = ['¿Qué boleta uso si cobro una clase y una renta?', '¿Puedo rentar a alguien que nunca ha surfeado?', 'Un niño de Verano está llorando, ¿qué hago?'];
   const MODOS = { cliente: 'Responder a un cliente', duda: 'Tengo una duda' };
   const CSS = `
   .du{max-width:760px}
@@ -89,14 +89,14 @@
     el.dataset.modo = modo;
     const hola = modo === 'cliente'
       ? `<div class='du-hola'><p>Pega el mensaje que llegó al WhatsApp o Instagram de Storm y te armo la respuesta con los precios, horarios y datos de la web. Revísala y cópiala.</p></div>`
-      : `<div class='du-hola'><p>Pregúntame lo que necesites de la recepción. Respondo con los manuales de Isidora.</p><div class='du-ej'>${EJEMPLOS.map(x => `<button data-ej>${esc(x)}</button>`).join('')}</div></div>`;
+      : `<div class='du-hola'><p>Pregúntame lo que necesites de la recepción. Respondo con lo que Storm tiene definido y con sentido común.</p><div class='du-ej'>${EJEMPLOS.map(x => `<button data-ej>${esc(x)}</button>`).join('')}</div></div>`;
     const ult = M[M.length - 1], ph = modo === 'cliente' ? (ult && ult.role === 'assistant' && pregunta(ult.content) ? 'Responde aquí' : M.length ? 'Pide un cambio (ej: más corta, agrega el valor del traje)' : 'Pega aquí el mensaje del cliente') : 'Escribe tu duda';
     el.innerHTML = `<div class='du'>
       <div class='du-modo'>${Object.entries(MODOS).map(([k, t]) => `<button class='${k === modo ? 'on' : ''}' data-modo='${k}'>${t}</button>`).join('')}</div>
       ${M.length ? '' : hola}
       <div class='du-msgs'>${M.map(burbuja).join('')}${ocupado ? `<div class='du-ia du-pensando'>${modo === 'cliente' ? 'Revisando' : 'Buscando en el manual'} <i>•</i><i>•</i><i>•</i></div>` : ''}</div>
       <div class='du-caja'><textarea rows='${modo === 'cliente' && !M.length ? 3 : 1}' placeholder='${esc(ph)}' maxlength='3000'></textarea><button data-enviar aria-label='Enviar' disabled>${ENVIAR}</button></div>
-      ${M.length ? `<div class='du-pie'><span>${modo === 'cliente' ? 'Revisa la respuesta antes de enviarla.' : 'Responde solo con los manuales.'}</span><button data-nueva>${modo === 'cliente' ? 'Nuevo mensaje' : 'Nueva conversación'}</button></div>` : ''}
+      ${M.length ? `<div class='du-pie'><span>${modo === 'cliente' ? 'Revisa la respuesta antes de enviarla.' : 'Revisa que tenga sentido antes de hacerlo.'}</span><button data-nueva>${modo === 'cliente' ? 'Nuevo mensaje' : 'Nueva conversación'}</button></div>` : ''}
     </div>`;
     const t = el.querySelector('.du-caja textarea'), b = el.querySelector('[data-enviar]');
     t.value = borrador;
