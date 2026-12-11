@@ -1,22 +1,47 @@
-/* Checklist del día de la recepción (Isidora 11-12): solo lo realmente importante.
+/* Checklist del día de la recepción (Isidora 11-12): las tareas del Checklist del día impreso.
    Se marca en el celular y se reinicia solo cada día (se guarda en este equipo). */
 (() => {
+  // Mismas tareas del Checklist del día impreso (Isidora 11-12: más completo). Las de lycras solo en Verano (enero y febrero).
+  const VER = [0, 1].includes(new Date().getMonth());
   const GR = [
     ['Al abrir', [
-      'Clases de hoy: pagos, fichas e instructor',
-      'Leí Notas y los mensajes del celular de Storm'
-    ]],
+      'Llegué a la hora',
+      'Miré las clases de hoy en la app',
+      'Revisé cuáles no han pagado o no tienen fichas',
+      'Leí los avisos en Notas',
+      'Revisé el celular de Storm: mensajes sin leer',
+      'Prendí las máquinas Tuu y revisé la batería',
+      'Saqué afuera los trajes mojados para que sigan secándose',
+      'Ordené lo de los instructores; trajes secos a bodega',
+      'Ventanas y espejos limpios (si no, los limpio)',
+      'Hice el baño, barrí y trapeé la oficina'
+    ].filter(Boolean)],
     ['Durante el día', [
       'Celular de Storm atendido (WhatsApp, llamadas e Instagram)',
-      'Nadie entra al agua sin ficha (clase) u Hoja de renta firmada (renta)',
-      'Antes de entrar al agua, el instructor sabe si da otra clase'
-    ]],
+      'Instructor en la escuela 15 min antes de cada clase',
+      'Antes de entrar al agua, cada instructor sabe si da otra clase',
+      'Fichas listas antes de entrar al agua',
+      'Rentas: hoja firmada y explicación de seguridad',
+      'Baño revisado y oficina, deck y ducha barridos a mediodía',
+      'Dispensador de agua cargado · quedan 2+ bidones llenos',
+      VER && 'Lycras colgadas, secándose por el lado del color',
+      'Tienda ordenada y sin polvo'
+    ].filter(Boolean)],
     ['Al cerrar', [
-      'Total de la Tuu calza con la app y cerré el día',
-      'Trajes, leash y tablas enjuagados; lo seco, a la bodega',
-      'Clases de mañana: avisé a cada instructor y mandé las fichas que faltan',
+      'Todas las clases de hoy con su pago anotado',
+      'Rentas de medio día devueltas',
+      'Todo cobrado desde el catálogo de la Tuu y anotado en la app',
+      'Total de la Tuu calza con la app',
+      'Cerré el día en la app',
+      'Trajes enjuagados y colgados, tablas limpias',
+      'Leash enjuagados, con velcros cerrados y ordenados',
+      'Lo seco, guardado en la bodega',
+      'Hice el baño, barrí y trapeé la oficina; barrí deck y ducha',
+      VER && 'Lycras dobladas por color en el canasto de poleras',
+      'Basureros revisados; los llenos, vaciados',
+      'Clases de mañana: avisé a cada instructor y mandé la ficha a quien no la ha llenado',
       'Todo apagado y cerrado con llave'
-    ]]
+    ].filter(Boolean)]
   ];
   const CSS = `
   .ck{background:#fff;border:1px solid var(--line,rgba(44,44,43,.12));border-radius:18px;padding:14px 16px;margin-top:14px}
@@ -32,7 +57,7 @@
   .ck-i.on i::after{content:'';width:6px;height:11px;border:solid #fff;border-width:0 2.5px 2.5px 0;transform:rotate(45deg) translate(-1px,-1px)}
   .ck-fin{font-size:1.35rem;color:#2e8b57;font-weight:600;margin-top:8px}
   `;
-  const KEY = 'storm-checklist';
+  const KEY = 'storm-checklist-v2';
   const hoy = () => { const d = new Date(Date.now() - 4 * 3600e3); return d.toISOString().slice(0, 10); }; // Chile (UTC-3/-4): el día cambia de noche
   const leer = () => { try { const c = JSON.parse(localStorage.getItem(KEY) || 'null'); return c && c.dia === hoy() ? c : { dia: hoy(), on: [] }; } catch (_) { return { dia: hoy(), on: [] }; } };
   const guardar = c => { try { localStorage.setItem(KEY, JSON.stringify(c)); } catch (_) {} };
