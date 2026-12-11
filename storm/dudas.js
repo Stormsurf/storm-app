@@ -38,6 +38,7 @@
   @keyframes du-p{0%,60%,100%{opacity:.2}30%{opacity:1}}
   .du-nota{display:inline-flex;margin-top:10px;border:0;background:#fbe3dd;color:#a6402c;border-radius:999px;padding:8px 14px;font:inherit;font-size:1.3rem;font-weight:700;cursor:pointer}
   .du-nota[disabled]{background:#e5f2ea;color:#2f7a4d;cursor:default}
+  .du-preg{background:#eef6f6;border:1.5px solid #cfe5e5}.du-preg small{display:block;font-size:1.05rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#0f6e74;margin-bottom:6px}
   .du-caja{display:flex;align-items:flex-end;gap:8px;margin-top:14px;background:#fff;border:1.5px solid var(--line);border-radius:18px;padding:6px 6px 6px 14px}
   .du-caja:focus-within{border-color:#0f6e74}
   .du-caja textarea{flex:1;min-width:0;border:0;outline:0;resize:none;font:inherit;font-size:1.5rem;line-height:1.4;padding:8px 0;max-height:220px;background:none;color:var(--ink)}
@@ -70,9 +71,12 @@
   }
   // Cliente: la respuesta para copiar y, si hace falta, una nota "Ojo:" para el equipo (después de ---)
   const partes = t => { const [r, ...n] = String(t).split(/\n\s*-{3,}\s*\n/); return { resp: r.trim(), ojo: n.join('\n').trim() }; };
+  // Isidora 11-12: si falta un dato, la IA primero pregunta al equipo (sale "PREGUNTA:" al comienzo) y no hay nada que copiar
+  const pregunta = t => { const x = /^\s*\**PREGUNTA:?\**\s*/i.exec(String(t)); return x ? String(t).slice(x[0].length).trim() : ''; };
   function burbuja(m, i) {
     if (m.role === 'user') return modo === 'cliente' && i === 0 ? `<div class='du-yo cli'><small>Mensaje del cliente</small>${esc(m.content)}</div>` : `<div class='du-yo'>${esc(m.content)}</div>`;
     if (m.err) return `<div class='du-ia err'>${esc(m.content)}</div>`;
+    if (modo === 'cliente' && pregunta(m.content)) return `<div class='du-ia du-preg'><small>Antes de armar la respuesta, necesito saber:</small>${formato(pregunta(m.content))}</div>`;
     if (modo === 'cliente') {
       const p = partes(m.content);
       return `<div class='du-ia'><div class='du-txt'>${esc(p.resp)}</div>${p.ojo ? `<div class='du-ojo'>${esc(p.ojo)}</div>` : ''}<div class='du-acc'><button class='du-copiar' data-copiar='${i}'>${COPIAR}<span>Copiar respuesta</span></button></div></div>`;
@@ -86,11 +90,11 @@
     const hola = modo === 'cliente'
       ? `<div class='du-hola'><p>Pega el mensaje que llegó al WhatsApp o Instagram de Storm y te armo la respuesta con los precios, horarios y datos de la web. Revísala y cópiala.</p></div>`
       : `<div class='du-hola'><p>Pregúntame lo que necesites de la recepción. Respondo con los manuales de Isidora.</p><div class='du-ej'>${EJEMPLOS.map(x => `<button data-ej>${esc(x)}</button>`).join('')}</div></div>`;
-    const ph = modo === 'cliente' ? (M.length ? 'Pide un cambio (ej: más corta, agrega el valor del traje)' : 'Pega aquí el mensaje del cliente') : 'Escribe tu duda';
+    const ult = M[M.length - 1], ph = modo === 'cliente' ? (ult && ult.role === 'assistant' && pregunta(ult.content) ? 'Responde aquí' : M.length ? 'Pide un cambio (ej: más corta, agrega el valor del traje)' : 'Pega aquí el mensaje del cliente') : 'Escribe tu duda';
     el.innerHTML = `<div class='du'>
       <div class='du-modo'>${Object.entries(MODOS).map(([k, t]) => `<button class='${k === modo ? 'on' : ''}' data-modo='${k}'>${t}</button>`).join('')}</div>
       ${M.length ? '' : hola}
-      <div class='du-msgs'>${M.map(burbuja).join('')}${ocupado ? `<div class='du-ia du-pensando'>${modo === 'cliente' ? 'Armando la respuesta' : 'Buscando en el manual'} <i>•</i><i>•</i><i>•</i></div>` : ''}</div>
+      <div class='du-msgs'>${M.map(burbuja).join('')}${ocupado ? `<div class='du-ia du-pensando'>${modo === 'cliente' ? 'Revisando' : 'Buscando en el manual'} <i>•</i><i>•</i><i>•</i></div>` : ''}</div>
       <div class='du-caja'><textarea rows='${modo === 'cliente' && !M.length ? 3 : 1}' placeholder='${esc(ph)}' maxlength='3000'></textarea><button data-enviar aria-label='Enviar' disabled>${ENVIAR}</button></div>
       ${M.length ? `<div class='du-pie'><span>${modo === 'cliente' ? 'Revisa la respuesta antes de enviarla.' : 'Responde solo con los manuales.'}</span><button data-nueva>${modo === 'cliente' ? 'Nuevo mensaje' : 'Nueva conversación'}</button></div>` : ''}
     </div>`;
