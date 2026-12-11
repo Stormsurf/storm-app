@@ -49,6 +49,7 @@
   .rn-lk{border:0;background:none;font:inherit;font-size:1.3rem;color:#0f6e74;text-decoration:underline;cursor:pointer;padding:6px 4px}
   .rn-lk.rojo{color:#a6402c}
   .rn-pg{border:1.5px solid #e0a03a;background:#fff;color:#b5662b;border-radius:999px;font:inherit;font-weight:700;font-size:1.35rem;padding:10px 14px;cursor:pointer}
+  .rn-man{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.rn-man a{display:flex;flex-direction:column;gap:2px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 14px;text-decoration:none;color:inherit}.rn-man b{font-size:1.45rem;color:#0f6e74}.rn-man span{font-size:1.2rem;color:#8a8986}
   .rn-vacio{background:#fff;border:1px dashed var(--line);border-radius:14px;padding:18px;text-align:center;color:#8a8986;font-size:1.4rem;margin-top:8px}
   .rn-res{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
   .rn-res div{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px}
@@ -879,6 +880,14 @@
         ${x.lista ? '' : `<button class='rn-lk' data-no='importante' data-imp='${x.importante ? '' : '1'}' data-id='${esc(x.id)}'>${x.importante ? 'Quitar importante' : 'Marcar importante'}</button>`}
         <button class='rn-lk rojo' data-no='borrar' data-id='${esc(x.id)}'>Borrar</button></div></div>`;
   }
+  // Isidora (11-12): manuales de recepción dentro de la app (los mismos PDF que se imprimen).
+  const MAN_D = '/storm/manuales-r7k2q9/';
+  const MANUALES = `<p class='rn-h'>Manuales</p><div class='rn-man'>` + [
+    ['manual-lunes-a-viernes.pdf', 'Manual lunes a viernes', 'Recepción de semana'],
+    ['manual-fin-de-semana.pdf', 'Manual fin de semana', 'Sábado y domingo'],
+    ['hoja-del-meson.pdf', 'Hoja del mesón', 'Precios, horarios, Tuu'],
+    ['checklist-del-dia.pdf', 'Checklist del día', 'Abrir, durante, cerrar']
+  ].map(([f, t, d]) => `<a href='${MAN_D + f}' target='_blank' rel='noopener'><b>${t}</b><span>${d}</span></a>`).join('') + `</div>`;
   let impNueva = false, paraNueva = '';
   // Isidora (3-12): la recepción elige a quién avisa. "Isidora" = solo la ve Isidora (y quien la escribió), no la otra recepcionista.
   const PARA_T = { equipo: 'La ven las recepcionistas e Isidora.', isidora: 'Solo la ve Isidora. La otra recepcionista no la ve.' };
@@ -894,7 +903,7 @@
     if (tabN === 'aviso') {
       h += `<p class='rn-h'>Por hacer o saber</p>` + (ab.length ? ab.map(notaHTML).join('') : `<div class='rn-vacio'>No hay avisos pendientes. 👌</div>`);
       if (ls.length) h += `<button class='rn-lk' data-verls style='margin-top:12px'>${verListas ? 'Esconder los listos' : 'Ver los listos (' + ls.length + ')'}</button>` + (verListas ? ls.map(notaHTML).join('') : '');
-    } else h += `<p class='rn-h'>Para saber</p>` + (inf.length ? inf.map(notaHTML).join('') : `<div class='rn-vacio'>Aquí va lo que hay que saber siempre: horarios, claves, cómo se hace cada cosa.</div>`);
+    } else h += MANUALES + `<p class='rn-h'>Para saber</p>` + (inf.length ? inf.map(notaHTML).join('') : `<div class='rn-vacio'>Aquí va lo que hay que saber siempre: horarios, claves, cómo se hace cada cosa.</div>`);
     elN.innerHTML = h + `</div>`;
     elN.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { tabN = b.dataset.tab; pintarNotas(); });
     const im = elN.querySelector('[data-impn]'); if (im) im.onclick = () => { impNueva = !impNueva; im.classList.toggle('on', impNueva); };
