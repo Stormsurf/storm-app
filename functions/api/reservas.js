@@ -1605,6 +1605,25 @@ async function notasAccion(env, q, d) {
 }
 
 // ---------- Responder (Isidora 6-12 y 11-12): IA que arma respuestas para clientes y responde dudas, solo con la web y los manuales ----------
+/** Lo que Responder puede revisar para armar la respuesta (Isidora 11-12): horas libres y clases reservadas. Solo lectura. */
+function herramientasResponder(env) {
+  return {
+    async disponibilidad(i) {
+      const personas = Math.max(1, Math.floor(Number(i.personas) || 1)), menores = Math.min(personas, Math.max(0, Math.floor(Number(i.menores_de_8) || 0)));
+      const r = await disponibilidad(env.DB, { personas, menores, ninos: menores, nivel: i.intermedio ? 'intermedio' : '' });
+      const dias = {}; Object.keys(r.dias).filter(f => (!i.desde || f >= i.desde) && (!i.hasta || f <= i.hasta)).slice(0, 21).forEach(f => dias[f + ' (' + diaSemanaNombre(f) + ')'] = r.dias[f]);
+      return { personas, valor_clase: r.cotizacion && r.cotizacion.precio, horas_libres: dias, nota: Object.keys(dias).length ? 'Días que no aparecen: no quedan horas libres para reservar online (el equipo igual puede revisar a mano).' : 'No hay horas libres online en esas fechas; el equipo puede revisar a mano.' };
+    },
+    async buscar_reserva(i) {
+      const t = String(i.texto || '').trim().toLowerCase(); if (t.length < 3) return { reservas: [], nota: 'Escribe al menos 3 letras.' };
+      const dig = t.replace(/\D/g, ''), desde = sumarDias(ahoraChile().fecha, -7);
+      const { results } = await env.DB.prepare("SELECT fecha, hora, personas, estado, medio, instructores, nombre, telefono FROM reservas WHERE fecha >= ? AND estado IN ('pagada', 'pendiente', 'revisar') AND (lower(nombre) LIKE ? " + (dig.length >= 6 ? 'OR replace(replace(telefono, \' \', \'\'), \'+\', \'\') LIKE ?' : '') + ") ORDER BY fecha, hora LIMIT 10")
+        .bind(...[desde, '%' + t + '%'].concat(dig.length >= 6 ? ['%' + dig + '%'] : [])).all();
+      return { reservas: results.map(r => ({ dia: r.fecha + ' (' + diaSemanaNombre(r.fecha) + ')', hora: r.hora, personas: r.personas, pagada: r.estado === 'pagada' && r.medio !== 'Por pagar', instructores: parseLista(r.instructores), nombre: r.nombre, telefono: r.telefono })) };
+    }
+  };
+}
+const diaSemanaNombre = f => ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'][new Date(f + 'T12:00:00Z').getUTCDay()];
 async function dudasAccion(env, q, d) {
   if (!['admin', 'recepcion'].includes(q.rol)) throw err('Solo la recepción y los administradores usan Responder.');
   if (!env.ANTHROPIC_API_KEY) throw err('Responder aún no está activo. Pídele a Isidora que lo active.');
@@ -1616,7 +1635,7 @@ async function dudasAccion(env, q, d) {
   const t = ahoraChile(), modo = d.modo === 'cliente' ? 'cliente' : 'duda';
   if (ms.length && modo === 'cliente') ms[0].content = 'Mensaje del cliente:\n' + ms[0].content.replace(/^Mensaje del cliente:\n/, '');
   let respuesta;
-  try { respuesta = await responder(env.ANTHROPIC_API_KEY, modo, ms, t); }
+  try { respuesta = await responder(env.ANTHROPIC_API_KEY, modo, ms, t, modo === 'cliente' ? herramientasResponder(env) : null); }
   catch (x) { console.error(x); throw err('No pude responder ahora. Intenta de nuevo en un momento.'); }
   // Queda guardado lo que se pregunta: así Isidora sabe qué falta en el manual
   try {
