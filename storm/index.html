@@ -231,6 +231,7 @@ main .pn{max-width:1440px}
 <script src="/panel/panel.js?v=52"></script>
 <script src="/renta/hoja.js?v=7"></script>
 <script src="/storm/rentas-notas.js?v=27"></script>
+<script src="/storm/dudas.js?v=3"></script>
 <script>
 (()=>{
   const API = "https://script.google.com/macros/s/AKfycbyFZiJBhEoWR3-mekjXfea3O0BbDItazLHQRUkCpWOUZOwJ4612kgiGsg4ocWpGBgO3/exec";
@@ -262,11 +263,12 @@ main .pn{max-width:1440px}
     ok: sv("<path d='m5 12.5 4.5 4.5L19 7.5'/>"),
     lupa: sv("<circle cx='11' cy='11' r='6.5'/><path d='m20 20-4-4'/>"),
     renta: sv("<path d='M9 3h6l1 3 3 2-1 5-2-1v9H8v-9l-2 1-1-5 3-2 1-3Z'/>"),
+    duda: sv("<path d='M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-4.5 4v-4h0A1.5 1.5 0 0 1 4 14.5z'/><path d='M10 8.2a2 2 0 1 1 2.6 1.9c-.4.1-.6.5-.6.9v.4M12 13.2v.01'/>"),
     nota: sv("<path d='M5 4h14v12l-4 4H5z'/><path d='M15 20v-4h4M8.5 9h7M8.5 12.5h5'/>"),
     grupo: sv("<circle cx='9' cy='8' r='3.2'/><path d='M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6'/><path d='M17 11v6M14 14h6'/>")
   };
   const soloVerTit = a => a === 'verano' && esRecep() ? 'Academia de Verano' : TIT[a];
-  const TIT = { rentas: 'Tienda', notas: 'Notas', hoy: 'Hoy en Storm', particulares: 'Clases particulares', anual: 'Academias', verano: 'Academias', adultos: 'Academias', guia: 'Recursos', finanzas: 'Plata', anio: 'Plata', sueldos: 'Plata' };
+  const TIT = { rentas: 'Tienda', notas: 'Notas', dudas: 'Responder', hoy: 'Hoy en Storm', particulares: 'Clases particulares', anual: 'Academias', verano: 'Academias', adultos: 'Academias', guia: 'Recursos', finanzas: 'Plata', anio: 'Plata', sueldos: 'Plata' };
   const GRUPO = { anual: 'academias', verano: 'academias', adultos: 'academias', finanzas: 'plata', anio: 'plata', sueldos: 'plata' };
   const SEG = { academias: [['anual', 'Anual'], ['verano', 'Verano'], ['adultos', 'Adultos']], plata: [['finanzas', 'Este mes'], ['anio', 'Mi año'], ['sueldos', 'Sueldos'], ['particulares:pagos', 'Pagos particulares']] };
   let ultimo = (() => { try{ return JSON.parse(sessionStorage.getItem('storm-ultimo') || 'null') || {}; }catch(_){ return {}; } })();
@@ -322,7 +324,7 @@ main .pn{max-width:1440px}
   const esAdmin = () => { const E = StormEscuela.datos(); if(E) return E.rol === 'admin'; const d = StormPanel.datos(); return d ? d.rol !== 'instructor' : true; };
 
   const esRecep = () => (StormEscuela.datos() || {}).rol === 'recepcion';
-  const RECEP = ['hoy', 'particulares', 'verano', 'rentas', 'notas']; // lo que ve la recepción (Verano sin montos ni pagos: Isidora 5-12; Hoy sin plata: 8-12)
+  const RECEP = ['hoy', 'particulares', 'verano', 'rentas', 'notas', 'dudas']; // lo que ve la recepción (Verano sin montos ni pagos: Isidora 5-12; Hoy sin plata: 8-12)
   // Academia de Adultos: solo la ven los administradores y el instructor que la da
   const INST_ADULTOS = ['Emerson'];
   const adultosVisible = () => { if(esAdmin()) return true; const E = StormEscuela.datos(); return !!(E && INST_ADULTOS.includes(E.yo)); };
@@ -331,7 +333,7 @@ main .pn{max-width:1440px}
   function nav(){
     const adm = esAdmin(), ac = '<div class="sp-sep">';
     const nAv = StormRN.avisos(), bAv = nAv ? `<em class='sp-badge'>${nAv}</em>` : '';
-    if(esRecep()) return `<nav class='sp-nav sp-nav--recep'><div class='sp-brand'><img src='/img/storm-logo.png' alt='Storm'></div><button class='sp-ni' data-area='hoy'>${I.hoy}<span>Hoy</span></button><button class='sp-ni' data-area='particulares'>${I.particulares}<span>Agenda</span></button><button class='sp-ni' data-area='verano'>${I.verano}<span>Verano</span></button><button class='sp-ni' data-area='rentas'>${I.tienda}<span>Tienda</span></button><button class='sp-ni' data-area='notas'>${I.nota}<span>Notas</span>${bAv}</button><div class='sp-yo'>${esc(auth.email)}<button data-salir>Salir</button></div></nav>`;
+    if(esRecep()) return `<nav class='sp-nav sp-nav--recep'><div class='sp-brand'><img src='/img/storm-logo.png' alt='Storm'></div><button class='sp-ni' data-area='hoy'>${I.hoy}<span>Hoy</span></button><button class='sp-ni' data-area='particulares'>${I.particulares}<span>Agenda</span></button><button class='sp-ni' data-area='verano'>${I.verano}<span>Verano</span></button><button class='sp-ni' data-area='rentas'>${I.tienda}<span>Tienda</span></button><button class='sp-ni' data-area='notas'>${I.nota}<span>Notas</span>${bAv}</button><button class='sp-ni' data-area='dudas'>${I.duda}<span>Responder</span></button><div class='sp-yo'>${esc(auth.email)}<button data-salir>Salir</button></div></nav>`;
     const b = (k, t, ico, extra) => `<button class='sp-ni' data-area='${k}'${extra || ''}>${ico}<span>${t}</span></button>`;
     return `<nav class='sp-nav'><div class='sp-brand'><img src='/img/storm-logo.png' alt='Storm'></div>
       ${adm ? `<button class='sp-mas-pc' data-anotar>${I.mas2}<span>Anotar</span></button>` : ''}
@@ -340,13 +342,16 @@ main .pn{max-width:1440px}
       ${soloPart() ? '' : `${b('academias', 'Academias', I.anual, ' data-solo-cel')}
       ${ac}Academias</div>${b('anual', 'Academia Anual', I.anual, ' data-solo-pc')}${veranoVisible() ? b('verano', 'Academia de Verano', I.verano, ' data-solo-pc') : ''}${adultosVisible() ? b('adultos', 'Academia de Adultos', I.adultos, ' data-solo-pc') : ''}`}
       ${b('guia', 'Recursos', I.ficha, adm ? ' data-solo-pc' : '')}
-      ${adm ? `${ac}Recepción</div>${b('rentas', 'Tienda', I.tienda)}<button class='sp-ni' data-area='notas' data-solo-pc>${I.nota}<span>Notas</span>${bAv}</button>` : ''}
+      ${adm ? `${ac}Recepción</div>${b('rentas', 'Tienda', I.tienda)}<button class='sp-ni' data-area='notas' data-solo-pc>${I.nota}<span>Notas</span>${bAv}</button>${b('dudas', 'Responder', I.duda, ' data-solo-pc')}` : ''}
       ${adm ? b('plata', 'Plata', I.finanzas, ' data-solo-cel') : ''}
       ${adm ? `${ac}Plata</div>${b('finanzas', 'Este mes', I.finanzas, ' data-solo-pc')}${b('anio', 'Mi año', I.finanzas, ' data-solo-pc')}${b('sueldos', 'Sueldos', I.pago, ' data-solo-pc')}` : ''}
       <div class='sp-yo'>${esc(auth.email)}<button data-salir>Salir</button></div></nav>`;
   }
 
+  // Vista previa sin código (Isidora 11-12): ?demo=1 en *.storm-app.pages.dev abre solo Responder. Nunca en app.stormsurf.cl.
+  const DEMO = /\.storm-app\.pages\.dev$/.test(location.hostname) && (/[?&]demo=1/.test(location.search) || sessionStorage.getItem('storm-demo') === '1');
   function abrir(){
+    if(DEMO){ sessionStorage.setItem('storm-demo', '1'); root.innerHTML = `<div style='max-width:760px;margin:0 auto;padding:18px 14px 40px'><div data-a='dudas'></div></div>`; StormDudas.montar(root.querySelector('[data-a="dudas"]'), {email:'vista-previa', demo:'1'}); StormDudas.abrir(); return; }
     if(!auth) return login();
     root.innerHTML = `<div class='sp-app'><div class='sp-side'>${nav()}<div class='sp-cal'></div></div><div class='sp-main'>
       <div class='sp-top'><div><h1></h1><p></p></div><button class='st-ref sp-ref' data-actualizar aria-label='Actualizar' title='Actualizar'><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg></button><button class='sp-anot' data-anotar aria-label='Anotar gasto o ingreso' title='Anotar gasto o ingreso' hidden>${I.mas2}<span>Anotar</span></button><button class='sp-yo-cel' data-cuenta aria-label='Mi cuenta'>${esc((auth.email || '?')[0].toUpperCase())}</button><div class='sp-bus'><span>${I.lupa}</span><input id='sp-q' type='search' placeholder='Buscar alumno o cliente' autocomplete='off'><div class='sp-res' hidden></div></div></div>
@@ -356,10 +361,12 @@ main .pn{max-width:1440px}
       <div class='sp-area sp-panel' data-a='panel' hidden><div class='sp-pn'></div></div>
       <div class='sp-area' data-a='rentas' hidden></div>
       <div class='sp-area' data-a='notas' hidden></div>
+      <div class='sp-area' data-a='dudas' hidden></div>
     </div></div>`;
     StormEscuela.cargar(root.querySelector('.pn-escuela'), auth, salir);
     const pn = root.querySelector('.sp-pn'); StormPanel.montar(pn, auth);
     StormRN.montar(root.querySelector('[data-a="rentas"]'), root.querySelector('[data-a="notas"]'), auth, () => { const n = root.querySelector('.sp-nav'); if(n){ n.outerHTML = nav(); bindNav(); marcar(); } if(area === 'hoy') pintarHoy(); });
+    StormDudas.montar(root.querySelector('[data-a="dudas"]'), auth);
     let rnPedido = false;
     const rnCargar = () => { const E = StormEscuela.datos(); if(E && (E.rol === 'admin' || E.rol === 'recepcion')){ rnPedido = true; StormRN.cargar(); } };
     setInterval(() => { if(!rnPedido || ['rentas', 'notas', 'hoy'].includes(area)) rnCargar(); }, 60000);
@@ -393,7 +400,7 @@ main .pn{max-width:1440px}
   function marcar(){ root.querySelectorAll('.sp-nav [data-area]').forEach(b => b.classList.toggle('on', b.dataset.area === area || b.dataset.area === GRUPO[area])); root.querySelectorAll('.sp-anot').forEach(b => b.hidden = !esAdmin() || GRUPO[area] !== 'plata'); }
   function cuenta(){
     const w = document.createElement('div'); w.className = 'sp-mas';
-    w.innerHTML = `<div>${esAdmin() ? `<button data-ira='notas'>${I.nota}<span>Notas<small>Avisos para el equipo</small></span></button>` : ''}<button data-fuera>${sv("<path d='M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l5-5-5-5M15 12H4'/>")}<span>Salir<small>${esc(auth.email)}</small></span></button></div>`;
+    w.innerHTML = `<div>${esAdmin() ? `<button data-ira='notas'>${I.nota}<span>Notas<small>Avisos para el equipo</small></span></button><button data-ira='dudas'>${I.duda}<span>Responder<small>Respuestas para clientes y dudas de recepción</small></span></button>` : ''}<button data-fuera>${sv("<path d='M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l5-5-5-5M15 12H4'/>")}<span>Salir<small>${esc(auth.email)}</small></span></button></div>`;
     document.body.appendChild(w);
     const fa = w.querySelector('.sp-faut'); if(fa && StormPanel.autFicha) StormPanel.autFicha(fa, x.n);
     w.onclick = e => { const b = e.target.closest('button'); if(e.target === w || b) w.remove(); if(b && b.dataset.fuera !== undefined) salir(); if(b && b.dataset.ira) ir(b.dataset.ira); };
@@ -404,7 +411,7 @@ main .pn{max-width:1440px}
     if(a === 'verano' && !veranoVisible()) a = 'anual';
     if(a === 'adultos' && !adultosVisible()) a = 'anual';
     if(soloPart() && GRUPO[a] === 'academias') a = 'hoy';
-    if((a === 'rentas' || a === 'notas') && !esAdmin() && !esRecep()) a = 'hoy';
+    if((a === 'rentas' || a === 'notas' || a === 'dudas') && !esAdmin() && !esRecep()) a = 'hoy';
     if(esRecep() && !RECEP.includes(a)) a = 'particulares';
     if(a === 'rentas' || a === 'notas') StormRN.cargar();
     area = a; try{ sessionStorage.setItem('storm-area', a); }catch(_){}
@@ -425,6 +432,7 @@ main .pn{max-width:1440px}
     }
     if(a === 'hoy') pintarHoy();
     window.scrollTo(0, 0);
+    if(a === 'dudas') StormDudas.abrir();
   }
 
   // ---------- Anotar en 3 toques: monto, en qué, área ----------

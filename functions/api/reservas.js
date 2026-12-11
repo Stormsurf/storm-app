@@ -11,8 +11,10 @@
  *   CLAVE_WEB     La misma clave del Panel (CLAVE_WEB de los programas de las academias)
  *   CLAVE_CORREO  Clave del programa de correos de contacto@stormsurf.cl
  *   TAREA_CLAVE   Clave para la revisión automática
+ *   ANTHROPIC_API_KEY  Clave de Claude para el chat Dudas de la recepción
  */
 import { reintentarBoletas, boletasMes } from './pagar.js';
+import { responder, NO_ESTA } from '../lib/dudas.js';
 
 const TZ = 'America/Santiago';
 const MP_API = 'https://api.mercadopago.com';
@@ -1602,6 +1604,47 @@ async function notasAccion(env, q, d) {
   return { ok: true, hoy: t.fecha, admin: q.rol === 'admin', notas: await notasLista(env, q) };
 }
 
+// ---------- Responder (Isidora 6-12 y 11-12): IA que arma respuestas para clientes y responde dudas, solo con la web y los manuales ----------
+/** Lo que Responder puede revisar para armar la respuesta (Isidora 11-12): horas libres y clases reservadas. Solo lectura. */
+function herramientasResponder(env) {
+  return {
+    async disponibilidad(i) {
+      const personas = Math.max(1, Math.floor(Number(i.personas) || 1)), menores = Math.min(personas, Math.max(0, Math.floor(Number(i.menores_de_8) || 0)));
+      const r = await disponibilidad(env.DB, { personas, menores, ninos: menores, nivel: i.intermedio ? 'intermedio' : '' });
+      const dias = {}; Object.keys(r.dias).filter(f => (!i.desde || f >= i.desde) && (!i.hasta || f <= i.hasta)).slice(0, 21).forEach(f => dias[f + ' (' + diaSemanaNombre(f) + ')'] = r.dias[f]);
+      return { personas, valor_clase: r.cotizacion && r.cotizacion.precio, horas_libres: dias, nota: Object.keys(dias).length ? 'Días que no aparecen: no quedan horas libres para reservar online (el equipo igual puede revisar a mano).' : 'No hay horas libres online en esas fechas; el equipo puede revisar a mano.' };
+    },
+    async buscar_reserva(i) {
+      const t = String(i.texto || '').trim().toLowerCase(); if (t.length < 3) return { reservas: [], nota: 'Escribe al menos 3 letras.' };
+      const dig = t.replace(/\D/g, ''), desde = sumarDias(ahoraChile().fecha, -7);
+      const { results } = await env.DB.prepare("SELECT fecha, hora, personas, estado, medio, instructores, nombre, telefono FROM reservas WHERE fecha >= ? AND estado IN ('pagada', 'pendiente', 'revisar') AND (lower(nombre) LIKE ? " + (dig.length >= 6 ? 'OR replace(replace(telefono, \' \', \'\'), \'+\', \'\') LIKE ?' : '') + ") ORDER BY fecha, hora LIMIT 10")
+        .bind(...[desde, '%' + t + '%'].concat(dig.length >= 6 ? ['%' + dig + '%'] : [])).all();
+      return { reservas: results.map(r => ({ dia: r.fecha + ' (' + diaSemanaNombre(r.fecha) + ')', hora: r.hora, personas: r.personas, pagada: r.estado === 'pagada' && r.medio !== 'Por pagar', instructores: parseLista(r.instructores), nombre: r.nombre, telefono: r.telefono })) };
+    }
+  };
+}
+const diaSemanaNombre = f => ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'][new Date(f + 'T12:00:00Z').getUTCDay()];
+async function dudasAccion(env, q, d) {
+  if (!['admin', 'recepcion'].includes(q.rol)) throw err('Solo la recepción y los administradores usan Responder.');
+  if (!env.ANTHROPIC_API_KEY) throw err('Responder aún no está activo. Pídele a Isidora que lo active.');
+  const ms = (Array.isArray(d.mensajes) ? d.mensajes : []).slice(-12)
+    .map(x => ({ role: x.role === 'assistant' ? 'assistant' : 'user', content: String(x.content || '').trim().slice(0, 3000) }))
+    .filter(x => x.content);
+  while (ms.length && ms[0].role !== 'user') ms.shift();
+  if (!ms.length || ms[ms.length - 1].role !== 'user') throw err('Escribe tu duda.');
+  const t = ahoraChile(), modo = d.modo === 'cliente' ? 'cliente' : 'duda';
+  if (ms.length && modo === 'cliente') ms[0].content = 'Mensaje del cliente:\n' + ms[0].content.replace(/^Mensaje del cliente:\n/, '');
+  let respuesta;
+  try { respuesta = await responder(env.ANTHROPIC_API_KEY, modo, ms, t, modo === 'cliente' ? herramientasResponder(env) : null); }
+  catch (x) { console.error(x); throw err('No pude responder ahora. Intenta de nuevo en un momento.'); }
+  // Queda guardado lo que se pregunta: así Isidora sabe qué falta en el manual
+  try {
+    await env.DB.prepare("CREATE TABLE IF NOT EXISTS dudas (ms INTEGER NOT NULL, email TEXT NOT NULL DEFAULT '', pregunta TEXT NOT NULL, respuesta TEXT NOT NULL, sin_respuesta INTEGER NOT NULL DEFAULT 0, modo TEXT NOT NULL DEFAULT 'duda')").run();
+    await env.DB.prepare('INSERT INTO dudas (ms, email, pregunta, respuesta, sin_respuesta, modo) VALUES (?, ?, ?, ?, ?, ?)').bind(Date.now(), q.email, ms[ms.length - 1].content, respuesta, respuesta.includes(NO_ESTA) || /\n---\s*\n\s*Ojo:/.test(respuesta) ? 1 : 0, modo).run();
+  } catch (x) { console.error(x); }
+  return { ok: true, respuesta, noEsta: modo === 'duda' && respuesta.includes(NO_ESTA) };
+}
+
 // ---------- Link de pago (Isidora 24-11): un solo carro con productos de la tienda, rentas y clases sin pagar ----------
 // Se cobra con la pantalla Storm /pagar (solo Webpay). Desde 24-11 solo clases: tienda y rentas van por POS. Referencia LK-. Al pagarse, cada parte queda anotada en su área:
 // la tienda como venta, la renta con su forma de pago y la clase pagada en la Agenda. Así Finanzas suma cada cosa donde va.
@@ -2852,6 +2895,8 @@ export async function onRequest(context) {
     if (acc === 'resena') return json(await resenaGuardar(env, d, context));
     if (acc === 'renta-hoja') return json(await hojaPublica(env, d, false));
     if (acc === 'renta-aceptar') return json(await hojaPublica(env, d, true));
+    // Vista previa sin código (Isidora 11-12): solo Responder, solo donde está la variable RESPONDER_DEMO (nunca en producción).
+    if (acc === 'dudas' && d.demo === '1' && env.RESPONDER_DEMO === '1' && /\.storm-app\.pages\.dev$/.test(url.hostname)) return json(await dudasAccion(env, { email: 'vista-previa', rol: 'recepcion' }, d));
     const q = await quien(env, d);
     if (acc === 'fichas') return json(await fichasLeer(env, q, d));
     if (acc === 'ficha-vigente') return json(await fichaVigentePanel(env, q, d));
@@ -2869,6 +2914,7 @@ export async function onRequest(context) {
     if (acc === 'verano') return json(await veranoAccion(env, q, d));
     if (acc === 'tuu-control') { if (q.rol !== 'admin') throw err('Solo administradores.'); return json(Object.assign({ ok: true }, await tuuControl(env, /^\d{4}-\d{2}$/.test(String(d.mes || '')) ? d.mes : ahoraChile().fecha.slice(0, 7)))); }
     if (acc === 'notas') return json(await notasAccion(env, q, d));
+    if (acc === 'dudas') return json(await dudasAccion(env, q, d));
     if (q.rol !== 'admin' && !(q.rol === 'recepcion' && ['editar', 'cancelar', 'datos', 'manual', 'saldo', 'pack', 'cobrar-clases', 'ayudante'].includes(acc))) throw err('Solo un administrador puede hacer esto.');
     if (acc === 'finanzas-mes') return json(await finanzasMes(env, d));
     if (acc === 'tuu-mes') return json(await tuuMes(env, /^\d{4}-\d{2}$/.test(String(d.mes || '')) ? d.mes : ahoraChile().fecha.slice(0, 7), d.forzar));
