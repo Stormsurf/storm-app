@@ -636,6 +636,7 @@
       <p class='pn-vh'>Sueldos</p><div class='pn-gmov'>${v.sueldos ? fila('Isidora y Diego', v.sueldos, '−') : `<p class='pn-empty'>Aún no están.</p>`}</div></div>`; };
   // Página aparte con el detalle del Verano (crecerá: sueldos, comida, etc.)
   let VERANO_FIN = null;
+  const VER_ABIERTAS = new Set(); // Isidora (12-12): cada sección del Verano cerrada, muestra su total; la flecha la abre
   function abrirVeranoDetalle(){
     const v = VERANO_FIN; if(!v) return;
     const pg = document.createElement('div'); pg.className = 'pn-pg';
@@ -807,7 +808,8 @@
       <div class='pn-stat pn-stat--main${f.balance<0?' pn-fneg':''}'><small>Balance del mes</small><b>${f.balance<0?'−':''}${clp(Math.abs(f.balance))}</b><em>ingresos − gastos</em></div>
     </div>
     ${(() => {
-      const L = x => `<div><span>${esc(String(x.detalle).replace(/(\d+,\d)\d+%/, '$1%'))}</span><b>${x.txt ? esc(x.txt) : (x.neg?'−':'')+clp(x.monto)}</b></div>` + (x.items && x.items.length ? x.items.map(y => `<div class='pn-fsub2'><span>${esc(y.detalle)}</span><b>−${clp(y.monto)}</b>${y.fila ? `<button data-vdel='${y.fila}' aria-label='Borrar'>×</button>` : ''}</div>`).join('') : '');
+      const L = x => { const k = x.vsec && x.items && x.items.length ? x.vsec : '', ab = k && VER_ABIERTAS.has(k);
+        return `<div${k ? ` class='pn-vsec${ab?' on':''}' data-vsec='${esc(k)}' role='button' tabindex='0' aria-expanded='${ab}'` : ''}><span>${k ? `<i class='pn-vflecha'>›</i>` : ''}${esc(String(x.detalle).replace(/(\d+,\d)\d+%/, '$1%'))}</span><b>${x.txt ? esc(x.txt) : (x.neg?'−':'')+clp(x.monto)}</b></div>` + ((!k || ab) && x.items && x.items.length ? x.items.map(y => `<div class='pn-fsub2'><span>${esc(y.detalle)}</span><b>−${clp(y.monto)}</b>${y.fila ? `<button data-vdel='${y.fila}' aria-label='Borrar'>×</button>` : ''}</div>`).join('') : ''); };
       const sec = (tit, total, lineas, neg) => `<div class='pn-fsec'><div class='pn-fsh'><b>${tit}</b><b class='${neg?'':'pn-fin'}'>${neg && total?'−':''}${clp(total)}</b></div>${lineas.map(x => L(Object.assign({neg}, x))).join('')}</div>`;
       const tot = (t, tit) => `<div class='pn-ftot${t<0?' neg':''}'><b>${tit||'Total'}</b><b>${t<0?'−':''}${clp(Math.abs(t))}</b></div>`;
       const card = a => { const t = a.ingresos - a.gastos, Ls = a.lineas || {ingresos: [], gastos: []};
@@ -818,7 +820,7 @@
         if (a.area === 'Surfshop' && a.inversion != null) { const queda = a.inversion - t; h += `<div class='pn-fsec'><div><span>Inversión acumulada (meses anteriores)</span><b>−${clp(a.inversion)}</b></div><div class='pn-fsh'><b>Queda por recuperar</b><b>${queda>0?'−':''}${clp(Math.abs(queda))}</b></div></div>`; }
         return h + `</div>`; };
       const verano = () => { const v = f.verano; if(!v) return ''; VERANO_FIN = v;
-        const mesH = m => { const d = m.detalle || {}, arr = d.arriendos || 0, ing = [{detalle:'Inscripciones', monto:m.ingresos - arr}, {detalle:'Arriendos', monto:arr}].filter(x=>x.monto), gas = veranoSecciones(m).map(x => ({detalle:x.sec, monto:x.monto, txt: x.aun ? 'aún no' : '', items:x.items}));
+        const mesH = m => { const d = m.detalle || {}, arr = d.arriendos || 0, ing = [{detalle:'Inscripciones', monto:m.ingresos - arr}, {detalle:'Arriendos', monto:arr}].filter(x=>x.monto), gas = veranoSecciones(m).map(x => ({detalle:x.sec, monto:x.monto, txt: x.aun ? 'aún no' : '', items:x.items, vsec: m.mes + '|' + x.sec}));
           return `<h4 class='pn-fmesv'>${esc(cap(m.mes))}${m.ninos?` <small>${m.ninos} niños</small>`:''}</h4>` + sec('Ingresos', m.ingresos, ing) + sec('Gastos', m.gastos, gas, true) + tot(m.deja, 'Total ' + esc(cap(m.mes).split(' ')[0].toLowerCase())); };
         return `<div class='pn-card pn-fres pn-vdet' role='button' tabindex='0' data-verdet><h3>Academia de Verano ${v.anio}</h3>${v.meses.map(mesH).join('')}${tot(v.deja, 'Total temporada')}<span class='pn-vver'>Ver detalle</span></div>`; };
       const orden = ['Escuela','Rentas','Anual','Verano','Adultos','Surfshop','Casa','Revisar'];
@@ -872,6 +874,7 @@
         () => { fBorrando = 0; fBorrados = []; cargarFinanzas(); });
       fBorrando++;
     });
+    pane.querySelectorAll('[data-vsec]').forEach(b => b.onclick = e => { e.stopPropagation(); const k = b.dataset.vsec; VER_ABIERTAS.has(k) ? VER_ABIERTAS.delete(k) : VER_ABIERTAS.add(k); pintarFinanzas(); });
     // Isidora (12-12): borrar un gasto del Verano desde su tarjeta (igual que la × de Casa Storm: toca × y luego ¿Borrar?).
     pane.querySelectorAll('[data-vdel]').forEach(b => b.onclick = e => {
       e.stopPropagation();

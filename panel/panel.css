@@ -465,3 +465,4 @@ button.pn-chip{border:0;font:inherit;font-size:1.35rem;color:inherit;cursor:poin
 .pn-grrow{display:flex;align-items:center;gap:6px;border-bottom:1px solid var(--line)}.pn-grrow .pn-fij{flex:1;border-bottom:0}
 .pn-grdel{border:0;background:none;font:inherit;font-size:1.5rem;opacity:.45;cursor:pointer;padding:0 4px;color:inherit}
 .pn-grdel.ask{font-size:1.15rem;opacity:1;color:var(--warn);font-weight:600}
+.pn-vsec{cursor:pointer}.pn-vflecha{display:inline-block;font-style:normal;width:16px;margin-right:4px;transition:transform .15s;font-weight:700;opacity:.6}.pn-vsec.on .pn-vflecha{transform:rotate(90deg)}
