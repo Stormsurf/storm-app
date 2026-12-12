@@ -1,7 +1,7 @@
 /* Checklist del día de la recepción (Isidora 11-12): las tareas del Checklist del día impreso.
    Se marca en el celular y se reinicia solo cada día (se guarda en este equipo). */
 (() => {
-  // Mismas tareas del Checklist del día impreso (Isidora 11-12: más completo). Las de lycras solo en Verano (enero y febrero).
+  // Tareas del Checklist del día impreso (Isidora 11-12: más completo; 12-12: sin las de instructores, que son constantes; dispensador solo lunes; muffins solo jueves). Las de lycras solo en Verano (enero y febrero).
   const VER = [0, 1].includes(new Date().getMonth()) || /[?&]verano=1/.test(location.search), DIA = +((location.search.match(/[?&]dia=(\d)/) || [])[1] ?? new Date().getDay()); // 0 domingo … 4 jueves
   // Verano (Isidora 12-12): colación de la academia. Domingo a jueves jamón y queso; el jueves, muffins o donuts para el viernes.
   const JAMON = VER && DIA <= 4, MUFFIN = VER && DIA === 4;
@@ -20,12 +20,10 @@
     ].filter(Boolean)],
     ['Durante el día', [
       'Celular de Storm atendido (WhatsApp, llamadas e Instagram)',
-      'Instructor en la escuela 15 min antes de cada clase',
-      'Antes de entrar al agua, cada instructor sabe si da otra clase',
       'Fichas listas antes de entrar al agua',
       'Rentas: hoja firmada y explicación de seguridad',
       'Baño revisado y oficina, deck y ducha barridos a mediodía',
-      'Dispensador de agua cargado · quedan 2+ bidones llenos',
+      DIA === 1 && 'Dispensador de agua cargado · quedan 2+ bidones llenos',
       VER && 'Lycras colgadas, secándose por el lado del color',
       'Tienda ordenada y sin polvo',
       JAMON && 'Jamón y queso descongelados (si no, bájalos al refrigerador)',
