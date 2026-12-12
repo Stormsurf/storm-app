@@ -457,3 +457,11 @@ button.pn-chip{border:0;font:inherit;font-size:1.35rem;color:inherit;cursor:poin
 .pn-vfa{justify-content:flex-start;margin-top:5px}
 .pn-vfa:empty{display:none}
 @media (max-width:600px){.pn-vfa{flex-direction:row;align-items:center}.pn-vsm small{min-width:64px}}
+
+/* 12-12 · × para borrar gastos del Verano (tarjeta) y gastos grandes, igual que Casa Storm */
+.pn-fsec .pn-fsub2 span{flex:1}
+.pn-fsec .pn-fsub2 button{border:0;background:none;font:inherit;font-size:1.4rem;opacity:.45;cursor:pointer;padding:0 4px;color:inherit}
+.pn-fsec .pn-fsub2 button.ask{font-size:1.1rem;opacity:1;color:var(--warn);font-weight:600}
+.pn-grrow{display:flex;align-items:center;gap:6px;border-bottom:1px solid var(--line)}.pn-grrow .pn-fij{flex:1;border-bottom:0}
+.pn-grdel{border:0;background:none;font:inherit;font-size:1.5rem;opacity:.45;cursor:pointer;padding:0 4px;color:inherit}
+.pn-grdel.ask{font-size:1.15rem;opacity:1;color:var(--warn);font-weight:600}
