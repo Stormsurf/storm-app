@@ -209,6 +209,7 @@
 .mc-pm__terms{margin-top:16px;font-size:1.35rem}
 .mc-pm__tot{position:sticky;bottom:calc(-22px - env(safe-area-inset-bottom));background:#fff;padding-bottom:12px;margin-left:-4px;margin-right:-4px}
 .mc-pm__tot .mc-go{background:var(--aa)}
+.mc-pm__abono{display:flex;justify-content:space-between;align-items:center;margin:14px 0 4px;padding:10px 12px;border-radius:12px;background:#EAF5EC;color:#2E6B3A;font-size:14px}
 .mc-res.mc-res--q i{background:rgba(59,38,16,.1)}
 .mc-sheet{--aa:#61A1C8;--aa-dk:#2d6e94;--aa-soft:#E6F1F8;--ink:#2C2C2B;--line:rgba(44,44,43,.12);color:var(--ink);position:fixed;inset:0;z-index:80;background:rgba(22,56,76,.45);display:flex;align-items:flex-end;justify-content:center}
 .mc-sheet[hidden]{display:none}
@@ -416,7 +417,7 @@ body:has(.mc-hero--login) .ap-top{display:none}
       'mis-clases': {ok:true, aviso:1, informes:[], extrasPend:[], alumnos:[
         {alumno:'Martina Soto', grupo:'Iniciante', plan:'Básico', mes:'noviembre 2026', clases:[], pagado:80000, dias:'jueves', futuro:false, beca:null},
         {alumno:'Tomás Soto', grupo:'Progress', plan:'Medio', mes:'noviembre 2026', clases:[], pagado:120000, dias:'domingo y lunes (surfskate)', futuro:false, beca:null}]},
-      'opciones-pago': {ok:true, maxDesc:0.25, extra:20000, meses:[{mes:'diciembre 2026', yoga:0, clases, planes:{
+      'opciones-pago': {ok:true, abono:48000, maxDesc:0.25, extra:20000, meses:[{mes:'diciembre 2026', yoga:0, clases, planes:{
         'Básico|jueves': pl(60000, ['jueves'], {surf:20000}, {surf:1}, true), 'Básico|domingo': pl(40000, ['domingo'], {surf:20000}, {surf:1}, true),
         'Medio|jueves': pl(80000, ['jueves','lunes'], {surf:20000, surfskate:10000}, {surf:1}, true), 'Medio|domingo': pl(60000, ['domingo','lunes'], {surf:20000, surfskate:10000}, {surf:1}, true),
         'Plus': pl(123000, ['jueves','domingo','vacaciones'], {surf:12000}, {}, false), 'Full': pl(140000, ['jueves','domingo','lunes','vacaciones'], {surf:8000, surfskate:4000}, {}, false),
@@ -1118,7 +1119,10 @@ body:has(.mc-hero--login) .ap-top{display:none}
         if(!S.some(s => s.on)) h += `<p class='mc-duda__nota'>${S.length && S.every(s => s.nuevo || pagado(s.nombre, mes)) ? 'Ya está todo pagado en ' + esc(mn.toLowerCase()) + '. ' : ''}Marca a quién quieres pagarle el mes.</p>`;
         h += `<button type='button' class='mc-pm__add' data-add>+ Agregar otro alumno</button>`;
         h += `<label class='mc-pm__in mc-pm__terms'><input type='checkbox' data-terms ${sh.dataset.terms ? 'checked' : ''}><span>Acepto los <a href='${TERMINOS}' target='_blank' rel='noopener'>términos y la exención de responsabilidad</a> de la Academia Anual.</span></label>`;
-        const total = S.reduce((t, s) => t + valor(s), 0);
+        const bruto = S.reduce((t, s) => t + valor(s), 0);
+        // Abono a favor de la familia (pestaña Abonos de la planilla): el programa lo descuenta igual al cobrar.
+        const abono = bruto > 0 ? Math.min((OPC && OPC.abono) || 0, Math.max(0, bruto - 1000)) : 0, total = bruto - abono;
+        if(abono) h += `<div class='mc-pm__abono'><span>Abono a favor</span><b>−${clp(abono)}</b></div>`;
         h += `<p class='mc-duda__err' data-err hidden></p><div class='mc-vac__tot mc-pm__tot'><span>Total<b>${clp(total)}</b></span><button type='button' class='mc-go' data-pagar ${total > 0 ? '' : 'disabled'}>Pagar</button></div>
           <p class='mc-note' style='text-align:left;margin-top:10px'>Pagas con tarjeta (Webpay) y vuelves a Mi clase.</p>`;
         const top = sh.firstElementChild.scrollTop;
