@@ -2,7 +2,9 @@
    Se marca en el celular y se reinicia solo cada día (se guarda en este equipo). */
 (() => {
   // Mismas tareas del Checklist del día impreso (Isidora 11-12: más completo). Las de lycras solo en Verano (enero y febrero).
-  const VER = [0, 1].includes(new Date().getMonth());
+  const VER = [0, 1].includes(new Date().getMonth()) || /[?&]verano=1/.test(location.search), DIA = +((location.search.match(/[?&]dia=(\d)/) || [])[1] ?? new Date().getDay()); // 0 domingo … 4 jueves
+  // Verano (Isidora 12-12): colación de la academia. Domingo a jueves jamón y queso; el jueves, muffins o donuts para el viernes.
+  const JAMON = VER && DIA <= 4, MUFFIN = VER && DIA === 4;
   const GR = [
     ['Al abrir', [
       'Llegué a la hora',
@@ -25,7 +27,9 @@
       'Baño revisado y oficina, deck y ducha barridos a mediodía',
       'Dispensador de agua cargado · quedan 2+ bidones llenos',
       VER && 'Lycras colgadas, secándose por el lado del color',
-      'Tienda ordenada y sin polvo'
+      'Tienda ordenada y sin polvo',
+      JAMON && 'Jamón y queso descongelados (si no, bájalos al refrigerador)',
+      MUFFIN && 'Muffins o donuts del viernes: bájalos hoy al refrigerador'
     ].filter(Boolean)],
     ['Al cerrar', [
       'Todas las clases de hoy con su pago anotado',
