@@ -636,6 +636,8 @@
       <p class='pn-vh'>Sueldos</p><div class='pn-gmov'>${v.sueldos ? fila('Isidora y Diego', v.sueldos, '−') : `<p class='pn-empty'>Aún no están.</p>`}</div></div>`; };
   // Página aparte con el detalle del Verano (crecerá: sueldos, comida, etc.)
   let VERANO_FIN = null;
+  const AREA_ABIERTAS = new Set(); // Isidora (12-12): cada sección de Plata cerrada con su total; la flecha › la abre
+  const abreH = (k, tit, total, neg) => `<h3 class='pn-ahead${AREA_ABIERTAS.has(k)?' on':''}' data-areaab='${esc(k)}' role='button' tabindex='0' aria-expanded='${AREA_ABIERTAS.has(k)}'><span><i class='pn-vflecha'>›</i>${tit}</span><b class='${neg?'pn-aneg':''}'>${total}</b></h3>`;
   const VER_ABIERTAS = new Set(); // Isidora (12-12): cada sección del Verano cerrada, muestra su total; la flecha la abre
   function abrirVeranoDetalle(){
     const v = VERANO_FIN; if(!v) return;
@@ -813,7 +815,8 @@
       const sec = (tit, total, lineas, neg) => `<div class='pn-fsec'><div class='pn-fsh'><b>${tit}</b><b class='${neg?'':'pn-fin'}'>${neg && total?'−':''}${clp(total)}</b></div>${lineas.map(x => L(Object.assign({neg}, x))).join('')}</div>`;
       const tot = (t, tit) => `<div class='pn-ftot${t<0?' neg':''}'><b>${tit||'Total'}</b><b>${t<0?'−':''}${clp(Math.abs(t))}</b></div>`;
       const card = a => { const t = a.ingresos - a.gastos, Ls = a.lineas || {ingresos: [], gastos: []};
-        let h = `<div class='pn-card pn-fres'><h3>${esc(AREA_TXT[a.area]||a.area)}</h3>`;
+        let h = `<div class='pn-card pn-fres'>` + abreH('a:' + a.area, esc(AREA_TXT[a.area]||a.area), (t<0?'−':'') + clp(Math.abs(t)), t<0);
+        if (!AREA_ABIERTAS.has('a:' + a.area)) return h + `</div>`;
         if (a.area !== 'Casa') h += sec('Ingresos', a.ingresos, Ls.ingresos);
         if (a.gastos || a.area === 'Casa' || a.area === 'Escuela') h += sec('Gastos', a.gastos, Ls.gastos, true);
         h += tot(t, a.area === 'Casa' ? 'Total gastos' : 'Total');
@@ -822,17 +825,19 @@
       const verano = () => { const v = f.verano; if(!v) return ''; VERANO_FIN = v;
         const mesH = m => { const d = m.detalle || {}, arr = d.arriendos || 0, ing = [{detalle:'Inscripciones', monto:m.ingresos - arr}, {detalle:'Arriendos', monto:arr}].filter(x=>x.monto), gas = veranoSecciones(m).map(x => ({detalle:x.sec, monto:x.monto, txt: x.aun ? 'aún no' : '', items:x.items, vsec: m.mes + '|' + x.sec}));
           return `<h4 class='pn-fmesv'>${esc(cap(m.mes))}${m.ninos?` <small>${m.ninos} niños</small>`:''}</h4>` + sec('Ingresos', m.ingresos, ing) + sec('Gastos', m.gastos, gas, true) + tot(m.deja, 'Total ' + esc(cap(m.mes).split(' ')[0].toLowerCase())); };
-        return `<div class='pn-card pn-fres pn-vdet' role='button' tabindex='0' data-verdet><h3>Academia de Verano ${v.anio}</h3>${v.meses.map(mesH).join('')}${tot(v.deja, 'Total temporada')}<span class='pn-vver'>Ver detalle</span></div>`; };
+        const hv = abreH('a:Verano', 'Academia de Verano ' + esc(String(v.anio)), (v.deja<0?'−':'') + clp(Math.abs(v.deja)), v.deja<0);
+        if (!AREA_ABIERTAS.has('a:Verano')) return `<div class='pn-card pn-fres'>${hv}</div>`;
+        return `<div class='pn-card pn-fres'>${hv}${v.meses.map(mesH).join('')}${tot(v.deja, 'Total temporada')}<span class='pn-vver pn-vdet' role='button' tabindex='0' data-verdet>Ver detalle</span></div>`; };
       const orden = ['Escuela','Rentas','Anual','Verano','Adultos','Surfshop','Casa','Revisar'];
       return orden.map(k => k === 'Verano' ? verano() : (f.areas.find(a => a.area === k) ? card(f.areas.find(a => a.area === k)) : '')).join('');
     })()}
     <h2 class='pn-fh2'>Gastos que vas sumando</h2>
     ${(() => { const fila = m => `<div><span>${esc(m.detalle)}${m.corr && m.corr!==m.mes ? ' · '+esc(cap(m.corr)) : ''} · ${esc(corta(m.fecha))}</span><b class='${/^ingreso/i.test(m.tipo)?'pn-fin':''}'>${/^ingreso/i.test(m.tipo)?'+':'−'}${clp(m.monto)}</b>${m.enviando ? `<i class='pn-spin' title='Guardando'></i>` : `<button data-fdel='${m.fila}' aria-label='Borrar'>×</button>`}</div>`;
-      const grupo = (titulo, lista, vacio) => { const g = lista.reduce((t,m)=>t+(/^ingreso/i.test(m.tipo)?0:m.monto),0), i = lista.reduce((t,m)=>t+(/^ingreso/i.test(m.tipo)?m.monto:0),0); return `<div class='pn-card'><h3>${titulo}<span class='pn-count'>${g||!i ? clp(g) : '+'+clp(i)}</span></h3>${lista.length ? `<div class='pn-gmov'>${lista.map(fila).join('')}</div>` : `<p class='pn-empty'>${vacio}</p>`}</div>`; };
+      const grupo = (titulo, lista, vacio) => { const g = lista.reduce((t,m)=>t+(/^ingreso/i.test(m.tipo)?0:m.monto),0), i = lista.reduce((t,m)=>t+(/^ingreso/i.test(m.tipo)?m.monto:0),0); const k = 'g:' + titulo; return `<div class='pn-card'>${abreH(k, titulo, g||!i ? '−' + clp(g) : '+'+clp(i))}${!AREA_ABIERTAS.has(k) ? '' : lista.length ? `<div class='pn-gmov'>${lista.map(fila).join('')}</div>` : `<p class='pn-empty'>${vacio}</p>`}</div>`; };
       const casa = f.movs.filter(m => m.area === 'Casa'), ver = f.movs.filter(m => m.area === 'Verano'), otros = f.movs.filter(m => m.area !== 'Casa' && m.area !== 'Verano');
-      return grupo('Casa Storm', casa, 'Aún no sumas gastos de Casa Storm este mes.') + `<div class='pn-card pn-ffij'><h3>Gastos fijos<span class='pn-count'>${f.fijos.filter(x=>x.pagado).length} de ${f.fijos.length} pagados</span></h3>
-      ${f.fijos.map(x => `<button class='pn-fij${x.pagado?' on':''}' data-fij='${esc(x.detalle)}'><i>${x.pagado?'✓':''}</i><span><b>${esc(x.detalle)}</b><small>${x.pagado?'Pagado el '+esc(corta(x.pagado)):'Por pagar'}</small></span><em>${clp(x.monto)}</em></button>`).join('')}
-      <p class='pn-sub' style='margin-top:8px'>Tócalo cuando lo pagues. Quedan por pagar ${clp(f.fijos.filter(x=>!x.pagado).reduce((t,x)=>t+x.monto,0))}. Los montos se cambian en la pestaña Fijos de la planilla.</p></div>`
+      return grupo('Casa Storm', casa, 'Aún no sumas gastos de Casa Storm este mes.') + `<div class='pn-card pn-ffij'>${abreH('fijos', 'Gastos fijos', f.fijos.filter(x=>x.pagado).length + ' de ' + f.fijos.length + ' pagados')}
+      ${!AREA_ABIERTAS.has('fijos') ? '' : f.fijos.map(x => `<button class='pn-fij${x.pagado?' on':''}' data-fij='${esc(x.detalle)}'><i>${x.pagado?'✓':''}</i><span><b>${esc(x.detalle)}</b><small>${x.pagado?'Pagado el '+esc(corta(x.pagado)):'Por pagar'}</small></span><em>${clp(x.monto)}</em></button>`).join('') + `
+      <p class='pn-sub' style='margin-top:8px'>Tócalo cuando lo pagues. Quedan por pagar ${clp(f.fijos.filter(x=>!x.pagado).reduce((t,x)=>t+x.monto,0))}. Los montos se cambian en la pestaña Fijos de la planilla.</p>`}</div>`
         + grupo('Academia de Verano', ver, 'Aún no sumas gastos del Verano este mes.') + [...new Set(otros.map(m => m.area))].map(ar => grupo(esc(AREA_TXT[ar]||ar), otros.filter(m => m.area === ar), '')).join(''); })()}
     ${f.planilla ? `<p class='pn-note'><a class='pn-link' href='${esc(f.planilla)}' target='_blank' rel='noopener'>Abrir la planilla Finanzas Storm</a></p>` : ''}`;
     pane.innerHTML = h;
@@ -874,6 +879,7 @@
         () => { fBorrando = 0; fBorrados = []; cargarFinanzas(); });
       fBorrando++;
     });
+    pane.querySelectorAll('[data-areaab]').forEach(b => b.onclick = () => { const k = b.dataset.areaab; AREA_ABIERTAS.has(k) ? AREA_ABIERTAS.delete(k) : AREA_ABIERTAS.add(k); pintarFinanzas(); });
     pane.querySelectorAll('[data-vsec]').forEach(b => b.onclick = e => { e.stopPropagation(); const k = b.dataset.vsec; VER_ABIERTAS.has(k) ? VER_ABIERTAS.delete(k) : VER_ABIERTAS.add(k); pintarFinanzas(); });
     // Isidora (12-12): borrar un gasto del Verano desde su tarjeta (igual que la × de Casa Storm: toca × y luego ¿Borrar?).
     pane.querySelectorAll('[data-vdel]').forEach(b => b.onclick = e => {

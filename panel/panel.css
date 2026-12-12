@@ -466,3 +466,5 @@ button.pn-chip{border:0;font:inherit;font-size:1.35rem;color:inherit;cursor:poin
 .pn-grdel{border:0;background:none;font:inherit;font-size:1.5rem;opacity:.45;cursor:pointer;padding:0 4px;color:inherit}
 .pn-grdel.ask{font-size:1.15rem;opacity:1;color:var(--warn);font-weight:600}
 .pn-vsec{cursor:pointer}.pn-vflecha{display:inline-block;font-style:normal;width:16px;margin-right:4px;transition:transform .15s;font-weight:700;opacity:.6}.pn-vsec.on .pn-vflecha{transform:rotate(90deg)}
+.pn-ahead{display:flex;align-items:center;justify-content:space-between;gap:10px;cursor:pointer;margin-bottom:0!important}.pn-ahead span{flex:1}.pn-ahead b{flex:none;font-size:1.5rem}.pn-ahead b.pn-aneg{color:var(--warn)}
+.pn-ahead .pn-vflecha{width:18px}.pn-ahead.on .pn-vflecha{transform:rotate(90deg)}.pn-ahead.on{margin-bottom:8px!important}
