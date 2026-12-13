@@ -900,16 +900,40 @@
     });
   }
   // ---------- Mi año: saldo real de partida + balance de cada mes ----------
-  let ANIO = null, CAJA = null, ADEL = null;
+  let ANIO = null, CAJA = null, ADEL = null, anioEscrito = 0;
+  // Isidora (13-12): "anoto y no se guarda". Sí se guardaba, pero una lectura más vieja de la planilla llegaba después y lo tapaba,
+  // y si estaba escribiendo no se repintaba. Ahora lo que está en la cola del teléfono se pone siempre encima de lo que llega,
+  // y una lectura que partió antes de la última escritura no pisa lo nuevo.
+  const grKey = g => String(g.detalle).trim() + '|' + (+g.monto);
+  function conCola(d){
+    if(!d) return d;
+    if((d.grandes || []).some(g => !g.fila)) d = Object.assign({}, d, {grandes: d.grandes.filter(g => g.fila)}); // sin los que ya estaban puestos encima
+    const ops = colaLeer().filter(x => x.body && x.body.accion === 'anio' && x.body.grande).map(x => x.body);
+    d = Object.assign({}, d); let L = (d.grandes || []).map(g => Object.assign({}, g));
+    const pend = {};
+    ops.forEach(o => {
+      if(o.grande === 'nuevo'){ const k = grKey(o); pend[k] = pend[k] || {o, quiere: +o.antes || 0}; pend[k].quiere++; }
+      else if(o.grande === 'borrar') L = L.filter(g => !(g.fila === +o.fila && grKey(g) === grKey(o)));
+      else if(o.grande === 'pagar'){ const g = L.find(x => x.fila === +o.fila); if(g) g.pagado = o.pagado ? (g.pagado || hoyChile()) : ''; }
+    });
+    Object.keys(pend).forEach(k => { const {o, quiere} = pend[k]; let hay = L.filter(g => g.fila && grKey(g) === k).length;
+      for(; hay < quiere; hay++) L.push({fila: 0, detalle: String(o.detalle).trim(), monto: +o.monto, mes: o.mes || '', pagado: ''}); });
+    d.grandes = L; const antes = d.porPagar || 0;
+    d.porPagar = L.filter(g => !g.pagado).reduce((t, g) => t + g.monto, 0);
+    if(d.libre != null) d.libre -= d.porPagar - antes;
+    return d;
+  }
   async function cargarAnio(extra){
     const pane = app.querySelector("[data-pane='anio']"); if(!pane) return;
-    if(!ANIO && !extra){ ANIO = cacheLeer('anio'); if(ANIO) pintarAnio(); }
+    if(!ANIO && !extra){ ANIO = conCola(cacheLeer('anio')); if(ANIO) pintarAnio(); }
     if(!ANIO) pane.innerHTML = `${SK(1)}${SK(1)}`;
-    let listo = false;
-    if(!extra) rapidaPrimero('anio', 'anio', () => listo, d => { if(escribiendo(pane)) return; ANIO = d; pintarAnio(); });
+    let listo = false; const inicio = Date.now();
+    if(!extra) rapidaPrimero('anio', 'anio', () => listo || anioEscrito > inicio, d => { ANIO = conCola(d); pintarAnio(); });
     if(!extra) postTuu({accion:'caja'}).then(d => { CAJA = d.verano; ADEL = d.adelantos || []; if(ANIO && !escribiendo(pane)) pintarAnio(); }).catch(() => {});
     if(!extra) veranoCaja(pane);
-    try{ const d = await post(Object.assign({}, auth, {accion:'anio'}, extra || {})); listo = true; const igual = ANIO && JSON.stringify(ANIO) === JSON.stringify(d); ANIO = d; cacheGuardar('anio', d); if(!igual && (extra || !escribiendo(pane))) pintarAnio(); }
+    try{ const d = await post(Object.assign({}, auth, {accion:'anio'}, extra || {})); listo = true;
+      if(anioEscrito > inicio) return; // ya llegó algo más nuevo (se anotó algo mientras esto cargaba)
+      anioEscrito = Date.now(); cacheGuardar('anio', d); const n = conCola(d), igual = ANIO && JSON.stringify(ANIO) === JSON.stringify(n); ANIO = n; if(!igual) pintarAnio(); }
     catch(x){ falloCarga(pane, 'Mi año', () => cargarAnio(extra), x); }
   }
   // Plata del Verano (Isidora 30-11): está aparte de la cuenta de Storm (Mercado Pago de Isidora y efectivo). Solo para no olvidarla.
@@ -943,6 +967,14 @@
   function bindCaja(){}
   function pintarAnio(){
     const pane = app.querySelector("[data-pane='anio']"); if(!pane || !ANIO) return;
+    // Repintar sin borrar lo que se está escribiendo (antes no se repintaba y lo anotado no aparecía).
+    const vals = {}, act = document.activeElement, foco = act && pane.contains(act) && act.id ? act.id : '';
+    pane.querySelectorAll('input[id]').forEach(i => { if(i.value) vals[i.id] = i.value; });
+    pintarAnio0(pane);
+    Object.keys(vals).forEach(k => { const i = pane.querySelector('#' + k); if(i && !i.value) i.value = vals[k]; });
+    if(foco){ const i = pane.querySelector('#' + foco); if(i) i.focus(); }
+  }
+  function pintarAnio0(pane){
     const a = Object.assign({}, ANIO), neg = n => (n<0?'−':'') + clp(Math.abs(n));
     // Isidora (30-11): el saldo de partida es plata de Storm, no del Verano. El Fondo de Verano parte recién al cerrar febrero.
     if(a.fondo && !a.fondo.desdeFebrero){ a.fondo = null; a.meses = (a.meses || []).map(m => Object.assign({}, m, {aporte: 0, conFondo: m.balance})); }
@@ -1010,7 +1042,7 @@
   }
   function anioFondo(extra, que){
     enFondo(Object.assign({}, auth, {accion:'anio'}, extra), que,
-      d => { if(pendientes()) return; ANIO = d; cacheGuardar('anio', d); const p = app.querySelector("[data-pane='anio']"); if(!escribiendo(p)) pintarAnio(); },
+      d => { anioEscrito = Date.now(); cacheGuardar('anio', d); ANIO = conCola(d); pintarAnio(); },
       () => cargarAnio());
   }
   function bindAnio(pane){
@@ -1026,24 +1058,23 @@
       const detalle = pane.querySelector('#pn-grdet').value.trim(), monto = +String(pane.querySelector('#pn-grmonto').value).replace(/\D/g, ''), mes = pane.querySelector('#pn-grmes').value.trim();
       if(!detalle) return pane.querySelector('#pn-grdet').focus();
       if(!monto) return pane.querySelector('#pn-grmonto').focus();
-      // Al tiro en pantalla; la planilla lo anota por detrás.
-      ANIO.grandes = (ANIO.grandes || []).concat({fila: 0, detalle, monto, mes: mes || '', pagado: ''}); ANIO.porPagar = (ANIO.porPagar || 0) + monto; if(ANIO.libre != null) ANIO.libre -= monto;
-      pintarAnio(); anioFondo({grande:'nuevo', detalle, monto, mes}, 'el gasto grande');
+      // Al tiro en pantalla; la planilla lo anota por detrás. "antes" = cuántos iguales había, para no mostrarlo dos veces.
+      const antes = (ANIO.grandes || []).filter(g => g.fila && grKey(g) === grKey({detalle, monto})).length;
+      ['#pn-grdet', '#pn-grmonto', '#pn-grmes'].forEach(q => { const i = pane.querySelector(q); i.value = ''; i.blur(); });
+      anioFondo({grande:'nuevo', detalle, monto, mes, antes}, 'el gasto grande'); ANIO = conCola(ANIO); pintarAnio();
     };
     pane.querySelectorAll('[data-gr]').forEach(b => b.onclick = () => {
       const g = (ANIO.grandes || []).find(x => x.fila === +b.dataset.gr); if(!g || !g.fila) return;
       // Isidora (30-11): marcarlo pagado lo suma como gasto del mes: se confirma antes (un toque sin querer sumaba $1.398.315).
       if(!g.pagado && !confirm('¿Ya pagaste ' + g.detalle + ' (' + clp(g.monto) + ')? Se suma como gasto de este mes.')) return;
-      g.pagado = g.pagado ? '' : hoyChile(); ANIO.porPagar = (ANIO.porPagar || 0) + (g.pagado ? -g.monto : g.monto);
-      pintarAnio(); anioFondo({grande:'pagar', fila: g.fila, pagado: !!g.pagado}, 'el gasto grande'); // estado final (no "cambiar"): si se reintenta, no se suma dos veces
+      anioFondo({grande:'pagar', fila: g.fila, detalle: g.detalle, monto: g.monto, pagado: !g.pagado}, 'el gasto grande'); ANIO = conCola(ANIO); pintarAnio(); // estado final (no "cambiar"): si se reintenta, no se suma dos veces
     });
     // Isidora (12-12): × para borrar un gasto grande anotado por error (toca × y luego ¿Borrar?). Si ya estaba pagado, su gasto del mes queda en Plata.
     pane.querySelectorAll('[data-grdel]').forEach(b => b.onclick = () => {
       if(!b.dataset.ok){ b.dataset.ok = 1; b.textContent = '¿Borrar?'; b.classList.add('ask'); return; }
       const i = (ANIO.grandes || []).findIndex(x => x.fila === +b.dataset.grdel); if(i < 0) return;
-      const g = ANIO.grandes[i]; ANIO.grandes.splice(i, 1);
-      if(!g.pagado){ ANIO.porPagar = (ANIO.porPagar || 0) - g.monto; if(ANIO.libre != null) ANIO.libre += g.monto; }
-      pintarAnio(); anioFondo({grande:'borrar', fila: g.fila, detalle: g.detalle, monto: g.monto}, 'el borrado de ' + g.detalle);
+      const g = ANIO.grandes[i];
+      anioFondo({grande:'borrar', fila: g.fila, detalle: g.detalle, monto: g.monto}, 'el borrado de ' + g.detalle); ANIO = conCola(ANIO); pintarAnio();
     });
     const ahg = pane.querySelector('#pn-ahgo');
     if(ahg) ahg.onclick = async e => { const monto = +String(pane.querySelector('#pn-ahmonto').value).replace(/\D/g, ''); if(!monto) return; e.currentTarget.disabled = true; e.currentTarget.textContent = 'Anotando…'; await cargarAnio({ahorro: 1, monto, mes: e.currentTarget.dataset.mes}); };

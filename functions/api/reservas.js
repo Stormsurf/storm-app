@@ -51,11 +51,11 @@ const AJUSTES_BASE = {
   maxWeb: 8,             // más personas = por WhatsApp. Armada (24-11): 1 instructor cada 4 alumnos → de 5 a 8 van 2 instructores
   porPersona: 25000,     // desde 5 personas se cobra por persona (Isidora 25-11)
   maxSeguidas: 2,         // una 3ª seguida solo si no queda otro instructor (Isidora 13-12)
-  prioridad: { grande: 3, grandes: ['Emerson', 'Francisco'], chicas: ['Christopher'] }, // Isidora 13-12: clases de 3 o más personas primero Emerson y Francisco; de 1 o 2, Christopher (es nuevo)
+  prioridad: { grande: 3, grandes: ['Emerson', 'Francisco'], chicas: ['Cristopher'] }, // Isidora 13-12: clases de 3 o más personas primero Emerson y Francisco; de 1 o 2, Cristopher (es nuevo)
   // Academia de Verano 2027 (Isidora 27-11): del lunes 4 de enero al último viernes de febrero; lun, mar, jue y vie hay academia en la mañana
-  // → de 9:00 a 12:00 solo Christopher da particulares y el resto del equipo queda bloqueado (a las 12:00 ya están libres; los niños se van 12:30).
+  // → de 9:00 a 12:00 solo Cristopher da particulares y el resto del equipo queda bloqueado (a las 12:00 ya están libres; los niños se van 12:30).
   // Además Diego está ocupado los miércoles hasta las 14:00, y en enero también lunes y viernes (extra). Esos días las clases de la mañana se corren: 9:00 → 9:30, 10:30 → 11:00 y 12:00 → 12:30 (Isidora 7-12).
-  verano: { meses: [1, 2], inicio: '2027-01-04', fin: '2027-02-28', dias: [1, 2, 4, 5], desde: '09:00', hasta: '12:00', solo: ['Christopher'], cambios: {}, // 7-12: ya no hace falta correr horas, todos los días parten 9:30, 11:00, 12:30
+  verano: { meses: [1, 2], inicio: '2027-01-04', fin: '2027-02-28', dias: [1, 2, 4, 5], desde: '09:00', hasta: '12:00', solo: ['Cristopher'], cambios: {}, // 7-12: ya no hace falta correr horas, todos los días parten 9:30, 11:00, 12:30
     // fines de semana del Verano (Isidora 7-12): clase a las 8:00 solo para 2 personas o más (disponible = el que tiene las 9:30 en su semana tipo)
     finde: { dias: [0, 6], hora: '08:00', minPersonas: 2, base: '09:30' },
     extra: [{ instructor: 'Diego', dia: 3, desde: '08:00', hasta: '14:00' }, // y en enero también lunes y viernes hasta las 14:00
@@ -74,7 +74,7 @@ const FIJOS_BASE = [['Francisco', 6, '09:00', '11:00', 'Taller municipal'], ['Fr
 // Instructores que dan el Surfskate de la Academia Anual (solo a ellos se les bloquea la agenda en ese horario)
 const INST_SKATE = ['Emerson', 'Diego'];
 // Instructores que solo dan clases particulares (no son de la Academia Anual): la clase de Surf de la Anual no les bloquea la agenda
-const SOLO_PARTICULARES = ['Christopher'];
+const SOLO_PARTICULARES = ['Cristopher'];
 /** ¿Esta ocupación le toca a este instructor? */
 const leToca = (o, inst) => o.instructor === inst || (o.instructor === '*' && !(o.origen === 'anual' && SOLO_PARTICULARES.includes(inst)));
 const ANUAL_API = 'https://script.google.com/macros/s/AKfycbyFZiJBhEoWR3-mekjXfea3O0BbDItazLHQRUkCpWOUZOwJ4612kgiGsg4ocWpGBgO3/exec';
@@ -206,9 +206,41 @@ function soloNivel(a, nivel) {
 
 /** Academia Anual (todos los instructores) y horas fijas de cada uno (talleres, etc.). */
 async function leerOcupaciones(db, desde, hasta, a, ins) {
-  const { results } = await db.prepare("SELECT * FROM ocupaciones WHERE fecha = '' OR fecha BETWEEN ? AND ?").bind(desde, hasta).all();
-  return results.concat(ocupacionesVerano(a, ins, desde, hasta));
+  const [{ results }, ad] = await Promise.all([
+    db.prepare("SELECT * FROM ocupaciones WHERE fecha = '' OR fecha BETWEEN ? AND ?").bind(desde, hasta).all(),
+    clasesAdultos(db)
+  ]);
+  return conAdultos(results, ad, desde, hasta).concat(ocupacionesVerano(a, ins, desde, hasta));
 }
+/** Clases de la Academia de Adultos tal como están en la planilla (copia rápida "espejo"): fecha, hora, movidas y canceladas. */
+async function clasesAdultos(db) {
+  try {
+    const f = await db.prepare("SELECT json_extract(datos, '$.adultos.admin.clases') c FROM espejo WHERE clave = 'anual'").first();
+    const l = f && f.c ? JSON.parse(f.c) : null;
+    return Array.isArray(l) && l.length ? l.filter(c => esFecha(c.fecha)) : null;
+  } catch (_) { return null; }
+}
+const esAdultos = o => o.origen === 'fijo' && /adultos/i.test(o.motivo || '');
+/** Isidora 13-12: la clase de Adultos ocupa el horario del instructor donde realmente está (si se movió, en el día y hora nuevos;
+ *  si se canceló, deja libre). La hora fija semanal (lun y sáb 9-11, en Ajustes) sigue valiendo solo después de la última clase
+ *  que ya tiene la planilla (unas 5 semanas), para que lo de más adelante igual quede bloqueado. */
+function conAdultos(rows, ad, desde, hasta) {
+  const fijos = rows.filter(esAdultos);
+  if (!ad || !fijos.length) return rows;
+  const ultima = ad.reduce((m, c) => c.fecha > m ? c.fecha : m, ''), out = [];
+  rows.forEach(o => out.push(esAdultos(o) ? Object.assign({}, o, { despues: ultima }) : o));
+  const insts = [...new Set(fijos.map(o => o.instructor))];
+  ad.filter(c => !c.cancelada && c.fecha >= desde && c.fecha <= hasta).forEach(c => {
+    const h = String(c.horario || '').match(/\d{1,2}[:.]\d{2}/g) || [], ini = normHora(h[0] || c.hora);
+    if (!ini) return;
+    const fin = normHora(h[1] || '') || deMinR(aMin(ini) + 120);
+    insts.forEach(i => out.push({ origen: 'adultos', instructor: i, fecha: c.fecha, dia: -1, desde: ini, hasta: fin, motivo: 'Academia de Adultos' + (c.cambio && !/^Cancel/.test(c.cambio) ? ' (movida)' : '') }));
+  });
+  return out;
+}
+const deMinR = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+/** ¿Esta ocupación cae ese día? (las semanales con "despues" valen solo pasada esa fecha) */
+const caeEl = (o, fecha, dia) => o.fecha ? o.fecha === fecha : o.dia === dia && !(o.despues && fecha <= o.despues);
 /** Días cerrados (ajustes.cerrados): los clientes no pueden reservar por la app ni la web; desde la Agenda sí se puede anotar y mover. */
 const soloConDia = (a, fecha, inst) => { const l = (a.soloCon || {})[fecha]; return !l || l.includes(inst); };
 const noCerrado = (a, fecha) => { if (((a && a.cerrados) || []).includes(fecha)) throw err('El ' + fechaLarga(fecha) + ' Storm está cerrado. Elige otro día.'); };
@@ -230,7 +262,7 @@ const veranoSolo = (a, inst, fecha, hora) => { const v = a.verano; if (!esVerano
 /** ¿La clase (hora + duración) se cruza con algo que el instructor ya tiene ese día? Devuelve el motivo. */
 function cruce(ocu, inst, fecha, hora, duracion) {
   const ini = aMin(hora), fin = ini + duracion, dia = diaSemana(fecha);
-  const o = ocu.find(o => leToca(o, inst) && (o.fecha ? o.fecha === fecha : o.dia === dia) && aMin(o.desde) < fin && aMin(o.hasta) > ini);
+  const o = ocu.find(o => leToca(o, inst) && caeEl(o, fecha, dia) && aMin(o.desde) < fin && aMin(o.hasta) > ini);
   return o ? o.motivo || 'Ocupado' : '';
 }
 /** Copia las clases de la Academia Anual desde el calendario Storm (planilla Anual). Si Google no responde, quedan las de la última vez. */
@@ -377,7 +409,7 @@ const pasaTope = (ag, a, n, fecha, hora) => seguidasSi(ag, a, n, fecha, hora) > 
  *  2. pasarse de maxSeguidas seguidas solo si no queda otro (Isidora 13-12: se puede si es necesario)
  *  3. el que tiene menos clases ese día (así a cada uno le toca una antes de que alguien tenga dos)
  *  4. entre iguales, el que la puede hacer seguida (sin esperar en el agua)
- *  5. clases grandes (prioridad.grande o más personas): Emerson y Francisco; chicas: Christopher (es nuevo)
+ *  5. clases grandes (prioridad.grande o más personas): Emerson y Francisco; chicas: Cristopher (es nuevo)
  *  6. al azar */
 function elegir(ag, a, fecha, hora, aMano, dur, enEscuela, personas) {
   const pr = Object.assign({}, AJUSTES_BASE.prioridad, a.prioridad), grande = Number(personas) >= (Number(pr.grande) || 3);
@@ -1007,6 +1039,15 @@ const anotar = (db, q, que) => db.prepare('INSERT INTO registro (ms, quien, que)
 const filaPanel = (r, admin) => ({ ref: r.ref, estado: r.estado, fecha: r.fecha, hora: r.hora, personas: r.personas, menores: r.menores, ninos: r.ninos || 0, duracion: Number(r.duracion) || 0, nivel: r.nivel || '', fichasPapel: !!r.fichas_papel, instructores: parseLista(r.instructores), ayudantes: Object.keys(ayudantesDe(r)),
   nombre: r.nombre, telefono: r.telefono, comentario: r.comentario, nota: r.nota, ...(admin ? { pack: r.pack || '', correo: r.correo, total: r.total, pagoInstructor: r.pago_instructor, pagos: pagosDe(r, false), pagoAyudantes: ayudantesDe(r), medio: r.medio, creada: r.creada, linkPago: r.estado === 'pendiente' ? linkStorm(r.link_pago) : '', saldos: saldosDe(r) } : {}) });
 
+async function agendaDemo(env) {
+  const p = await panel(env, { rol: 'instructor', yo: '', email: 'vista-previa' });
+  const ins = await instructores(env.DB), hoy = ahoraChile().fecha, a = await ajustes(env.DB);
+  const ocu = await leerOcupaciones(env.DB, hoy, sumarDias(hoy, a.diasAdelante), a, ins);
+  const sem = (await env.DB.prepare('SELECT * FROM semana').all()).results;
+  return Object.assign(p, { rol: 'recepcion', demo: true, reservas: [], vacaciones: [],
+    semana: sem.map(s => ({ instructor: s.instructor, dia: s.dia, horas: parseLista(s.horas) })),
+    ocupaciones: ocu.filter(o => o.origen !== 'adultos' || !o.id).map(o => ({ origen: o.origen, instructor: o.instructor, fecha: o.fecha, dia: o.dia, desde: o.desde, hasta: o.hasta, motivo: o.motivo, despues: o.despues || '' })) });
+}
 async function panel(env, q) {
   const db = env.DB, a = await ajustes(db), hoy = ahoraChile().fecha, admin = q.rol === 'admin', todo = admin || q.rol === 'recepcion';
   await limpiarRetenciones(db);
@@ -1037,7 +1078,7 @@ async function panel(env, q) {
     soloParticulares: SOLO_PARTICULARES,
     verano: a.verano,
     enEscuela: (a.enEscuela || {}).fecha === hoy ? (a.enEscuela.lista || {}) : {},
-    ocupaciones: ocu.filter(o => todo || leToca(o, q.yo)).map(o => ({ id: o.id, origen: o.origen, instructor: o.instructor, fecha: o.fecha, dia: o.dia, desde: o.desde, hasta: o.hasta, motivo: o.motivo })),
+    ocupaciones: ocu.filter(o => todo || leToca(o, q.yo)).map(o => ({ id: o.id, origen: o.origen, instructor: o.instructor, fecha: o.fecha, dia: o.dia, desde: o.desde, hasta: o.hasta, motivo: o.motivo, despues: o.despues || '' })),
     anualSync: sync ? JSON.parse(sync.valor) : null,
     excepciones: exc.results.filter(e => todo || e.instructor === q.yo).map(e => ({ instructor: e.instructor, fecha: e.fecha, hora: e.hora, libre: !!e.libre })),
     reservas: reservas.map(r => Object.assign(filaPanel(r, todo), { fichas: fichasPor[r.ref] || [], linkFicha: linkFicha(r) })), link: PAGINA,
@@ -2929,6 +2970,8 @@ export async function onRequest(context) {
     if (acc === 'renta-aceptar') return json(await hojaPublica(env, d, true));
     // Vista previa sin código (Isidora 11-12): solo Responder, solo donde está la variable RESPONDER_DEMO (nunca en producción).
     if (acc === 'dudas' && d.demo === '1' && env.RESPONDER_DEMO === '1' && /\.storm-app\.pages\.dev$/.test(url.hostname)) return json(await dudasAccion(env, { email: 'vista-previa', rol: 'recepcion' }, d));
+    // Vista previa sin código de la Agenda (Isidora 13-12): solo mirar, en *.storm-app.pages.dev. Sin clientes ni plata: solo horarios del equipo.
+    if (acc === 'escuela' && d.demo === '1' && /\.storm-app\.pages\.dev$/.test(url.hostname)) return json(await agendaDemo(env));
     const q = await quien(env, d);
     if (acc === 'fichas') return json(await fichasLeer(env, q, d));
     if (acc === 'ficha-vigente') return json(await fichaVigentePanel(env, q, d));
