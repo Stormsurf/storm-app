@@ -1563,12 +1563,12 @@
   }
   // ---------- Avisos a las familias del Verano, con fotos (Isidora 13-12) ----------
   // El instructor a cargo avisa a SU grupo (Diego → Federados) para hoy o para mañana. Isidora y la recepción, a cualquier grupo o a todos,
-  // y también un mensaje general. Hasta 4 fotos: se achican en el celular y se guardan en la app (/api/fotos). Llega al celular y sale en Mi clase.
+  // y también un mensaje general (se ve solo hoy, hoy y mañana o toda la semana). Hasta 4 fotos: se achican en el celular y se guardan en la app (/api/fotos). Llega al celular y sale en Mi clase.
   const INI_SEM = {s1:'2027-01-04', s2:'2027-01-11', s3:'2027-01-18', s4:'2027-01-25', s5:'2027-02-01', s6:'2027-02-08', s7:'2027-02-15', s8:'2027-02-22'};
   const isoMas = n => new Intl.DateTimeFormat('en-CA', {timeZone:'America/Santiago', year:'numeric', month:'2-digit', day:'2-digit'}).format(new Date(Date.now() + n * 864e5));
   const semDe = f => { const d = new Date(f + 'T12:00:00Z'); if(d.getUTCDay() === 0 || d.getUTCDay() === 6) return ''; return Object.keys(INI_SEM).find(id => { const x = (d - new Date(INI_SEM[id] + 'T12:00:00Z')) / 864e5; return x >= 0 && x < 5; }) || ''; };
   const horaChile = () => +new Intl.DateTimeFormat('en-GB', {timeZone:'America/Santiago', hour:'numeric', hour12:false}).format(new Date());
-  let vm = {abierto:false, grupos:[], cuando:'', texto:'', fotos:[], estado:'', error:'', listo:''};
+  let vm = {abierto:false, grupos:[], cuando:'', dias:7, texto:'', fotos:[], estado:'', error:'', listo:''};
   const vmPuede = v => v.rol !== 'instructor' || !!v.recepcion;
   const vmMios = v => (v.miGrupo || []).filter(g => NIV.includes(g));
   // Niños que reciben el aviso (los del grupo que vienen ese día; general = todos los inscritos del grupo)
@@ -1588,11 +1588,12 @@
     if(!vm.abierto) return `<div class='pn-card pn-vm'><div class='pn-vmh'><div><h3>Avisar a las familias</h3><p class='pn-sub'>${puede ? 'A un grupo o a todos, con fotos.' : 'A tu grupo ' + esc(mios.join(' y ')) + ', para hoy o mañana, con fotos.'}</p></div><button class='pn-go' data-vm-abrir>Escribir aviso</button></div>
       ${vm.listo ? `<div class='pn-ok' style='margin:12px 0 0'>${esc(vm.listo)}</div>` : ''}${ult.length ? vmLista(ult.slice(0, 3)) : ''}</div>`;
     const n = vmNinos(v), gsOp = puede ? NIV.filter(g => (v.alumnos || []).some(a => a.nivel === g)).concat('Todos') : mios;
-    const cuandos = [['hoy', 'Hoy · ' + diaTxt(0)], ['manana', 'Mañana · ' + diaTxt(1)]].concat(puede ? [['general', 'General (se ve una semana)']] : []);
+    const cuandos = [['hoy', 'Hoy · ' + diaTxt(0)], ['manana', 'Mañana · ' + diaTxt(1)]].concat(puede ? [['general', 'General · todos los inscritos']] : []);
     const env = vm.estado === 'enviando' || vm.estado === 'subiendo';
     return `<div class='pn-card pn-vm'><h3>Avisar a las familias</h3>
       ${gsOp.length > 1 ? `<p class='pn-vml'>Grupo</p><div class='pn-gsel'>${gsOp.map(g => `<button class='pn-gbtn${vm.grupos.includes(g) ? ' on' : ''}' data-vm-g='${esc(g)}'>${esc(g)}</button>`).join('')}</div>` : `<p class='pn-vml'>Grupo <b>${esc(gsOp[0])}</b></p>`}
       <p class='pn-vml'>¿Para cuándo?</p><div class='pn-gsel'>${cuandos.map(([k, t]) => `<button class='pn-gbtn${vm.cuando === k ? ' on' : ''}' data-vm-c='${k}'>${esc(t)}</button>`).join('')}</div>
+      ${vm.cuando === 'general' ? `<p class='pn-vml'>¿Hasta cuándo se ve en Mi clase?</p><div class='pn-gsel'>${[[0, 'Solo hoy'], [1, 'Hoy y mañana'], [7, 'Toda la semana']].map(([k, t]) => `<button class='pn-gbtn${vm.dias === k ? ' on' : ''}' data-vm-d='${k}'>${t}</button>`).join('')}</div>` : ''}
       <textarea class='pn-ta' maxlength='800' data-vm-t placeholder='${vm.cuando === 'manana' ? 'Ej: Mañana nos juntamos 8:30 en la escuela. Vamos a surfear a Punta de Lobos, traigan colación.' : 'Ej: Hoy el mar está grande: nos quedamos en la playa chica. ¡Nos vemos a las 9:00!'}'>${esc(vm.texto)}</textarea>
       <div class='pn-vmf'>${vm.fotos.map((f, i) => `<div class='pn-vmft'><img src='${f}' alt=''><button data-vm-x='${i}' aria-label='Quitar foto'>×</button></div>`).join('')}
         ${vm.fotos.length < 4 ? `<label class='pn-vmadd'><input type='file' accept='image/*' multiple data-vm-file hidden><span>＋</span>${vm.fotos.length ? 'Otra foto' : 'Agregar fotos'}</label>` : ''}</div>
@@ -1636,6 +1637,7 @@
       vm.grupos = g === 'Todos' ? (vm.grupos.includes('Todos') ? [] : ['Todos']) : (vm.grupos.includes(g) ? vm.grupos.filter(x => x !== g) : vm.grupos.filter(x => x !== 'Todos').concat(g));
       vm.estado = ''; vm.error = ''; pinta(); });
     box.querySelectorAll('[data-vm-c]').forEach(b => b.onclick = () => { vm.cuando = b.dataset.vmC; vm.estado = ''; vm.error = ''; pinta(); });
+    box.querySelectorAll('[data-vm-d]').forEach(b => b.onclick = () => { vm.dias = +b.dataset.vmD; vm.estado = ''; pinta(); });
     box.querySelectorAll('[data-vm-x]').forEach(b => b.onclick = () => { vm.fotos.splice(+b.dataset.vmX, 1); vm.estado = ''; pinta(); });
     const fi = box.querySelector('[data-vm-file]');
     if(fi) fi.onchange = async () => {
@@ -1656,12 +1658,12 @@
         vm.idem = vm.idem || (Date.now().toString(36) + Math.random().toString(36).slice(2, 8));
         const subidas = []; for(const f of vm.fotos) subidas.push(await subirFoto(f));
         vm.estado = 'enviando'; redo();
-        const body = Object.assign({}, auth, {accion:'mensaje', grupos: vm.grupos, cuando: vm.cuando, mensaje: vm.texto.trim(), fotos: subidas.map(s => s.id), idem: vm.idem});
-        const r = VM_DEMO ? {ok:true, familias:n, mensajes:[{cuando: vm.cuando === 'hoy' ? 'Para hoy' : vm.cuando === 'manana' ? 'Para mañana' : 'General', grupo: vm.grupos.join(', '), de: v.yo || 'Storm', enviado:'Recién', mensaje: vm.texto.trim(), fotos: subidas.map(s => s.url), familias:n}].concat(v.mensajes || [])}
+        const body = Object.assign({}, auth, {accion:'mensaje', grupos: vm.grupos, cuando: vm.cuando, dias: vm.dias, mensaje: vm.texto.trim(), fotos: subidas.map(s => s.id), idem: vm.idem});
+        const r = VM_DEMO ? {ok:true, familias:n, mensajes:[{cuando: vm.cuando === 'hoy' ? 'Para hoy' : vm.cuando === 'manana' ? 'Para mañana' : 'General · ' + (vm.dias === 0 ? 'solo ese día' : vm.dias === 1 ? 'ese día y el siguiente' : 'una semana'), grupo: vm.grupos.join(', '), de: v.yo || 'Storm', enviado:'Recién', mensaje: vm.texto.trim(), fotos: subidas.map(s => s.url), familias:n}].concat(v.mensajes || [])}
           : await (await fetch(API_VERANO, {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify(body)})).json();
         if(!r.ok) throw new Error(r.error || 'No se pudo enviar el aviso.');
         if(r.mensajes){ v.mensajes = r.mensajes; if(VER === v && !VM_DEMO) cacheGuardar('verano', v); }
-        vm = {abierto:false, grupos: vmPuede(v) ? [] : vmMios(v), cuando:'', texto:'', fotos:[], estado:'', error:'', listo:'Enviado a ' + r.familias + ' familia' + (r.familias === 1 ? '' : 's') + ' ✓'};
+        vm = {abierto:false, grupos: vmPuede(v) ? [] : vmMios(v), cuando:'', dias:7, texto:'', fotos:[], estado:'', error:'', listo:'Enviado a ' + r.familias + ' familia' + (r.familias === 1 ? '' : 's') + ' ✓'};
         redo();
       }catch(x){ vm.estado = ''; vm.error = /failed to fetch|load failed|network/i.test(x.message) ? 'Sin conexión. Revisa la señal y vuelve a tocar Enviar.' : x.message; redo(); }
     };
@@ -1688,7 +1690,7 @@
     const como = quien => {
       const v = JSON.parse(JSON.stringify(base));
       if(quien === 'diego'){ v.rol = 'instructor'; v.miGrupo = ['Federados']; v.yo = 'Diego'; } else { v.rol = 'admin'; v.miGrupo = []; v.yo = 'Isidora'; }
-      vm = {abierto:true, grupos: quien === 'diego' ? ['Federados'] : [], cuando:'', texto:'', fotos:[], estado:'', error:'', listo:''};
+      vm = {abierto:true, grupos: quien === 'diego' ? ['Federados'] : [], cuando:'', dias:7, texto:'', fotos:[], estado:'', error:'', listo:''};
       const redo = () => { el.innerHTML = `<div class='pn-vdemo'><p>Vista previa · no se manda nada. ${['diego','isidora'].map(k => `<button class='pn-gbtn${k === quien ? ' on' : ''}' data-como='${k}'>Como ${k === 'diego' ? 'Diego' : 'Isidora'}</button>`).join('')}</p></div><div class='pn-verano'>${vmCard(v)}</div>`;
         el.querySelectorAll('[data-como]').forEach(b => b.onclick = () => como(b.dataset.como));
         bindVm(el.querySelector('.pn-verano'), v, redo); };
