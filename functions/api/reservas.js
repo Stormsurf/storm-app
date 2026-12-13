@@ -50,7 +50,8 @@ const AJUSTES_BASE = {
   retencionMin: 30,      // minutos que se guarda el horario mientras pagan
   maxWeb: 8,             // más personas = por WhatsApp. Armada (24-11): 1 instructor cada 4 alumnos → de 5 a 8 van 2 instructores
   porPersona: 25000,     // desde 5 personas se cobra por persona (Isidora 25-11)
-  maxSeguidas: 2,
+  maxSeguidas: 2,         // una 3ª seguida solo si no queda otro instructor (Isidora 13-12)
+  prioridad: { grande: 3, grandes: ['Emerson', 'Francisco'], chicas: ['Christopher'] }, // Isidora 13-12: clases de 3 o más personas primero Emerson y Francisco; de 1 o 2, Christopher (es nuevo)
   // Academia de Verano 2027 (Isidora 27-11): del lunes 4 de enero al último viernes de febrero; lun, mar, jue y vie hay academia en la mañana
   // → de 9:00 a 12:00 solo Christopher da particulares y el resto del equipo queda bloqueado (a las 12:00 ya están libres; los niños se van 12:30).
   // Además Diego está ocupado los miércoles hasta las 14:00, y en enero también lunes y viernes (extra). Esos días las clases de la mañana se corren: 9:00 → 9:30, 10:30 → 11:00 y 12:00 → 12:30 (Isidora 7-12).
@@ -361,24 +362,32 @@ const linkFicha = r => PAGINA + 'ficha/?r=' + encodeURIComponent(r.ref) + '&k=' 
 const nuevaRef = () => { const t = ahoraChile(); return 'ES-' + t.fecha.slice(2).replace(/-/g, '') + '-' + t.hora.replace(':', '') + '-' + Math.floor(Math.random() * 9000 + 1000); };
 const shuffle = arr => { const x = arr.slice(); for (let i = x.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [x[i], x[j]] = [x[j], x[i]]; } return x; };
 
-/** Instructores libres a esa hora: primero los que ya tienen una clase justo antes o justo después (clases seguidas, sin esperar en el agua);
- *  entre iguales, al azar. */
-/** aMano: Isidora anota a cualquier hora; sirve cualquier instructor sin otra clase, primero los que marcaron disponible. */
-function elegir(ag, a, fecha, hora, aMano, dur, enEscuela) {
-  const antes = deMin(aMin(hora) - BLOQUE), despues = deMin(Math.floor(aMin(hora) / BLOQUE) * BLOQUE + Math.ceil(a.duracion / BLOQUE) * BLOQUE);
-  const tiene = (n, m) => ag.ocupado.has(n + '|' + fecha + '|' + deMin(m));
-  const pegado = n => {
-    if (!tiene(n, aMin(antes)) && !tiene(n, aMin(despues))) return 0;
-    // cuántas clases seguidas quedaría haciendo (bloques ocupados pegados + esta)
-    let blo = Math.ceil(a.duracion / BLOQUE);
-    for (let m = aMin(antes); tiene(n, m); m -= BLOQUE) blo++;
-    for (let m = aMin(despues); tiene(n, m); m += BLOQUE) blo++;
-    return blo / Math.ceil(a.duracion / BLOQUE) > (a.maxSeguidas || 2) ? -1 : 1;
-  };
-  // clases que ya tiene ese día: si nadie tiene una pegada, va al que tiene menos (así trabajan todos)
+/** Cuántas clases seguidas quedaría haciendo el instructor si toma esta (0 = ninguna pegada). */
+function seguidasSi(ag, a, n, fecha, hora) {
+  const blq = Math.ceil(a.duracion / BLOQUE), ini = Math.floor(aMin(hora) / BLOQUE) * BLOQUE, tiene = m => ag.ocupado.has(n + '|' + fecha + '|' + deMin(m));
+  let blo = blq, pegada = false;
+  for (let m = ini - BLOQUE; tiene(m); m -= BLOQUE) { blo++; pegada = true; }
+  for (let m = ini + blq * BLOQUE; tiene(m); m += BLOQUE) { blo++; pegada = true; }
+  return pegada ? Math.ceil(blo / blq) : 0;
+}
+/** ¿Tomar esta clase lo dejaría con más clases seguidas que el máximo? (va al final de la lista) */
+const pasaTope = (ag, a, n, fecha, hora) => seguidasSi(ag, a, n, fecha, hora) > (Number(a.maxSeguidas) || 2);
+/** Reparto parejo (Isidora 13-12: "siempre uno, luego otro y luego otro"):
+ *  1. a mano: primero los que tienen ese horario en su semana (el horario manda)
+ *  2. pasarse de maxSeguidas seguidas solo si no queda otro (Isidora 13-12: se puede si es necesario)
+ *  3. el que tiene menos clases ese día (así a cada uno le toca una antes de que alguien tenga dos)
+ *  4. entre iguales, el que la puede hacer seguida (sin esperar en el agua)
+ *  5. clases grandes (prioridad.grande o más personas): Emerson y Francisco; chicas: Christopher (es nuevo)
+ *  6. al azar */
+function elegir(ag, a, fecha, hora, aMano, dur, enEscuela, personas) {
+  const pr = Object.assign({}, AJUSTES_BASE.prioridad, a.prioridad), grande = Number(personas) >= (Number(pr.grande) || 3);
+  const lista = (grande ? pr.grandes : pr.chicas) || [];
+  const pref = n => { const i = lista.indexOf(n); return i < 0 ? 99 : i; };
   const nDia = n => new Set(ag.bloques.filter(b => b.instructor === n && b.fecha === fecha).map(b => b.ref)).size;
+  const tope = n => pasaTope(ag, a, n, fecha, hora) ? 1 : 0, pegada = n => seguidasSi(ag, a, n, fecha, hora) ? 1 : 0;
   const sirve = aMano ? (n, f, h) => ag.sinChoque(n, f, h, dur) : enEscuela ? (n, f, h) => enEscuela.includes(n) && ag.sinChoque(n, f, h) : ag.libre, marco = n => ag.disponible(n, fecha, hora) ? 1 : 0;
-  return shuffle(ag.ins.filter(i => i.activo && sirve(i.nombre, fecha, hora)).map(i => i.nombre)).sort((x, y) => (aMano ? marco(y) - marco(x) : 0) || pegado(y) - pegado(x) || nDia(x) - nDia(y));
+  return shuffle(ag.ins.filter(i => i.activo && sirve(i.nombre, fecha, hora)).map(i => i.nombre))
+    .sort((x, y) => (aMano ? marco(y) - marco(x) : 0) || tope(x) - tope(y) || nDia(x) - nDia(y) || pegada(y) - pegada(x) || pref(x) - pref(y));
 }
 /** Tarifas propias por instructor (ej. Diego cobra más). Vacío = tabla general. */
 async function tarifas(db) {
@@ -468,7 +477,7 @@ async function reservar(env, d, ctx, varias) {
   let elegido = null;
   for (let intento = 0; intento < 3 && !elegido; intento++) {
     const ag = await estadoAgenda(db, a, fecha, fecha);
-    const libres = topeVerano(a, ag, fecha, hora, elegir(ag, a, fecha, hora, false, 0, qp).filter(n => (!qp || qp.includes(n)) && (!solo || solo.includes(n)) && soloConDia(a, fecha, n)));
+    const libres = topeVerano(a, ag, fecha, hora, elegir(ag, a, fecha, hora, false, 0, qp, personas).filter(n => (!qp || qp.includes(n)) && (!solo || solo.includes(n)) && soloConDia(a, fecha, n)));
     if (libres.length < c.instructores) break;
     const r = Object.assign({}, base, { instructores: primero(libres, delPack).slice(0, c.instructores) });
     try { await guardarReserva(db, a, r, conPack ? 0 : Date.now() + a.retencionMin * 60000); elegido = r; }
@@ -2303,7 +2312,7 @@ async function manual(env, q, d, ctx) {
       if (vistas.has(x.fecha + ' ' + x.hora)) throw err('Hay dos clases del pack el mismo día y hora (' + fechaLarga(x.fecha) + ' ' + x.hora + ').');
       vistas.add(x.fecha + ' ' + x.hora);
       const cx = cotizar(a, x.personas, Math.min(menores, x.personas), 0), dur = duracionDe(d, a);
-      const libres = elegir(await estadoAgenda(db, a, x.fecha, x.fecha), a, x.fecha, x.hora, true, dur || a.duracion);
+      const libres = elegir(await estadoAgenda(db, a, x.fecha, x.fecha), a, x.fecha, x.hora, true, dur || a.duracion, null, x.personas);
       const ins = elegidos.filter(i => libres.includes(i)).concat(libres.filter(i => !elegidos.includes(i))).slice(0, Math.max(1, cx.instructores));
       if (!ins.length) throw err('No hay instructores libres el ' + fechaLarga(x.fecha) + ' a las ' + x.hora + '. Elige otra hora para esa clase.');
       mas.push(Object.assign(x, { ins, menores: Math.min(menores, x.personas), duracion: dur }));
@@ -2318,7 +2327,7 @@ async function manual(env, q, d, ctx) {
   const ag = await estadoAgenda(db, a, fecha, fecha);
   // Los que eligió Isidora + (si faltan) los que elige la app entre los libres
   const delPack = !elegidos.length && pack && !pack.nuevo ? await instructorPack(db, pack.id) : '';
-  const ins = elegidos.concat(primero(elegir(ag, a, fecha, hora, true, duracion || a.duracion), delPack).filter(i => !elegidos.includes(i))).slice(0, nIns);
+  const ins = elegidos.concat(primero(elegir(ag, a, fecha, hora, true, duracion || a.duracion, null, personas), delPack).filter(i => !elegidos.includes(i))).slice(0, nIns);
   if (ins.length < nIns) throw err('Solo hay ' + ins.length + ' instructor' + (ins.length === 1 ? '' : 'es') + ' libre' + (ins.length === 1 ? '' : 's') + ' a esa hora. Elige otra hora o menos instructores.');
   if (!ins.length) throw err('No hay instructores libres a esa hora. Elige uno a mano.');
   const t = ahoraChile();
@@ -2339,7 +2348,7 @@ async function manual(env, q, d, ctx) {
   const fallas = [];
   for (const x of mas) {
     // mismo instructor de la clase principal si está libre ese día (Isidora 6-12)
-    if (!elegidos.length && x.ins.length === 1 && ins[0] && x.ins[0] !== ins[0]) { const lib = elegir(await estadoAgenda(db, a, x.fecha, x.fecha), a, x.fecha, x.hora, true, x.duracion || a.duracion); if (lib.includes(ins[0])) x.ins = [ins[0]]; }
+    if (!elegidos.length && x.ins.length === 1 && ins[0] && x.ins[0] !== ins[0]) { const lib = elegir(await estadoAgenda(db, a, x.fecha, x.fecha), a, x.fecha, x.hora, true, x.duracion || a.duracion, null, x.personas); if (lib.includes(ins[0])) x.ins = [ins[0]]; }
     const t2 = ahoraChile(), r2 = Object.assign({}, r, { ref: nuevaRef(), creada: t2.fecha + ' ' + t2.hora, creada_ms: Date.now(), fecha: x.fecha, hora: x.hora, personas: x.personas, menores: x.menores, ninos: 0, instructores: x.ins, pagoManual: null, duracion: x.duracion, clave: '' });
     try { await guardarReserva(db, a, r2, 0); await anotar(db, q, 'manual ' + r2.ref + ' pack ' + r.pack); tarea(ctx, pushNueva(env, Object.assign({}, r2, { instructores: JSON.stringify(x.ins) }), a, false)); }
     catch (x2) { fallas.push(fechaLarga(x.fecha) + ' ' + x.hora); }
