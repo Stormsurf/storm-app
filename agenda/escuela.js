@@ -368,9 +368,11 @@
     if (v.inicio && v.fin ? fecha < v.inicio || fecha > v.fin : !(v.meses || []).includes(+fecha.slice(5, 7))) return false;
     const ini = aMin(hora); return ini >= aMin(v.desde) && ini < aMin(v.hasta); }
   const otraCosa = (inst, fecha, hora) => { const ini = aMin(hora), f = ini + E.duracion, d = dsem(fecha);
-    const o = (E.ocupaciones || []).find(o => leToca(o, inst) && (o.fecha ? o.fecha === fecha : o.dia === d) && aMin(o.desde) < f && aMin(o.hasta) > ini);
+    const o = (E.ocupaciones || []).find(o => leToca(o, inst) && caeEl(o, fecha, d) && aMin(o.desde) < f && aMin(o.hasta) > ini);
     return o ? o.motivo || 'Ocupado' : ''; };
   // igual que en el servidor: la clase de Surf de la Anual no bloquea a quienes solo dan particulares (ej. Christopher)
+  // las semanales con 'despues' (Adultos) valen solo pasada esa fecha; antes manda la clase real de la planilla (movida o cancelada)
+  const caeEl = (o, fecha, d) => o.fecha ? o.fecha === fecha : o.dia === d && !(o.despues && fecha <= o.despues);
   function leToca(o, inst) { return o.instructor === inst || (o.instructor === '*' && !(o.origen === 'anual' && (E.soloParticulares || []).includes(inst))); }
   // Semana tipo: compromisos que se repiten ese día de la semana (horas fijas como Adultos o el taller municipal,
   // y la Academia Anual de las próximas 2 semanas). Esas horas salen bloqueadas para que nadie se confunda.
@@ -1027,7 +1029,7 @@
         const ok = cubre.some(([a, b]) => m >= a && m < b);
         col += `<button class='es-dc${ok ? '' : ' no'}' style='top:${top(m)}px;height:${D_ROW}px' ${admin ? `data-dn='${esc(n)}' data-dh='${deMin(m)}'` : 'disabled'} aria-label='${esc(n)} ${deMin(m)}'></button>`;
       }
-      (E.ocupaciones || []).filter(o => leToca(o, n) && (o.fecha ? o.fecha === f : o.dia === dsem(f))).forEach(o => {
+      (E.ocupaciones || []).filter(o => leToca(o, n) && caeEl(o, f, dsem(f))).forEach(o => {
         const a = Math.max(D_INI, aMin(o.desde)), b = Math.min(D_FIN, aMin(o.hasta)); if (b <= a) return;
         col += `<div class='es-db otra' style='top:${top(a)}px;height:${alto(b - a) - 2}px'><b>${esc(o.motivo || 'Ocupado')}</b><small>${esc(o.desde)} - ${esc(o.hasta)}</small></div>`;
       });

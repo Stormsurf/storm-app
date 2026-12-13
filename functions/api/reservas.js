@@ -206,9 +206,41 @@ function soloNivel(a, nivel) {
 
 /** Academia Anual (todos los instructores) y horas fijas de cada uno (talleres, etc.). */
 async function leerOcupaciones(db, desde, hasta, a, ins) {
-  const { results } = await db.prepare("SELECT * FROM ocupaciones WHERE fecha = '' OR fecha BETWEEN ? AND ?").bind(desde, hasta).all();
-  return results.concat(ocupacionesVerano(a, ins, desde, hasta));
+  const [{ results }, ad] = await Promise.all([
+    db.prepare("SELECT * FROM ocupaciones WHERE fecha = '' OR fecha BETWEEN ? AND ?").bind(desde, hasta).all(),
+    clasesAdultos(db)
+  ]);
+  return conAdultos(results, ad, desde, hasta).concat(ocupacionesVerano(a, ins, desde, hasta));
 }
+/** Clases de la Academia de Adultos tal como están en la planilla (copia rápida "espejo"): fecha, hora, movidas y canceladas. */
+async function clasesAdultos(db) {
+  try {
+    const f = await db.prepare("SELECT json_extract(datos, '$.adultos.admin.clases') c FROM espejo WHERE clave = 'anual'").first();
+    const l = f && f.c ? JSON.parse(f.c) : null;
+    return Array.isArray(l) && l.length ? l.filter(c => esFecha(c.fecha)) : null;
+  } catch (_) { return null; }
+}
+const esAdultos = o => o.origen === 'fijo' && /adultos/i.test(o.motivo || '');
+/** Isidora 13-12: la clase de Adultos ocupa el horario del instructor donde realmente está (si se movió, en el día y hora nuevos;
+ *  si se canceló, deja libre). La hora fija semanal (lun y sáb 9-11, en Ajustes) sigue valiendo solo después de la última clase
+ *  que ya tiene la planilla (unas 5 semanas), para que lo de más adelante igual quede bloqueado. */
+function conAdultos(rows, ad, desde, hasta) {
+  const fijos = rows.filter(esAdultos);
+  if (!ad || !fijos.length) return rows;
+  const ultima = ad.reduce((m, c) => c.fecha > m ? c.fecha : m, ''), out = [];
+  rows.forEach(o => out.push(esAdultos(o) ? Object.assign({}, o, { despues: ultima }) : o));
+  const insts = [...new Set(fijos.map(o => o.instructor))];
+  ad.filter(c => !c.cancelada && c.fecha >= desde && c.fecha <= hasta).forEach(c => {
+    const h = String(c.horario || '').match(/\d{1,2}[:.]\d{2}/g) || [], ini = normHora(h[0] || c.hora);
+    if (!ini) return;
+    const fin = normHora(h[1] || '') || deMinR(aMin(ini) + 120);
+    insts.forEach(i => out.push({ origen: 'adultos', instructor: i, fecha: c.fecha, dia: -1, desde: ini, hasta: fin, motivo: 'Academia de Adultos' + (c.cambio && !/^Cancel/.test(c.cambio) ? ' (movida)' : '') }));
+  });
+  return out;
+}
+const deMinR = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+/** ¿Esta ocupación cae ese día? (las semanales con "despues" valen solo pasada esa fecha) */
+const caeEl = (o, fecha, dia) => o.fecha ? o.fecha === fecha : o.dia === dia && !(o.despues && fecha <= o.despues);
 /** Días cerrados (ajustes.cerrados): los clientes no pueden reservar por la app ni la web; desde la Agenda sí se puede anotar y mover. */
 const soloConDia = (a, fecha, inst) => { const l = (a.soloCon || {})[fecha]; return !l || l.includes(inst); };
 const noCerrado = (a, fecha) => { if (((a && a.cerrados) || []).includes(fecha)) throw err('El ' + fechaLarga(fecha) + ' Storm está cerrado. Elige otro día.'); };
@@ -230,7 +262,7 @@ const veranoSolo = (a, inst, fecha, hora) => { const v = a.verano; if (!esVerano
 /** ¿La clase (hora + duración) se cruza con algo que el instructor ya tiene ese día? Devuelve el motivo. */
 function cruce(ocu, inst, fecha, hora, duracion) {
   const ini = aMin(hora), fin = ini + duracion, dia = diaSemana(fecha);
-  const o = ocu.find(o => leToca(o, inst) && (o.fecha ? o.fecha === fecha : o.dia === dia) && aMin(o.desde) < fin && aMin(o.hasta) > ini);
+  const o = ocu.find(o => leToca(o, inst) && caeEl(o, fecha, dia) && aMin(o.desde) < fin && aMin(o.hasta) > ini);
   return o ? o.motivo || 'Ocupado' : '';
 }
 /** Copia las clases de la Academia Anual desde el calendario Storm (planilla Anual). Si Google no responde, quedan las de la última vez. */
@@ -1037,7 +1069,7 @@ async function panel(env, q) {
     soloParticulares: SOLO_PARTICULARES,
     verano: a.verano,
     enEscuela: (a.enEscuela || {}).fecha === hoy ? (a.enEscuela.lista || {}) : {},
-    ocupaciones: ocu.filter(o => todo || leToca(o, q.yo)).map(o => ({ id: o.id, origen: o.origen, instructor: o.instructor, fecha: o.fecha, dia: o.dia, desde: o.desde, hasta: o.hasta, motivo: o.motivo })),
+    ocupaciones: ocu.filter(o => todo || leToca(o, q.yo)).map(o => ({ id: o.id, origen: o.origen, instructor: o.instructor, fecha: o.fecha, dia: o.dia, desde: o.desde, hasta: o.hasta, motivo: o.motivo, despues: o.despues || '' })),
     anualSync: sync ? JSON.parse(sync.valor) : null,
     excepciones: exc.results.filter(e => todo || e.instructor === q.yo).map(e => ({ instructor: e.instructor, fecha: e.fecha, hora: e.hora, libre: !!e.libre })),
     reservas: reservas.map(r => Object.assign(filaPanel(r, todo), { fichas: fichasPor[r.ref] || [], linkFicha: linkFicha(r) })), link: PAGINA,
