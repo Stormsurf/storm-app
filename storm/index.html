@@ -331,7 +331,7 @@ main .pn{max-width:1440px}
   // Academia de Adultos: solo la ven los administradores y el instructor que la da
   const INST_ADULTOS = ['Emerson'];
   const adultosVisible = () => { if(esAdmin()) return true; const E = StormEscuela.datos(); return !!(E && INST_ADULTOS.includes(E.yo)); };
-  // Instructores que solo dan particulares (ej. Christopher): no ven las academias
+  // Instructores que solo dan particulares (ej. Cristopher): no ven las academias
   const soloPart = () => { if(esAdmin()) return false; const E = StormEscuela.datos(); return !!(E && (E.soloParticulares || []).includes(E.yo)); };
   function nav(){
     const adm = esAdmin(), ac = '<div class="sp-sep">';
