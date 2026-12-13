@@ -1039,6 +1039,15 @@ const anotar = (db, q, que) => db.prepare('INSERT INTO registro (ms, quien, que)
 const filaPanel = (r, admin) => ({ ref: r.ref, estado: r.estado, fecha: r.fecha, hora: r.hora, personas: r.personas, menores: r.menores, ninos: r.ninos || 0, duracion: Number(r.duracion) || 0, nivel: r.nivel || '', fichasPapel: !!r.fichas_papel, instructores: parseLista(r.instructores), ayudantes: Object.keys(ayudantesDe(r)),
   nombre: r.nombre, telefono: r.telefono, comentario: r.comentario, nota: r.nota, ...(admin ? { pack: r.pack || '', correo: r.correo, total: r.total, pagoInstructor: r.pago_instructor, pagos: pagosDe(r, false), pagoAyudantes: ayudantesDe(r), medio: r.medio, creada: r.creada, linkPago: r.estado === 'pendiente' ? linkStorm(r.link_pago) : '', saldos: saldosDe(r) } : {}) });
 
+async function agendaDemo(env) {
+  const p = await panel(env, { rol: 'instructor', yo: '', email: 'vista-previa' });
+  const ins = await instructores(env.DB), hoy = ahoraChile().fecha, a = await ajustes(env.DB);
+  const ocu = await leerOcupaciones(env.DB, hoy, sumarDias(hoy, a.diasAdelante), a, ins);
+  const sem = (await env.DB.prepare('SELECT * FROM semana').all()).results;
+  return Object.assign(p, { rol: 'recepcion', demo: true, reservas: [], vacaciones: [],
+    semana: sem.map(s => ({ instructor: s.instructor, dia: s.dia, horas: parseLista(s.horas) })),
+    ocupaciones: ocu.filter(o => o.origen !== 'adultos' || !o.id).map(o => ({ origen: o.origen, instructor: o.instructor, fecha: o.fecha, dia: o.dia, desde: o.desde, hasta: o.hasta, motivo: o.motivo, despues: o.despues || '' })) });
+}
 async function panel(env, q) {
   const db = env.DB, a = await ajustes(db), hoy = ahoraChile().fecha, admin = q.rol === 'admin', todo = admin || q.rol === 'recepcion';
   await limpiarRetenciones(db);
@@ -2961,6 +2970,8 @@ export async function onRequest(context) {
     if (acc === 'renta-aceptar') return json(await hojaPublica(env, d, true));
     // Vista previa sin código (Isidora 11-12): solo Responder, solo donde está la variable RESPONDER_DEMO (nunca en producción).
     if (acc === 'dudas' && d.demo === '1' && env.RESPONDER_DEMO === '1' && /\.storm-app\.pages\.dev$/.test(url.hostname)) return json(await dudasAccion(env, { email: 'vista-previa', rol: 'recepcion' }, d));
+    // Vista previa sin código de la Agenda (Isidora 13-12): solo mirar, en *.storm-app.pages.dev. Sin clientes ni plata: solo horarios del equipo.
+    if (acc === 'escuela' && d.demo === '1' && /\.storm-app\.pages\.dev$/.test(url.hostname)) return json(await agendaDemo(env));
     const q = await quien(env, d);
     if (acc === 'fichas') return json(await fichasLeer(env, q, d));
     if (acc === 'ficha-vigente') return json(await fichaVigentePanel(env, q, d));
