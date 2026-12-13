@@ -51,11 +51,11 @@ const AJUSTES_BASE = {
   maxWeb: 8,             // más personas = por WhatsApp. Armada (24-11): 1 instructor cada 4 alumnos → de 5 a 8 van 2 instructores
   porPersona: 25000,     // desde 5 personas se cobra por persona (Isidora 25-11)
   maxSeguidas: 2,         // una 3ª seguida solo si no queda otro instructor (Isidora 13-12)
-  prioridad: { grande: 3, grandes: ['Emerson', 'Francisco'], chicas: ['Christopher'] }, // Isidora 13-12: clases de 3 o más personas primero Emerson y Francisco; de 1 o 2, Christopher (es nuevo)
+  prioridad: { grande: 3, grandes: ['Emerson', 'Francisco'], chicas: ['Cristopher'] }, // Isidora 13-12: clases de 3 o más personas primero Emerson y Francisco; de 1 o 2, Cristopher (es nuevo)
   // Academia de Verano 2027 (Isidora 27-11): del lunes 4 de enero al último viernes de febrero; lun, mar, jue y vie hay academia en la mañana
-  // → de 9:00 a 12:00 solo Christopher da particulares y el resto del equipo queda bloqueado (a las 12:00 ya están libres; los niños se van 12:30).
+  // → de 9:00 a 12:00 solo Cristopher da particulares y el resto del equipo queda bloqueado (a las 12:00 ya están libres; los niños se van 12:30).
   // Además Diego está ocupado los miércoles hasta las 14:00, y en enero también lunes y viernes (extra). Esos días las clases de la mañana se corren: 9:00 → 9:30, 10:30 → 11:00 y 12:00 → 12:30 (Isidora 7-12).
-  verano: { meses: [1, 2], inicio: '2027-01-04', fin: '2027-02-28', dias: [1, 2, 4, 5], desde: '09:00', hasta: '12:00', solo: ['Christopher'], cambios: {}, // 7-12: ya no hace falta correr horas, todos los días parten 9:30, 11:00, 12:30
+  verano: { meses: [1, 2], inicio: '2027-01-04', fin: '2027-02-28', dias: [1, 2, 4, 5], desde: '09:00', hasta: '12:00', solo: ['Cristopher'], cambios: {}, // 7-12: ya no hace falta correr horas, todos los días parten 9:30, 11:00, 12:30
     // fines de semana del Verano (Isidora 7-12): clase a las 8:00 solo para 2 personas o más (disponible = el que tiene las 9:30 en su semana tipo)
     finde: { dias: [0, 6], hora: '08:00', minPersonas: 2, base: '09:30' },
     extra: [{ instructor: 'Diego', dia: 3, desde: '08:00', hasta: '14:00' }, // y en enero también lunes y viernes hasta las 14:00
@@ -74,7 +74,7 @@ const FIJOS_BASE = [['Francisco', 6, '09:00', '11:00', 'Taller municipal'], ['Fr
 // Instructores que dan el Surfskate de la Academia Anual (solo a ellos se les bloquea la agenda en ese horario)
 const INST_SKATE = ['Emerson', 'Diego'];
 // Instructores que solo dan clases particulares (no son de la Academia Anual): la clase de Surf de la Anual no les bloquea la agenda
-const SOLO_PARTICULARES = ['Christopher'];
+const SOLO_PARTICULARES = ['Cristopher'];
 /** ¿Esta ocupación le toca a este instructor? */
 const leToca = (o, inst) => o.instructor === inst || (o.instructor === '*' && !(o.origen === 'anual' && SOLO_PARTICULARES.includes(inst)));
 const ANUAL_API = 'https://script.google.com/macros/s/AKfycbyFZiJBhEoWR3-mekjXfea3O0BbDItazLHQRUkCpWOUZOwJ4612kgiGsg4ocWpGBgO3/exec';
@@ -409,7 +409,7 @@ const pasaTope = (ag, a, n, fecha, hora) => seguidasSi(ag, a, n, fecha, hora) > 
  *  2. pasarse de maxSeguidas seguidas solo si no queda otro (Isidora 13-12: se puede si es necesario)
  *  3. el que tiene menos clases ese día (así a cada uno le toca una antes de que alguien tenga dos)
  *  4. entre iguales, el que la puede hacer seguida (sin esperar en el agua)
- *  5. clases grandes (prioridad.grande o más personas): Emerson y Francisco; chicas: Christopher (es nuevo)
+ *  5. clases grandes (prioridad.grande o más personas): Emerson y Francisco; chicas: Cristopher (es nuevo)
  *  6. al azar */
 function elegir(ag, a, fecha, hora, aMano, dur, enEscuela, personas) {
   const pr = Object.assign({}, AJUSTES_BASE.prioridad, a.prioridad), grande = Number(personas) >= (Number(pr.grande) || 3);
