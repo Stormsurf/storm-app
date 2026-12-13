@@ -2075,7 +2075,10 @@ async function cierreTabla(db) {
     db.prepare("CREATE TABLE IF NOT EXISTS caja_mov (id TEXT PRIMARY KEY, fecha TEXT NOT NULL, ms INTEGER NOT NULL, tipo TEXT NOT NULL, monto INTEGER NOT NULL DEFAULT 0, queda INTEGER NOT NULL DEFAULT 0, area TEXT NOT NULL DEFAULT '', nota TEXT NOT NULL DEFAULT '', por TEXT NOT NULL DEFAULT '', por_email TEXT NOT NULL DEFAULT '', plata INTEGER NOT NULL DEFAULT 0, estado TEXT NOT NULL DEFAULT 'activa')")
   ]);
   // caja = lo que debería haber en la caja (todo el efectivo) al cerrar; -1 = primera vez (no había con qué comparar). total = 1: se contó toda la caja.
-  for (const c of ['caja INTEGER NOT NULL DEFAULT -1', 'total INTEGER NOT NULL DEFAULT 0']) { try { await db.prepare('ALTER TABLE cierres ADD COLUMN ' + c).run(); } catch (_) {} }
+  let nueva = false;
+  for (const c of ['caja INTEGER NOT NULL DEFAULT -1', 'total INTEGER NOT NULL DEFAULT 0']) { try { await db.prepare('ALTER TABLE cierres ADD COLUMN ' + c).run(); nueva = true; } catch (_) {} }
+  // Isidora (13-12): ese día ya se anotó el total que había en la caja. Ese cierre es el punto de partida (una sola vez, al crear las columnas).
+  if (nueva) await db.prepare("UPDATE cierres SET total = 1, caja = -1 WHERE fecha = '2026-12-13' AND total = 0").run();
 }
 let CIERRE_TABLA_OK = false;
 const cierreListo = async db => { if (!CIERRE_TABLA_OK) { await cierreTabla(db); CIERRE_TABLA_OK = true; } };
