@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/app.css?v=2">
-<link rel="stylesheet" href="/panel/panel.css?v=20">
+<link rel="stylesheet" href="/panel/panel.css?v=21">
 <script>window.STORM_SHELL = true;</script>
 <script src="/agenda/gift/gift.js?v=1"></script>
 <script src="/agenda/escuela.js?v=48"></script>
@@ -229,7 +229,7 @@ main .pn{max-width:1440px}
 <section class='storm-section color-scheme-1 gradient'>
   <div class='storm-wrap pn'><div id='st'><div class='pn-skel'></div><div class='pn-skel'></div></div></div>
 </section>
-<script src="/panel/panel.js?v=54"></script>
+<script src="/panel/panel.js?v=55"></script>
 <script src="/renta/hoja.js?v=7"></script>
 <script src="/storm/rentas-notas.js?v=28"></script>
 <script src="/storm/dudas.js?v=4"></script>
@@ -354,6 +354,9 @@ main .pn{max-width:1440px}
   // Vista previa sin código (Isidora 11-12): ?demo=1 en *.storm-app.pages.dev abre solo Responder. Nunca en app.stormsurf.cl.
   const DEMO = /\.storm-app\.pages\.dev$/.test(location.hostname) && (/[?&]demo=1/.test(location.search) || sessionStorage.getItem('storm-demo') === '1');
   function abrir(){
+    // Vista previa de los avisos con fotos del Verano (Isidora 13-12): ?demo=1&vista=avisos
+    if(DEMO && (/[?&]vista=avisos/.test(location.search) || (sessionStorage.getItem('storm-demo-vista') === 'avisos' && !/[?&]vista=/.test(location.search)))){ sessionStorage.setItem('storm-demo', '1'); sessionStorage.setItem('storm-demo-vista', 'avisos'); root.innerHTML = `<div class='sp-panel' style='max-width:680px;margin:0 auto;padding:18px 14px 40px'><div class='sp-pn'></div></div>`; window.StormPanel.demoAvisos(root.querySelector('.sp-pn')); return; }
+    if(DEMO && /[?&]vista=/.test(location.search)) sessionStorage.removeItem('storm-demo-vista');
     if(DEMO){ sessionStorage.setItem('storm-demo', '1'); root.innerHTML = `<div style='max-width:760px;margin:0 auto;padding:18px 14px 40px'><div data-a='dudas'></div></div>`; StormDudas.montar(root.querySelector('[data-a="dudas"]'), {email:'vista-previa', demo:'1'}); StormDudas.abrir(); return; }
     if(!auth) return login();
     root.innerHTML = `<div class='sp-app'><div class='sp-side'>${nav()}<div class='sp-cal'></div></div><div class='sp-main'>

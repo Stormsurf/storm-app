@@ -296,6 +296,20 @@ body:has(.mc-hero--login) .ap-top{display:none}
 .mc-v .mc-aviso{background:var(--v-wax);border:2px solid var(--v-ink);border-radius:18px;padding:16px 18px;margin-top:14px;color:var(--v-ink)}
 .mc-v .mc-aviso b{display:block;font-family:var(--font-heading-family);font-size:2rem;font-weight:600;margin-bottom:4px}
 .mc-v .mc-aviso p{margin:0;font-size:1.5rem;line-height:1.5}
+/* Avisos del equipo con fotos (13-12) */
+.mc-v .mc-vmsg{background:#fff;border:2px solid var(--v-ink);border-radius:18px;padding:16px 18px;margin-top:14px;color:var(--v-ink)}
+.mc-v .mc-vmsg__h{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.mc-v .mc-vmsg__h b{font-family:var(--font-heading-family);font-size:1.9rem;font-weight:600}
+.mc-v .mc-vmsg__h small{font-size:1.2rem;opacity:.65}
+.mc-v .mc-vmsg p{margin:6px 0 0;font-size:1.5rem;line-height:1.5;white-space:pre-line}
+.mc-v .mc-vmsg__f{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;margin-top:12px}
+.mc-v .mc-vmsg__f.uno{grid-template-columns:1fr}
+.mc-v .mc-vmsg__f button{padding:0;border:0;background:#eee;border-radius:12px;overflow:hidden;cursor:zoom-in;aspect-ratio:4/3}
+.mc-v .mc-vmsg__f.uno button{aspect-ratio:auto;max-height:420px}
+.mc-v .mc-vmsg__f img{width:100%;height:100%;object-fit:cover;display:block}
+.mc-foto{position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.92);display:flex;align-items:center;justify-content:center;padding:16px}
+.mc-foto img{max-width:100%;max-height:100%;border-radius:8px}
+.mc-foto button{position:absolute;top:calc(12px + env(safe-area-inset-top));right:12px;width:44px;height:44px;border-radius:50%;border:0;background:rgba(255,255,255,.18);color:#fff;font-size:2.6rem;line-height:1;cursor:pointer}
 .mc-v .mc-tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .mc-v .mc-tags span{font-size:1.25rem;font-weight:600;padding:3px 10px;border-radius:999px;background:#F6EDC4;color:var(--v-ink)}
 .mc-v .mc-tags span.y{background:var(--v-wax)}
@@ -408,6 +422,16 @@ body:has(.mc-hero--login) .ap-top{display:none}
   // Vista previa (solo *.storm-app.pages.dev con ?demo=1): Mi clase de ejemplo, sin código y sin cobrar. Nunca corre en app.stormsurf.cl.
   const DEMO = /\.storm-app\.pages\.dev$/.test(location.hostname) && (q.get('demo') === '1' || sessionStorage.getItem('storm-demo') === '1');
   if(DEMO) sessionStorage.setItem('storm-demo', '1');
+  // Foto de ejemplo dibujada (mar y olas), solo para la vista previa.
+  function fotoDemo(k){
+    const c = document.createElement('canvas'); c.width = 900; c.height = 600; const x = c.getContext('2d'), tonos = [['#9fd3e6','#2f7f8f','#174b57'],['#f6c9a0','#3d7f8a','#1d4f5c'],['#cfe7ef','#4a8f8a','#26585a']][k % 3];
+    let g = x.createLinearGradient(0, 0, 0, 300); g.addColorStop(0, tonos[0]); g.addColorStop(1, '#f3efe4'); x.fillStyle = g; x.fillRect(0, 0, 900, 300);
+    g = x.createLinearGradient(0, 260, 0, 600); g.addColorStop(0, tonos[1]); g.addColorStop(1, tonos[2]); x.fillStyle = g; x.fillRect(0, 260, 900, 340);
+    x.fillStyle = '#f4d58d'; x.beginPath(); x.arc(180 + k * 250, 110, 46, 0, 7); x.fill(); x.strokeStyle = 'rgba(255,255,255,.85)'; x.lineWidth = 6;
+    for(let j = 0; j < 5; j++){ x.beginPath(); for(let i = 0; i <= 900; i += 10) x.lineTo(i, 320 + j * 55 + Math.sin(i / 60 + j + k) * 10); x.stroke(); }
+    x.fillStyle = '#e9d9b5'; x.fillRect(0, 560, 900, 40);
+    return c.toDataURL('image/jpeg', 0.8);
+  }
   function demo(b){
     const DS = ['domingo','lunes','martes','miércoles','jueves','viernes','sábado'];
     const F = [['2026-12-03','Surf','jueves','16:00 a 18:00'],['2026-12-06','Surf','domingo','10:00 a 12:00'],['2026-12-07','Surfskate','lunes','16:30 a 18:00'],['2026-12-10','Surf','jueves','16:00 a 18:00'],['2026-12-13','Surf','domingo','10:00 a 12:00'],['2026-12-14','Surfskate','lunes','16:30 a 18:00'],['2026-12-15','Surf','vacaciones','10:00 a 12:00'],['2026-12-16','Surf','vacaciones','10:00 a 12:00'],['2026-12-17','Surf','jueves','16:00 a 18:00'],['2026-12-22','Surf','vacaciones','10:00 a 12:00']];
@@ -423,7 +447,13 @@ body:has(.mc-hero--login) .ap-top{display:none}
         'Plus': pl(123000, ['jueves','domingo','vacaciones'], {surf:12000}, {}, false), 'Full': pl(140000, ['jueves','domingo','lunes','vacaciones'], {surf:8000, surfskate:4000}, {}, false),
         'Skate': pl(49000, ['lunes'], {surfskate:15000}, {}, false)}}],
         alumnos:[{alumno:'Martina Soto', beca:null, pendientes:[]}, {alumno:'Tomás Soto', beca:null, pendientes:[]}]},
-      'calendario': {ok:true, clases, canceladas:[]}, 'uso': {ok:true}
+      'calendario': {ok:true, clases, canceladas:[]}, 'uso': {ok:true},
+      // Academia de Verano de ejemplo con avisos del equipo y fotos (Isidora 13-12)
+      'mi-verano': {ok:true, email:'ejemplo@storm.cl', traer:'Traje, toalla, bloqueador, agua y colación.', aviso:{titulo:'Mañana en Storm 🌊', texto:'Nos vemos mañana a las 9:00 con traje puesto. Martina entrena a las 9:00. Te avisamos dónde vamos a surfear.'},
+        mensajes:[{cuando:'Para mañana', de:'Diego', grupo:'Federados', enviado:'hoy 19:05', mensaje:'Mañana nos juntamos 8:30 en la escuela y vamos a surfear a Punta de Lobos. Traigan colación, agua y bloqueador. ¡Se viene buen mar!', fotos:[fotoDemo(0), fotoDemo(1)]},
+          {cuando:'', de:'Isidora', grupo:'Todos', enviado:'lunes 4 de enero', mensaje:'¡Bienvenidos a la Academia de Verano 2027! Así quedó la escuela para recibirlos.', fotos:[fotoDemo(2)]}],
+        hijos:[{nombre:'Martina Soto', nivel:'Federados', edad:'14', semanas:['Enero completo'], tabla:false, traje:false, horario:'9:00 a 14:00', dias:[{dia:'Lunes', que:'Surf'},{dia:'Miércoles', que:'Surf + yoga'},{dia:'Viernes', que:'Surf + video análisis'}]},
+          {nombre:'Tomás Soto', nivel:'Iniciante', edad:'9', semanas:['Semana 1'], tabla:true, traje:true, horario:'9:00 a 13:00', dias:[{dia:'Lunes', que:'Surf'},{dia:'Martes', que:'Surf + skate'},{dia:'Jueves', que:'Surf + yoga'},{dia:'Viernes', que:'Surf + charla'}]}]}
     }[b.accion];
     return r ? Promise.resolve(JSON.parse(JSON.stringify(r))) : Promise.reject(new Error(b.accion === 'pagar-mes' ? 'Vista de ejemplo: aquí se abre el pago con Webpay.' : 'Vista de ejemplo: esta opción no está disponible.'));
   }
@@ -833,6 +863,9 @@ body:has(.mc-hero--login) .ap-top{display:none}
   function renderVerano(d){
     let h = saludo(nombres((d.hijos || []).map(k => k.nombre))) + selector() + `<div class='mc-v'>`;
     if(d.aviso) h += `<div class='mc-aviso'><b>${esc(d.aviso.titulo)}</b><p>${esc(d.aviso.texto)}</p></div>`;
+    // Avisos del equipo (Isidora 13-12): para hoy, para mañana o generales, con sus fotos.
+    (d.mensajes || []).forEach(m => { const fs = (m.fotos || []).filter(u => /^(https:\/\/app\.stormsurf\.cl\/api\/fotos\?id=[a-z0-9]+|data:image\/jpeg;base64,)/.test(u));
+      h += `<div class='mc-vmsg'><div class='mc-vmsg__h'><b>${esc(m.cuando || 'Mensaje de Storm')}</b><small>${esc(m.de || 'Storm')}${m.grupo ? ' · ' + esc(m.grupo) : ''} · ${esc(m.enviado || '')}</small></div>${m.mensaje ? `<p>${esc(m.mensaje)}</p>` : ''}${fs.length ? `<div class='mc-vmsg__f${fs.length === 1 ? ' uno' : ''}'>${fs.map(u => `<button type='button' data-foto='${esc(u)}' aria-label='Ver foto'><img src='${esc(u)}' alt='' loading='lazy'></button>`).join('')}</div>` : ''}</div>`; });
     d.hijos.forEach(k => {
       h += `<div class='mc-card'><div class='mc-kid'><div><h3>${esc(k.nombre)}</h3></div></div>
         <div class='mc-tags'><span class='y'>${esc(k.nivel)}</span>${k.edad?`<span>${esc(k.edad)}</span>`:''}${k.tabla?'<span>Arrienda tabla</span>':''}${k.traje?'<span>Arrienda traje</span>':''}</div>
@@ -849,6 +882,7 @@ body:has(.mc-hero--login) .ap-top{display:none}
     h += barra(`<a href='https://wa.me/56966392504' target='_blank' rel='noopener'>${IC.wa}WhatsApp</a>`);
     app.innerHTML = h; bindNuevo();
     bindSw();
+    app.querySelectorAll('[data-foto]').forEach(b => b.onclick = () => { const o = document.createElement('div'); o.className = 'mc-foto'; o.innerHTML = `<img src='${esc(b.dataset.foto)}' alt=''><button type='button' aria-label='Cerrar'>×</button>`; o.onclick = () => o.remove(); document.body.appendChild(o); });
     calendarioVerano(d.hijos);
     document.getElementById('mc-out').onclick = () => { borrar(); auth = null; msg = ''; D = {anual:null, verano:null}; vista = ''; hero(); login(); };
   }
@@ -1226,6 +1260,7 @@ body:has(.mc-hero--login) .ap-top{display:none}
     const viejo = q.get('pago') ? null : leerDatos();
     const elegirVista = () => {
       let pref = ''; try{ pref = localStorage.getItem(VISTA) || ''; }catch(_){}
+      if(DEMO && q.get('vista')) pref = q.get('vista'); // vista previa: ?demo=1&vista=verano abre en Verano
       const m = new Date().getMonth();
       const vs = [hayAnual() && 'anual', hayVerano() && 'verano', hayAdultos() && 'adultos'].filter(Boolean);
       if(!vs.length) vista = 'anual';
