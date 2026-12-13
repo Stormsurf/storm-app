@@ -1661,7 +1661,7 @@
         const body = Object.assign({}, auth, {accion:'mensaje', grupos: vm.grupos, cuando: vm.cuando, dias: vm.dias, mensaje: vm.texto.trim(), fotos: subidas.map(s => s.id), idem: vm.idem});
         const r = VM_DEMO ? {ok:true, familias:n, mensajes:[{cuando: vm.cuando === 'hoy' ? 'Para hoy' : vm.cuando === 'manana' ? 'Para mañana' : 'General · ' + (vm.dias === 0 ? 'solo ese día' : vm.dias === 1 ? 'ese día y el siguiente' : 'una semana'), grupo: vm.grupos.join(', '), de: v.yo || 'Storm', enviado:'Recién', mensaje: vm.texto.trim(), fotos: subidas.map(s => s.url), familias:n}].concat(v.mensajes || [])}
           : await (await fetch(API_VERANO, {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify(body)})).json();
-        if(!r.ok) throw new Error(r.error || 'No se pudo enviar el aviso.');
+        if(!r.ok) throw new Error(/acci[oó]n desconocida/i.test(r.error || '') ? 'Todavía falta pegar el programa nuevo del Verano. Apenas Isidora lo pegue, esto funciona.' : (r.error || 'No se pudo enviar el aviso.'));
         if(r.mensajes){ v.mensajes = r.mensajes; if(VER === v && !VM_DEMO) cacheGuardar('verano', v); }
         vm = {abierto:false, grupos: vmPuede(v) ? [] : vmMios(v), cuando:'', dias:7, texto:'', fotos:[], estado:'', error:'', listo:'Enviado a ' + r.familias + ' familia' + (r.familias === 1 ? '' : 's') + ' ✓'};
         redo();
