@@ -54,6 +54,14 @@
   .rn-res div{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px}
   .rn-res b{display:block;font-size:2.2rem;line-height:1.1}.rn-res span{font-size:1.25rem;color:#6d6c68}
   @media (min-width:640px){.rn-res{grid-template-columns:repeat(4,minmax(0,1fr))}}
+  /* nota nueva (Isidora 13-12) */
+  .rn-nueva{position:fixed;top:calc(10px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:90;width:min(560px,calc(100% - 20px));display:flex;align-items:stretch;background:#0f6e74;color:#fff;border-radius:16px;box-shadow:0 10px 30px rgba(0,0,0,.25);animation:rnNv .25s ease-out}
+  .rn-nueva.imp{background:#b5662b}
+  .rn-nv{flex:1;min-width:0;border:0;background:none;color:inherit;font:inherit;text-align:left;padding:14px 4px 14px 16px;cursor:pointer}
+  .rn-nv b{display:flex;align-items:center;gap:6px;font-size:1.5rem}.rn-nv b svg{width:18px;height:18px}
+  .rn-nv span{display:block;font-size:1.45rem;line-height:1.35;margin-top:4px;opacity:.95}
+  .rn-nx{flex:none;width:46px;border:0;background:none;color:inherit;font-size:1.6rem;cursor:pointer;opacity:.8}
+  @keyframes rnNv{from{opacity:0;transform:translate(-50%,-12px)}to{opacity:1;transform:translate(-50%,0)}}
   /* formulario */
   .rn-f{--line:rgba(44,44,43,.12);--ink:#2C2C2B;color:var(--ink);position:fixed;inset:0;z-index:40;background:rgba(30,30,28,.45);display:flex;align-items:flex-end}
   .rn-f>div{position:relative;background:#fff;padding:20px 16px calc(18px + env(safe-area-inset-bottom));max-height:92vh;overflow:auto;width:100%;border-radius:20px 20px 0 0;box-sizing:border-box}
@@ -216,13 +224,50 @@
     if (!document.getElementById('rn-css')) { const s = document.createElement('style'); s.id = 'rn-css'; s.textContent = CSS; document.head.appendChild(s); }
     leerCache(); pintar();
   }
-  function cargar() {
+  // sePuede (Isidora 13-12, se actualiza sola): si hay algo a medio escribir o una ventana abierta, no se repinta ahora (sí el aviso de nota nueva).
+  let sinPintar = false;
+  function cargar(sePuede) {
     if (!auth) return Promise.resolve();
     if (cargando) return cargando;
     cargando = Promise.all([post({ accion: 'rentas' }), post({ accion: 'notas' })])
-      .then(([a, b]) => { ponerR(a); N = b; guardarCache(); pintar(); alCambiar(); })
+      .then(([a, b]) => {
+        const antes = JSON.stringify([R, N]); ponerR(a); N = b; guardarCache();
+        if (JSON.stringify([R, N]) !== antes) sinPintar = true;
+        if (sinPintar && (!sePuede || sePuede())) { sinPintar = false; pintar(); }
+        alCambiar(); revisarNuevas();
+      })
       .catch(() => {}).finally(() => { cargando = null; });
     return cargando;
+  }
+
+  // ---------- Nota nueva (Isidora 13-12): aparece al tiro, arriba de todo, hasta que se ve ----------
+  // Cuenta como vista al abrir Notas. La primera vez en un equipo se dan por vistas las que ya había.
+  const VKEY = 'storm-notas-vistas';
+  const vistasLeer = () => { try { const v = JSON.parse(localStorage.getItem(VKEY) || 'null'); return v && v.email === auth.email ? v.ids : null; } catch (_) { return null; } };
+  const vistasGuardar = ids => { try { localStorage.setItem(VKEY, JSON.stringify({ email: auth.email, ids: ids.slice(-400) })); } catch (_) {} };
+  const porVer = () => N ? N.notas.filter(x => !x.mia && !x.lista) : [];
+  const TIT0 = document.title;
+  function marcarVistas() {
+    if (!N || !auth) return;
+    const v = vistasLeer() || []; vistasGuardar(v.concat(porVer().map(x => x.id).filter(id => !v.includes(id))));
+    const b = document.querySelector('.rn-nueva'); if (b) b.remove(); document.title = TIT0;
+  }
+  const enNotas = () => !!(elN && !elN.hidden && elN.closest('[hidden]') === null && !document.hidden);
+  function revisarNuevas() {
+    if (!N || !auth) return;
+    const v = vistasLeer(); if (!v) return marcarVistas();
+    if (enNotas()) return marcarVistas();
+    const nuevas = porVer().filter(x => !v.includes(x.id)), viejo = document.querySelector('.rn-nueva');
+    document.title = nuevas.length ? '(' + nuevas.length + ') ' + TIT0 : TIT0;
+    if (!nuevas.length) { if (viejo) viejo.remove(); return; }
+    const x = nuevas[0], imp = nuevas.some(n => n.importante), firma = nuevas.map(n => n.id).join();
+    if (viejo && viejo.dataset.f === firma) return;
+    if (!viejo && navigator.vibrate) try { navigator.vibrate([120, 60, 120]); } catch (_) {}
+    const w = viejo || document.createElement('div'); w.className = 'rn-nueva' + (imp ? ' imp' : ''); w.dataset.f = firma;
+    w.innerHTML = `<button class='rn-nv' data-ver><b>${imp ? ICO.alerta : '📌'} ${nuevas.length === 1 ? (imp ? 'Nota importante' : 'Nota nueva') : nuevas.length + ' notas nuevas'}${x.por ? ' · ' + esc(x.por) : ''}</b><span>${esc(x.texto.length > 140 ? x.texto.slice(0, 137) + '…' : x.texto)}</span></button><button class='rn-nx' aria-label='Cerrar'>✕</button>`;
+    w.querySelector('[data-ver]').onclick = () => { w.remove(); window.dispatchEvent(new CustomEvent('storm-ir', { detail: 'notas' })); };
+    w.querySelector('.rn-nx').onclick = () => w.remove(); // se cierra, pero vuelve a salir si llega otra
+    if (!viejo) document.body.appendChild(w);
   }
   async function hacer(acc, body, btn) {
     if (btn) { btn.disabled = true; btn.dataset.t = btn.innerHTML; btn.textContent = 'Guardando…'; }
@@ -931,6 +976,7 @@
     avisos: () => avisosAbiertos().length,
     importantes: () => avisosAbiertos().filter(x => x.importante),
     nueva: abrirNueva,
-    tienda: () => (R ? Promise.resolve() : cargar()).then(() => { if (R) abrirTienda(); })
+    tienda: () => (R ? Promise.resolve() : cargar()).then(() => { if (R) abrirTienda(); }),
+    vistas: marcarVistas, revisarNuevas
   };
 })();

@@ -19,7 +19,7 @@
 <link rel="stylesheet" href="/panel/panel.css?v=20">
 <script>window.STORM_SHELL = true;</script>
 <script src="/agenda/gift/gift.js?v=1"></script>
-<script src="/agenda/escuela.js?v=46"></script>
+<script src="/agenda/escuela.js?v=47"></script>
 <style>
 .pn-go{background:#0f6e74}.pn-in:focus{border-color:#0f6e74}
 .ap-top{display:none}
@@ -231,9 +231,9 @@ main .pn{max-width:1440px}
 </section>
 <script src="/panel/panel.js?v=53"></script>
 <script src="/renta/hoja.js?v=7"></script>
-<script src="/storm/rentas-notas.js?v=27"></script>
+<script src="/storm/rentas-notas.js?v=28"></script>
 <script src="/storm/dudas.js?v=4"></script>
-<script src="/storm/checklist.js?v=4"></script>
+<script src="/storm/checklist.js?v=5"></script>
 <script>
 (()=>{
   const API = "https://script.google.com/macros/s/AKfycbyFZiJBhEoWR3-mekjXfea3O0BbDItazLHQRUkCpWOUZOwJ4612kgiGsg4ocWpGBgO3/exec";
@@ -245,6 +245,7 @@ main .pn{max-width:1440px}
   const borrar = () => { try{ localStorage.removeItem(KEY); localStorage.removeItem(KEY + '-datos'); localStorage.removeItem('storm-agenda-datos'); }catch(_){} };
   let auth = leer(), area = (() => { try{ return sessionStorage.getItem('storm-area') || 'hoy'; }catch(_){ return 'hoy'; } })();
   if(/[?&]clase=/.test(location.search)) area = 'particulares'; // aviso de clase: abre Clases con esa clase
+  if(/[?&]area=notas/.test(location.search)) area = 'notas'; // aviso de nota nueva: abre Notas
   const sv = d => `<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'>${d}</svg>`;
   const I = {
     hoy: sv("<circle cx='12' cy='12' r='4'/><path d='M12 2.5v2M12 19.5v2M4.6 4.6 6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4'/>"),
@@ -369,9 +370,23 @@ main .pn{max-width:1440px}
     const pn = root.querySelector('.sp-pn'); StormPanel.montar(pn, auth);
     StormRN.montar(root.querySelector('[data-a="rentas"]'), root.querySelector('[data-a="notas"]'), auth, () => { const n = root.querySelector('.sp-nav'); if(n){ n.outerHTML = nav(); bindNav(); marcar(); } tbAvisos(); if(area === 'hoy') pintarHoy(); });
     StormDudas.montar(root.querySelector('[data-a="dudas"]'), auth);
-    let rnPedido = false;
-    const rnCargar = () => { const E = StormEscuela.datos(); if(E && (E.rol === 'admin' || E.rol === 'recepcion')){ rnPedido = true; StormRN.cargar(); } };
-    setInterval(() => { if(!rnPedido || ['rentas', 'notas', 'hoy'].includes(area)) rnCargar(); }, 60000);
+    let rnPedido = false, ckMontado = false;
+    const rnCargar = sePuede => { const E = StormEscuela.datos(); if(E && (E.rol === 'admin' || E.rol === 'recepcion')){ rnPedido = true; return StormRN.cargar(sePuede); } };
+    const ckMontar = () => { if(ckMontado || !esRecep() || !window.StormCheck) return; ckMontado = true; StormCheck.montar(auth, () => { pendHoy = true; alDiaPintar(); }); };
+    // Isidora (13-12): la app se actualiza sola. Cada 30 s (y al volver a la app) trae clases, rentas, notas y checklist;
+    // pinta solo si no hay nada a medio hacer. Si hay una versión nueva de la app, se recarga sola cuando se puede.
+    let pendHoy = false;
+    const alDiaPintar = () => { if(pendHoy && area === 'hoy' && sePuede()){ pendHoy = false; pintarHoy(); } };
+    const alDia = async () => {
+      if(!auth || !root.querySelector('.sp-app')) return;
+      const [e] = await Promise.all([StormEscuela.refrescar(sePuede), rnCargar(sePuede), ckMontado ? StormCheck.sync() : null]);
+      if(e) pendHoy = true;
+      alDiaPintar();
+      StormRN.revisarNuevas();
+    };
+    setInterval(() => { if(!document.hidden) alDia(); }, 30000);
+    document.addEventListener('visibilitychange', () => { if(!document.hidden){ alDia(); version(); } });
+    addEventListener('online', alDia);
     pn.addEventListener('click', e => {
       if(!['anual'].includes(area)) return;
       let c = e.target.closest('.pn-chip[data-nombre], .pn-alb');
@@ -388,10 +403,34 @@ main .pn{max-width:1440px}
       if(f === firma) return; firma = f;
       const n = root.querySelector('.sp-nav'); if(n){ n.outerHTML = nav(); bindNav(); marcar(); }
       if(!rnPedido) rnCargar();
+      ckMontar();
       if(esRecep() && !RECEP.includes(area)) ir('particulares');
       if(area === 'hoy') pintarHoy();
     }, 1200);
   }
+  // ¿Se puede repintar o recargar sin molestar? No si está escribiendo, hay una ventana abierta, un formulario a medio llenar o tocó algo hace poco.
+  let toque = 0;
+  ['pointerdown', 'keydown', 'touchstart', 'wheel'].forEach(t => addEventListener(t, () => { toque = Date.now(); }, { passive: true, capture: true }));
+  const sucio = x => x.type === 'checkbox' || x.type === 'radio' ? x.checked !== x.defaultChecked : x.tagName === 'SELECT' ? [...x.options].some(o => o.selected !== o.defaultSelected) : x.value !== x.defaultValue;
+  function sePuede(recargar){
+    const a = document.activeElement;
+    if(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return false;
+    if(document.querySelector('.sp-mas, .st-sheet, .rn-f, .es-modal, .es-pg, .es-hf, .es-pkmas, .pn-pg, .pn-guo')) return false;
+    if([...root.querySelectorAll('.sp-area:not([hidden]) input, .sp-area:not([hidden]) textarea, .sp-area:not([hidden]) select')].some(x => (recargar || x.id !== 'rn-txt') && sucio(x))) return false; // la nota a medio escribir se mantiene al repintar, no al recargar
+    return recargar && document.hidden || Date.now() - toque > (recargar ? 60000 : 12000);
+  }
+  // Versión nueva de la app: se compara la página con la que se abrió (cada cambio de la app cambia la página).
+  let pag0 = null, nueva = false;
+  const pagina = () => fetch('/storm/', { cache: 'no-store' }).then(r => r.ok ? r.text() : null).catch(() => null);
+  pagina().then(t => { pag0 = t; });
+  async function version(){
+    if(!nueva){ if(!pag0) return; const t = await pagina(); if(!t || t === pag0) return; nueva = true; }
+    const quedan = StormPanel.pendientes ? StormPanel.pendientes() : 0;
+    if(sePuede(true) && !quedan) location.reload();
+  }
+  setInterval(() => { if(!nueva && !document.hidden) version(); }, 120000);
+  setInterval(() => { if(nueva) version(); }, 10000);
+  addEventListener('storm-ir', e => ir(e.detail));
   function bindNav(){
     root.querySelectorAll('.sp-nav [data-area]').forEach(b => b.onclick = () => ir(b.dataset.area));
     root.querySelectorAll('[data-salir]').forEach(b => b.onclick = () => salir());
@@ -419,6 +458,7 @@ main .pn{max-width:1440px}
     if((a === 'rentas' || a === 'notas' || a === 'dudas') && !esAdmin() && !esRecep()) a = 'hoy';
     if(esRecep() && !RECEP.includes(a)) a = 'particulares';
     if(a === 'rentas' || a === 'notas') StormRN.cargar();
+    if(a === 'notas') setTimeout(() => StormRN.vistas(), 0); // al abrir Notas, las nuevas quedan vistas
     area = a; try{ sessionStorage.setItem('storm-area', a); }catch(_){}
     const g = GRUPO[a]; if(g){ ultimo[g] = a; try{ sessionStorage.setItem('storm-ultimo', JSON.stringify(ultimo)); }catch(_){} }
     bindNav(); marcar();

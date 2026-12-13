@@ -1,5 +1,6 @@
 /* Checklist del día de la recepción (Isidora 11-12): las tareas del Checklist del día impreso.
-   Se marca en el celular y se reinicia solo cada día (se guarda en este equipo). */
+   Se reinicia solo cada día. Isidora 13-12: se guarda en la app (no solo en este equipo), así lo marcado
+   en el computador aparece en el celular y al revés. Sin internet se guarda aquí y se manda al volver. */
 (() => {
   // Tareas del Checklist del día impreso (Isidora 11-12: más completo; 12-12: sin las de instructores, que son constantes; dispensador solo lunes; muffins solo jueves). Las de lycras solo en Verano (enero y febrero).
   const VER = [0, 1].includes(new Date().getMonth()) || /[?&]verano=1/.test(location.search), DIA = +((location.search.match(/[?&]dia=(\d)/) || [])[1] ?? new Date().getDay()); // 0 domingo … 4 jueves
@@ -59,21 +60,40 @@
   .ck-i.on i::after{content:'';width:6px;height:11px;border:solid #fff;border-width:0 2.5px 2.5px 0;transform:rotate(45deg) translate(-1px,-1px)}
   .ck-fin{font-size:1.35rem;color:#2e8b57;font-weight:600;margin-top:8px}
   `;
-  const KEY = 'storm-checklist-v2';
-  const hoy = () => { const d = new Date(Date.now() - 4 * 3600e3); return d.toISOString().slice(0, 10); }; // Chile (UTC-3/-4): el día cambia de noche
-  const leer = () => { try { const c = JSON.parse(localStorage.getItem(KEY) || 'null'); return c && c.dia === hoy() ? c : { dia: hoy(), on: [] }; } catch (_) { return { dia: hoy(), on: [] }; } };
+  const KEY = 'storm-checklist-v3';
+  const hoy = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santiago' }).format(new Date()); // día de Chile
+  // c.on: textos de las tareas marcadas; c.cola: cambios que aún no llegan a la app
+  const leer = () => { try { const c = JSON.parse(localStorage.getItem(KEY) || 'null'); if (c && c.dia === hoy()) return Object.assign({ cola: [] }, c); } catch (_) {} return { dia: hoy(), on: [], cola: [] }; };
   const guardar = c => { try { localStorage.setItem(KEY, JSON.stringify(c)); } catch (_) {} };
+  const todas = () => GR.flatMap(g => g[1]);
+  let auth = null, alCambiar = () => {}, enCurso = null, otraVez = false;
+  // Manda lo marcado aquí y trae lo marcado en otros equipos. alCambiar() solo si cambió algo.
+  function sync() {
+    if (!auth) return Promise.resolve();
+    if (enCurso) { otraVez = true; return enCurso; }
+    const c0 = leer(), mando = c0.cola.slice(), antes = JSON.stringify(c0.on);
+    enCurso = fetch('/api/reservas', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({}, auth, { accion: 'checklist', cambios: mando })) })
+      .then(r => r.json()).then(d => {
+        if (!d || !d.ok) return;
+        const c = leer(); if (d.dia !== c.dia) return;
+        c.cola = c.cola.slice(mando.length); // lo que se marcó mientras tanto se manda en la próxima
+        let on = d.on.slice(); c.cola.forEach(x => { on = on.filter(k => k !== x.k); if (x.on) on.push(x.k); });
+        c.on = on; guardar(c);
+        if (JSON.stringify(on) !== antes) alCambiar();
+      }).catch(() => {}).finally(() => { enCurso = null; if (otraVez) { otraVez = false; sync(); } });
+    return enCurso;
+  }
   let abierto = null;
   const actual = () => { const h = new Date().getHours(); return h < 11 ? 0 : h < 16 ? 1 : 2; };
   function html() {
     if (!document.getElementById('ck-css')) { const s = document.createElement('style'); s.id = 'ck-css'; s.textContent = CSS; document.head.appendChild(s); }
-    const c = leer(), tot = GR.reduce((t, g) => t + g[1].length, 0), n = c.on.length;
+    const c = leer(), tot = todas().length, n = todas().filter(x => c.on.includes(x)).length;
     if (abierto === null) abierto = actual();
     let h = `<div class='ck' data-ck><div class='ck-top'><b>Tu checklist de hoy</b><span>${n} de ${tot}</span></div><div class='ck-bar'><i style='width:${Math.round(n / tot * 100)}%'></i></div>`;
     GR.forEach(([t, its], gi) => {
-      const hechos = its.filter((_, i) => c.on.includes(gi + '.' + i)).length;
+      const hechos = its.filter(x => c.on.includes(x)).length;
       h += `<div class='ck-g'><button class='ck-gh' data-ckg='${gi}'>${t}<em class='${hechos === its.length ? 'ok' : ''}'>${hechos === its.length ? '✓ listo' : hechos + ' de ' + its.length}</em></button>`;
-      if (abierto === gi) h += its.map((x, i) => { const k = gi + '.' + i; return `<button class='ck-i${c.on.includes(k) ? ' on' : ''}' data-cki='${k}'><i></i><span>${x}</span></button>`; }).join('');
+      if (abierto === gi) h += its.map((x, i) => `<button class='ck-i${c.on.includes(x) ? ' on' : ''}' data-cki='${gi}.${i}'><i></i><span>${x}</span></button>`).join('');
       h += `</div>`;
     });
     if (n === tot) h += `<p class='ck-fin'>Todo listo. ¡Buen trabajo! 🌊</p>`;
@@ -81,7 +101,11 @@
   }
   function activar(el, repintar) {
     el.querySelectorAll('[data-ckg]').forEach(b => b.onclick = () => { const g = +b.dataset.ckg; abierto = abierto === g ? -1 : g; repintar(); });
-    el.querySelectorAll('[data-cki]').forEach(b => b.onclick = () => { const c = leer(), k = b.dataset.cki; c.on = c.on.includes(k) ? c.on.filter(x => x !== k) : c.on.concat(k); guardar(c); repintar(); });
+    el.querySelectorAll('[data-cki]').forEach(b => b.onclick = () => {
+      const [g, i] = b.dataset.cki.split('.').map(Number), k = GR[g][1][i], c = leer(), on = !c.on.includes(k);
+      c.on = on ? c.on.concat(k) : c.on.filter(x => x !== k); c.cola.push({ k, on }); guardar(c); repintar(); sync();
+    });
   }
-  window.StormCheck = { html, activar };
+  // montar: la sesión y qué hacer cuando llega algo marcado en otro equipo
+  window.StormCheck = { html, activar, sync, montar(a, cb) { auth = a; alCambiar = cb || alCambiar; sync(); } };
 })();

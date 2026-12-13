@@ -673,11 +673,11 @@ async function estadoVarias(env, d, ctx) {
 // ---------- notificaciones a la app (Panel Storm / Agenda Storm, OneSignal) ----------
 // Llegan a quien tenga la app con notificaciones activadas y haya entrado con ese correo. Requiere ONESIGNAL_KEY (secreto en Cloudflare).
 const ONESIGNAL_APP = 'be18352b-5820-4912-aa46-d851890394a3';
-async function enviarPush(env, correos, titulo, texto, ref) {
+async function enviarPush(env, correos, titulo, texto, ref, ir) {
   const a = [...new Set((correos || []).map(norm).filter(Boolean))];
   if (!env.ONESIGNAL_KEY || !a.length) return false;
   const r = await fetch('https://api.onesignal.com/notifications', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: (/^os_v2_/.test(env.ONESIGNAL_KEY) ? 'Key ' : 'Basic ') + env.ONESIGNAL_KEY }, // llaves nuevas (os_v2_) o antiguas
-    body: JSON.stringify({ app_id: ONESIGNAL_APP, target_channel: 'push', include_aliases: { external_id: a }, headings: { en: titulo, es: titulo }, contents: { en: texto, es: texto }, url: PANEL + (ref ? '?clase=' + encodeURIComponent(ref) : '') }) }); // tocar el aviso abre esa clase
+    body: JSON.stringify({ app_id: ONESIGNAL_APP, target_channel: 'push', include_aliases: { external_id: a }, headings: { en: titulo, es: titulo }, contents: { en: texto, es: texto }, url: ir || PANEL + (ref ? '?clase=' + encodeURIComponent(ref) : '') }) }); // tocar el aviso abre esa clase (o 'ir': ej. Notas)
   const t = await r.text(); if (!r.ok) console.error('push', r.status, t);
   let j = {}; try { j = JSON.parse(t); } catch (_) {}
   // true = llegó a alguien; si no, el detalle de OneSignal (ej. ese correo no tiene la app con notificaciones)
@@ -1573,12 +1573,13 @@ async function tiendaAccion(env, q, d) {
 }
 // Un aviso "para Isidora" lo ven solo los administradores y la persona que lo escribió (no la otra recepcionista).
 const notaVisible = (x, q) => x.para !== 'isidora' || q.rol === 'admin' || (!!x.por_email && x.por_email === q.email);
+// mia: la escribió esta persona (no sale como nota nueva). La recepción comparte correo: lo que escribe una, la otra lo ve como nuevo.
 async function notasLista(env, q) {
   const desde = Date.now() - 30 * 86400000;
   const r = (await env.DB.prepare("SELECT * FROM notas WHERE estado = 'activa' AND (lista_ms = 0 OR lista_ms > ?) ORDER BY importante DESC, creada_ms DESC LIMIT 300").bind(desde).all()).results;
-  return r.filter(x => notaVisible(x, q)).map(x => ({ id: x.id, ms: x.creada_ms, fecha: ahoraChile(x.creada_ms).fecha, hora: ahoraChile(x.creada_ms).hora, por: x.por, tipo: x.tipo, texto: x.texto, importante: !!x.importante, lista: !!x.lista_ms, listaPor: x.lista_por, listaFecha: x.lista_ms ? ahoraChile(x.lista_ms).fecha : '', paraIsidora: x.para === 'isidora' }));
+  return r.filter(x => notaVisible(x, q)).map(x => ({ id: x.id, ms: x.creada_ms, mia: q.rol !== 'recepcion' && !!x.por_email && x.por_email === q.email, fecha: ahoraChile(x.creada_ms).fecha, hora: ahoraChile(x.creada_ms).hora, por: x.por, tipo: x.tipo, texto: x.texto, importante: !!x.importante, lista: !!x.lista_ms, listaPor: x.lista_por, listaFecha: x.lista_ms ? ahoraChile(x.lista_ms).fecha : '', paraIsidora: x.para === 'isidora' }));
 }
-async function notasAccion(env, q, d) {
+async function notasAccion(env, q, d, ctx) {
   if (!['admin', 'recepcion'].includes(q.rol)) throw err('Solo la recepción y los administradores ven las notas.');
   const db = env.DB; await rnTablas(db);
   const t = ahoraChile(), op = d.op || 'ver', yo = op === 'ver' ? '' : await quienNombre(env, q.email);
@@ -1590,6 +1591,11 @@ async function notasAccion(env, q, d) {
     if (!para) throw err('Elige a quién avisar.');
     await db.prepare('INSERT INTO notas (id, creada_ms, por, tipo, texto, importante, para, por_email) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').bind(nuevoId('N', t), Date.now(), yo, tipo, texto, tipo === 'aviso' && d.importante ? 1 : 0, para, q.email).run();
     await anotar(db, q, 'nota nueva' + (para === 'isidora' ? ' para Isidora' : ''));
+    // Isidora (13-12): la nota le llega al tiro como notificación. "Avisar a Isidora" a los administradores; lo demás a la recepción. Nunca a quien la escribió.
+    const a = await ajustes(db), aQuien = (para === 'isidora' ? a.admins : a.recepcion || []).map(norm).filter(e => e !== q.email);
+    const imp = tipo === 'aviso' && d.importante, tit = (imp ? 'Nota importante ⚠️' : tipo === 'info' ? 'Nota para saber 📌' : 'Nota nueva 📌') + (yo ? ' · ' + yo : '');
+    const p = enviarPush(env, aQuien, tit, texto.length > 160 ? texto.slice(0, 157) + '…' : texto, '', PANEL.replace(/agenda\/$/, 'storm/') + '?area=notas').catch(e => console.error(e));
+    if (ctx && ctx.waitUntil) ctx.waitUntil(p); else await p;
   } else if (op !== 'ver') {
     const x = await db.prepare('SELECT * FROM notas WHERE id = ?').bind(String(d.id || '')).first();
     if (!x || !notaVisible(x, q)) throw err('No encontramos esa nota.');
@@ -1602,6 +1608,23 @@ async function notasAccion(env, q, d) {
     await anotar(db, q, 'nota ' + x.id + ' ' + op);
   }
   return { ok: true, hoy: t.fecha, admin: q.rol === 'admin', notas: await notasLista(env, q) };
+}
+
+// ---------- Checklist del día de la recepción (Isidora 13-12): lo marcado en el computador aparece en el celular y al revés ----------
+// Uno por día para la recepción. Cada tarea se guarda por su texto. 'marcar' cambia solo las tareas que llegan (dos equipos a la vez no se pisan).
+async function checklistAccion(env, q, d) {
+  if (!['admin', 'recepcion'].includes(q.rol)) throw err('Solo la recepción usa el checklist.');
+  const db = env.DB, dia = ahoraChile().fecha;
+  await db.prepare("CREATE TABLE IF NOT EXISTS checklist (dia TEXT PRIMARY KEY, marcadas TEXT NOT NULL DEFAULT '[]', ms INTEGER NOT NULL DEFAULT 0)").run();
+  const leer = async () => { const x = await db.prepare('SELECT marcadas FROM checklist WHERE dia = ?').bind(dia).first(); try { return x ? JSON.parse(x.marcadas) : []; } catch (_) { return []; } };
+  let on = await leer();
+  const cambios = (Array.isArray(d.cambios) ? d.cambios : []).filter(c => c && (!c.dia || c.dia === dia)).slice(0, 80);
+  if (cambios.length) {
+    cambios.forEach(c => { const k = String(c.k || '').trim().slice(0, 200); if (!k) return; on = on.filter(x => x !== k); if (c.on) on.push(k); });
+    on = on.slice(-120);
+    await db.prepare('INSERT INTO checklist (dia, marcadas, ms) VALUES (?, ?, ?) ON CONFLICT(dia) DO UPDATE SET marcadas = excluded.marcadas, ms = excluded.ms').bind(dia, JSON.stringify(on), Date.now()).run();
+  }
+  return { ok: true, dia, on };
 }
 
 // ---------- Responder (Isidora 6-12 y 11-12): IA que arma respuestas para clientes y responde dudas, solo con la web y los manuales ----------
@@ -2913,7 +2936,8 @@ export async function onRequest(context) {
     if (acc === 'cierre') return json(await cierreAccion(env, q, d));
     if (acc === 'verano') return json(await veranoAccion(env, q, d));
     if (acc === 'tuu-control') { if (q.rol !== 'admin') throw err('Solo administradores.'); return json(Object.assign({ ok: true }, await tuuControl(env, /^\d{4}-\d{2}$/.test(String(d.mes || '')) ? d.mes : ahoraChile().fecha.slice(0, 7)))); }
-    if (acc === 'notas') return json(await notasAccion(env, q, d));
+    if (acc === 'notas') return json(await notasAccion(env, q, d, context));
+    if (acc === 'checklist') return json(await checklistAccion(env, q, d));
     if (acc === 'dudas') return json(await dudasAccion(env, q, d));
     if (q.rol !== 'admin' && !(q.rol === 'recepcion' && ['editar', 'cancelar', 'datos', 'manual', 'saldo', 'pack', 'cobrar-clases', 'ayudante'].includes(acc))) throw err('Solo un administrador puede hacer esto.');
     if (acc === 'finanzas-mes') return json(await finanzasMes(env, d));
