@@ -1441,5 +1441,18 @@
       if (!E) pane.innerHTML = `<div class='pn-msg'>${esc(x.message)}</div>`;
     }
   }
-  window.StormEscuela = { cargar, datos: () => E, ir: x => { sub = x; msg = ''; vista = null; pila = []; manualOn = false; if (x === 'ajustes') ajTab = ''; if (pane) pintar(); }, nueva: () => { manualOn = true; msg = ''; if (pane) pintar(); }, clase: ref => { vista = { t: 'clase', ref }; pila = []; if (pane) pintar(); } };
+  // Isidora (13-12): la recepción ve las clases nuevas sola, sin tocar actualizar. Trae los datos y pinta solo si se puede
+  // (sin formularios a medio llenar ni ventanas abiertas); si no, pinta en la próxima vuelta.
+  let sinPintar = false, trayendo = false;
+  async function refrescar(sePuede) {
+    if (!auth || !pane || trayendo) return false;
+    trayendo = true;
+    try {
+      const d = await post({ accion: 'escuela' });
+      if (JSON.stringify(E) !== JSON.stringify(d)) { E = d; guardarCache(d); sinPintar = true; }
+    } catch (_) {} finally { trayendo = false; }
+    if (sinPintar && (!sePuede || sePuede())) { sinPintar = false; pintar(); return true; }
+    return false;
+  }
+  window.StormEscuela = { cargar, refrescar, datos: () => E, ir: x => { sub = x; msg = ''; vista = null; pila = []; manualOn = false; if (x === 'ajustes') ajTab = ''; if (pane) pintar(); }, nueva: () => { manualOn = true; msg = ''; if (pane) pintar(); }, clase: ref => { vista = { t: 'clase', ref }; pila = []; if (pane) pintar(); } };
 })();
