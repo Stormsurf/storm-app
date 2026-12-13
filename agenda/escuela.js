@@ -1139,7 +1139,9 @@
           <li>Si un instructor está prendido como "en la escuela", con él se reserva hasta ${+ESC().minHoras === 0.5 ? '30 minutos' : ESC().minHoras + (+ESC().minHoras === 1 ? ' hora' : ' horas')} antes.</li>
           <li>Si un instructor ya tiene una clase pagada ese día, la hora justo después se puede reservar con él hasta ${+ESC().minPegada || 2} horas antes (sin prender nada; en el agua no sabe que tendrá otra clase).</li>
           <li>En el Verano, sábados y domingos también hay clase a las 8:00, solo para 2 personas o más.</li>
-          <li>La app junta las clases de un instructor una tras otra, hasta ${a.maxSeguidas || 2} seguidas.</li>
+          <li>La app reparte parejo: cada clase va al instructor que tiene menos clases ese día, así le toca una a cada uno antes de que alguien tenga dos. Entre iguales, al que la puede hacer seguida.</li>
+          <li>Clases de 3 o más personas: primero Emerson y Francisco. De 1 o 2 personas: primero Christopher.</li>
+          <li>Más de ${a.maxSeguidas || 2} clases seguidas solo si no queda otro instructor libre.</li>
           <li>En enero y febrero (lunes, martes, jueves y viernes de 9:00 a 12:00) la web deja 1 solo instructor por la Academia de Verano, y las clases de la mañana parten 9:30, 11:00 y 12:30. A mano puedes anotar más.</li></ul></div>`;
     }
     if (ajTab === 'bloqueos') {
