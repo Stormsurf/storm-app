@@ -231,7 +231,7 @@ main .pn{max-width:1440px}
 </section>
 <script src="/panel/panel.js?v=56"></script>
 <script src="/renta/hoja.js?v=7"></script>
-<script src="/storm/rentas-notas.js?v=28"></script>
+<script src="/storm/rentas-notas.js?v=29"></script>
 <script src="/storm/dudas.js?v=4"></script>
 <script src="/storm/checklist.js?v=5"></script>
 <script>
@@ -353,7 +353,36 @@ main .pn{max-width:1440px}
 
   // Vista previa sin código (Isidora 11-12): ?demo=1 en *.storm-app.pages.dev abre solo Responder. Nunca en app.stormsurf.cl.
   const DEMO = /\.storm-app\.pages\.dev$/.test(location.hostname) && (/[?&]demo=1/.test(location.search) || sessionStorage.getItem('storm-demo') === '1');
+  // Vista previa del Cierre del día con la caja que se arrastra (Isidora 13-12): ?demo=1&caja=1. Datos de ejemplo, no guarda nada.
+  function demoCaja(){
+    const hoyF = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10), sd = (f, n) => { const [y, m, d] = f.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10); };
+    const ayer = sd(hoyF, -1), areas = {Escuela:'Escuela', Rentas:'Rentas', Surfshop:'Surf Shop', Casa:'Casa Storm', Verano:'Academia de Verano', Anual:'Academia Anual'};
+    const S = {cierres: {[ayer]: {por:'Lili', contado:30000, ms:1, total:true, caja:30000, tarjeta:85000, tuu:85000, efectivo:30000, nota:''}}, ef: {[ayer]:30000, [hoyF]:5000}, movs: [], n: 0};
+    const pesos = v => Math.round(Number(String(v == null ? '' : v).replace(/\D/g, '')) || 0), clp = n => (n < 0 ? '−' : '') + '$' + Math.abs(n).toLocaleString('es-CL');
+    const esperada = (f, ahora) => { const u = Object.keys(S.cierres).filter(x => ahora ? x <= f : x < f).sort().pop(); if(!u) return {esperado:null}; const a = S.cierres[u];
+      const dias = Object.keys(S.ef).filter(x => x > u && x <= f && S.ef[x]).sort().map(x => ({fecha:x, monto:S.ef[x]})), movs = S.movs.filter(m => m.ms > a.ms && m.fecha <= f);
+      const ef = dias.reduce((t, x) => t + x.monto, 0), g = movs.reduce((t, m) => t + m.monto, 0);
+      return {esperado: a.contado + ef - g, de:{tipo:'cierre', fecha:u, por:a.por, monto:a.contado, base:a.contado}, dias, movs}; };
+    const resp = f => { const c = S.cierres[f] || null; return {ok:true, fecha:f, hoy:hoyF, tarjeta: f === hoyF ? 40000 : 85000, tuu: f === hoyF ? 40000 : 85000, efectivo:S.ef[f] || 0, transferencia:0, isidora:true, areas,
+      cierre: c && Object.assign({}, c, {diferencia: c.caja == null ? 0 : c.contado - c.caja}), caja: esperada(f, false), dias:[0, 1, 2, 3, 4, 5, 6].map(i => sd(hoyF, -i)).map(x => ({fecha:x, cerrado:!!S.cierres[x], mov:!!S.ef[x]}))}; };
+    const post = async d => { await new Promise(r => setTimeout(r, 250)); const f = d.fecha || hoyF;
+      if(d.op === 'gasto'){ const monto = pesos(d.monto); if(!monto) throw new Error('Escribe cuánto sacaste de la caja.'); if(String(d.nota || '').trim().length < 2) throw new Error('Escribe en qué se usó.'); if(!d.area) throw new Error('Elige de qué área es el gasto.');
+        S.movs.push({id:'CJ' + (++S.n), tipo:'gasto', fecha:hoyF, ms:Date.now(), monto, area:d.area, nota:String(d.nota).trim(), por:'Isidora'}); }
+      if(d.op === 'borrar-gasto') S.movs = S.movs.filter(m => m.id !== d.id);
+      if(d.op === 'retiro'){ if(String(d.queda || '').trim() === '') throw new Error('Escribe cuánto queda en la caja.'); const q = pesos(d.queda), e = esperada(hoyF, true).esperado;
+        S.movs.push({id:'CJ' + (++S.n), tipo:'retiro', fecha:hoyF, ms:Date.now(), monto:e - q, queda:q, nota:String(d.nota || '').trim(), por:'Isidora'}); }
+      if(d.op === 'cerrar'){ if(String(d.contado || '').trim() === '') throw new Error('Escribe cuánta plata en efectivo hay en la caja (todo lo que hay).'); const e = esperada(f, false).esperado;
+        S.cierres[f] = {por:'Isidora', contado:pesos(d.contado), ms:Date.now(), total:true, caja:e, nota:String(d.nota || '')}; }
+      return resp(f); };
+    StormRN.css();
+    root.innerHTML = `<div style='max-width:520px;margin:0 auto;padding:28px 16px;font-size:1.5rem'><h1 style='font-size:2.2rem;margin:0 0 8px'>Cierre del día · vista previa</h1>
+      <p style='color:#6d6c68;line-height:1.45'>Ejemplo: ayer Lili cerró con <b>${clp(30000)}</b> en la caja y hoy se anotaron <b>${clp(5000)}</b> en efectivo. Prueba sacar de la caja chica, hacer un retiro y cerrar el día. No se guarda nada.</p>
+      <button class='rn-go' data-abrir style='margin-top:14px'>Abrir Cierre del día</button></div>`;
+    root.querySelector('[data-abrir]').onclick = () => StormRN.cierre(post);
+    StormRN.cierre(post);
+  }
   function abrir(){
+    if(DEMO && (/[?&]caja=1/.test(location.search))) return demoCaja();
     // Vista previa de los avisos con fotos del Verano (Isidora 13-12): ?demo=1&vista=avisos
     if(DEMO && (/[?&]vista=avisos/.test(location.search) || (sessionStorage.getItem('storm-demo-vista') === 'avisos' && !/[?&]vista=/.test(location.search)))){ sessionStorage.setItem('storm-demo', '1'); sessionStorage.setItem('storm-demo-vista', 'avisos'); root.innerHTML = `<div class='sp-panel' style='max-width:680px;margin:0 auto;padding:18px 14px 40px'><div class='sp-pn'></div></div>`; window.StormPanel.demoAvisos(root.querySelector('.sp-pn')); return; }
     if(DEMO && /[?&]vista=/.test(location.search)) sessionStorage.removeItem('storm-demo-vista');
