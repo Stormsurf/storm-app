@@ -645,7 +645,9 @@
     if(!SV || (mes && mes !== SV.mes)) pane.innerHTML = `${SK(1)}${SK(1)}`;
     try{ const d = await post(Object.assign({}, auth, {accion:'sueldos-verano', mes: mes || svMes}), 45000); if(svCola.length) return;
       const igual = SV && JSON.stringify(SV) === JSON.stringify(d); SV = d; svMes = d.mes; cacheGuardar('sueldosv', d); if(!igual && !escribiendo(pane)) pintarSueldosV(); }
-    catch(x){ falloCarga(pane, 'los sueldos del Verano', () => cargarSueldosV(mes), x); }
+    catch(x){ falloCarga(pane, 'los sueldos del Verano', () => cargarSueldosV(mes), x);
+      // Si falla, igual se puede volver a Academia Anual
+      if(pane.querySelector('.pn-err') && !pane.querySelector('[data-ssw]')){ pane.insertAdjacentHTML('afterbegin', sueldosSw('sueldosv')); sueldosSwBind(pane); } }
   }
   // Selector Academia Anual | Academia de Verano arriba de los dos Sueldos
   const sueldosSw = on => `<div class='pn-fsw pn-ssw'><button data-ssw='gastos' class='${on==='gastos'?'on':''}'>Academia Anual</button><button data-ssw='sueldosv' class='${on==='sueldosv'?'on':''}'>Academia de Verano</button></div>`;
