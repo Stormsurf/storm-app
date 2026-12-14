@@ -677,7 +677,7 @@
         ${sel ? `<div class='pn-gcbox'><p>${esc(p.nombre.split(' ')[0])} · ${svDia(sel.fecha)} · ${clp(p.dia)}</p>
             ${sel.falto ? `<div class='pn-gseg'><button data-svx=''>Sí vino</button></div>` : sel.pagado ? `<div class='pn-gseg'><button data-svx=''>Desmarcar pago</button></div>`
               : `<div class='pn-gseg'><button data-svx='falta'>No vino</button><button class='on' data-svx='pagado'>✓ Pagado</button></div>`}</div>`
-          : hasta.length ? `<button class='pn-nt' data-svhasta='${pi}'>✓ Pagar hasta hoy · ${hasta.length} ${hasta.length === 1 ? 'día' : 'días'} · ${clp(hasta.length * p.dia)}</button>` : ''}
+          : hasta.length ? `<button class='pn-nt' data-svhasta='${pi}'>✓ Pagar hasta hoy · ${clp(hasta.length * p.dia)}</button>` : ''}
       </div>`;
     }).join('');
     h += `<p class='pn-note'>Lo anotado aquí no se descuenta de la plata del Verano: se descuenta recién cuando lo marcas pagado. Los valores y días están en la pestaña Equipo Verano de la planilla Finanzas Storm.</p>`;
@@ -697,7 +697,7 @@
     SV_DEMO = true; app = el;
     const dias = sinMie => { const o = []; for(let d = 4; d <= 29; d++){ const w = new Date(2027, 0, d).getDay(); if(w === 0 || w === 6 || (sinMie && w === 3)) continue; o.push({fecha: '2027-01-' + String(d).padStart(2, '0'), falto: false, pagado: false}); } return o; };
     const P = (nombre, cargo, dia, sinMie, fijo) => ({nombre, cargo, dia: dia || 0, fijo: fijo || 0, dias: dia ? dias(sinMie) : [], mesPagado: false});
-    const personas = [P('Isidora','Dirección',30000,1), P('Recepcionista','Recepción',35000,0), P('Diego Téllez','Federados',30000,0), P('Celeste Alvarez','Kids',25000,1), P('Emerson Donoso','Iniciante',25000,1),
+    const personas = [P('Isidora','',30000,1), P('Recepcionista','Recepción',35000,0), P('Diego Téllez','Federados',30000,0), P('Celeste Alvarez','Kids',25000,1), P('Emerson Donoso','Iniciante',25000,1),
       P('Esteban Lobos','Iniciante',25000,1), P('Artemio Espinoza','Progress',25000,1), P('Iñaki Maturana','Intermedio',25000,1), P('Francisco Jara','Avanzado',25000,1), P('Jean Marie','Instructor',25000,1),
       P('Andrea','',15000,1), P('Lila','Ayudante',0,0,100000), P('Julia','Ayudante',0,0,100000), P('Ema','Ayudante',0,0,100000), P('Ale','Ayudante',0,0,100000), P('Sofi','Catering',0,0,300000)];
     // ejemplo: la primera semana de Diego pagada y un día que Emerson no vino
