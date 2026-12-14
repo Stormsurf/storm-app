@@ -486,3 +486,6 @@ button.pn-chip{border:0;font:inherit;font-size:1.35rem;color:inherit;cursor:poin
 .pn-vmm small{font-size:1.2rem;opacity:.6}.pn-vmm p{margin:4px 0 0;font-size:1.4rem;line-height:1.45;white-space:pre-line}
 .pn-vmfs{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}.pn-vmfs img{width:64px;height:64px;object-fit:cover;border-radius:10px;display:block}
 .pn-vdemo{max-width:640px;margin:0 auto 10px;font-size:1.3rem}.pn-vdemo p{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0}
+/* Sueldos Verano (14-12) */
+.pn-ssw{margin:0 0 12px}
+.pn-gp h3 .pn-svc{display:block;font-size:1.15rem;font-weight:500;opacity:.6;margin-top:2px}

@@ -402,7 +402,7 @@
       <p class='pn-note'>A los pagos con Mercado Pago se les descuenta una comisión de cerca de 3,4%; a las transferencias no. ${esc(cap(d.pasado.mes))}: ${clp(d.pasado.recaudado)} con ${d.pasado.alumnos} alumnos.</p>
     </div>`;
 
-    h += `<div class='pn-finz' hidden><div class='pn-fsub'><button data-fsub='finanzas'>General</button><button data-fsub='anio'>Mi año</button><button data-fsub='gastos'>Sueldos Academia Anual</button></div><div class='pn-fpane' data-pane='finanzas'>${SK(1)}</div><div class='pn-fpane' data-pane='anio' hidden>${SK(1)}</div><div class='pn-fpane' data-pane='gastos' hidden>${SK(1)}</div></div>`;
+    h += `<div class='pn-finz' hidden><div class='pn-fsub'><button data-fsub='finanzas'>General</button><button data-fsub='anio'>Mi año</button><button data-fsub='gastos'>Sueldos Academia Anual</button></div><div class='pn-fpane' data-pane='finanzas'>${SK(1)}</div><div class='pn-fpane' data-pane='anio' hidden>${SK(1)}</div><div class='pn-fpane' data-pane='gastos' hidden>${SK(1)}</div><div class='pn-fpane' data-pane='sueldosv' hidden>${SK(1)}</div></div>`;
     h += `<div class='pn-pane' data-pane='avisos'>
       ${d.uso ? (() => { const u = d.uso, de = n => `<span>de ${u.familias}</span>`;
         return `<div class='pn-card' id='pn-uso'><h3>Uso de la app</h3>
@@ -533,7 +533,7 @@
   function pintarGastos(){
     const pane = app.querySelector("[data-pane='gastos']"); if(!pane || !GAS) return;
     const g = GAS, queda = g.recaudado - g.gastos;
-    let h = `<div class='pn-gm'>${g.meses.map(m => `<button class='pn-gbtn${m===g.mes?' on':''}' data-gmes='${esc(m)}'>${esc(mesCorto(m))}</button>`).join('')}</div>
+    let h = sueldosSw('gastos') + `<div class='pn-gm'>${g.meses.map(m => `<button class='pn-gbtn${m===g.mes?' on':''}' data-gmes='${esc(m)}'>${esc(mesCorto(m))}</button>`).join('')}</div>
       <div class='pn-stats'>
         <div class='pn-stat'><small>Gastos de ${esc(mesCorto(g.mes))}</small><b>${clp(g.gastos)}</b><em>${g.clasesSurf} clases de surf · ${g.clasesSkate} de skate</em></div>
         <div class='pn-stat${g.gastos - g.pagado > 0 ? ' pn-stat--warn' : ''}'><small>Falta pagar</small><b>${clp(g.gastos - g.pagado)}</b><em>ya pagaste ${clp(g.pagado)}</em></div>
@@ -569,7 +569,7 @@
         <div class='pn-acts'><button class='pn-link' data-gcan>Cancelar</button><button class='pn-ntgo' data-gosave>Anotar gasto</button></div></div>` : `<button class='pn-nt' data-gonew>+ Anotar otro gasto</button>`}
     </div>
     <p class='pn-note'>Los valores por clase y los pagos fijos están en la pestaña Sueldos de la planilla. Las clases canceladas en el Calendario no se pagan.</p>`;
-    pane.innerHTML = h;
+    pane.innerHTML = h; sueldosSwBind(pane);
     pane.querySelectorAll('[data-gmes]').forEach(b => b.onclick = () => { gAbierto = ''; gOtro = false; gClase = ''; cargarGastos(b.dataset.gmes); });
     pane.querySelectorAll('[data-gopen]').forEach(b => b.onclick = () => { gAbierto = g.personas[+b.dataset.gopen].nombre; gOtro = false; gClase = ''; pintarGastos(); const i = pane.querySelector('#pn-gmonto'); i && i.focus(); });
     pane.querySelectorAll('[data-gcan]').forEach(b => b.onclick = () => { gAbierto = ''; gOtro = false; pintarGastos(); });
@@ -606,13 +606,116 @@
   }
   const corta = f => { const m = String(f||'').match(/(\d{4})-(\d{2})-(\d{2})/); return m ? (+m[3]) + '/' + (+m[2]) : f; };
 
+  // ---------- Sueldos de la Academia de Verano (Isidora 14-12, solo administradores) ----------
+  // Cada persona con sus días (o un pago mensual). Tocar un día: "No vino" o "✓ Pagado".
+  // Lo anotado no se descuenta del Verano: se descuenta recién al marcarlo pagado (la planilla lo suma como gasto del Verano).
+  let SV = null, svMes = '', svSel = '', SV_DEMO = false;
+  const svCola = []; let svSrv = null;
+  const DIA3 = ['dom','lun','mar','mié','jue','vie','sáb'];
+  const svDia = f => { const d = new Date(f + 'T12:00:00'); return DIA3[d.getDay()] + ' ' + d.getDate(); };
+  const svCuenta = p => { p.total = p.dia ? p.dias.filter(x => !x.falto).length * p.dia : p.fijo;
+    p.pagado = p.dia ? p.dias.filter(x => x.pagado).length * p.dia : (p.mesPagado ? p.fijo : 0); };
+  const svTotales = S => { S.personas.forEach(svCuenta); S.total = S.personas.reduce((t, p) => t + p.total, 0); S.pagado = S.personas.reduce((t, p) => t + p.pagado, 0); };
+  function svLocal(op){
+    const p = SV.personas.find(x => x.nombre === op.persona); if(!p) return;
+    op.dias.forEach(k => { if(k === 'mes'){ p.mesPagado = op.estado === 'pagado'; return; }
+      const d = p.dias.find(x => x.fecha === k); if(d){ d.pagado = op.estado === 'pagado'; d.falto = op.estado === 'falta'; } });
+    svTotales(SV);
+  }
+  function svMarcar(persona, dias, estado){
+    if(!SV || !dias.length) return;
+    if(!svCola.length) svSrv = JSON.parse(JSON.stringify(SV));
+    const op = {mes: SV.mes, persona, dias, estado}; svLocal(op); svSel = ''; pintarSueldosV();
+    if(SV_DEMO) return;
+    svCola.push(op); if(svCola.length === 1) svEnviar();
+  }
+  async function svEnviar(){
+    while(svCola.length){
+      const op = svCola[0];
+      try{ svSrv = await post(Object.assign({}, auth, {accion:'sueldo-verano'}, op)); svCola.shift(); }
+      catch(x){ svCola.length = 0; if(svSrv && svSrv.mes === svMes){ SV = svSrv; pintarSueldosV(); }
+        toastError(sinRed() || /fetch/i.test(x.message) ? 'Sin internet: no se anotó. Quedó como estaba.' : `No se pudo anotar: ${x.message}. Quedó como estaba.`); return; }
+    }
+    estado('Guardado ✓', false, true); estado('');
+    if(svSrv && svSrv.mes === svMes){ SV = svSrv; cacheGuardar('sueldosv', svSrv); if(!escribiendo(app.querySelector("[data-pane='sueldosv']"))) pintarSueldosV(); }
+  }
+  async function cargarSueldosV(mes){
+    const pane = app.querySelector("[data-pane='sueldosv']"); if(!pane) return;
+    if(!SV && !mes){ SV = cacheLeer('sueldosv'); if(SV){ svMes = SV.mes; pintarSueldosV(); } }
+    if(!SV || (mes && mes !== SV.mes)) pane.innerHTML = `${SK(1)}${SK(1)}`;
+    try{ const d = await post(Object.assign({}, auth, {accion:'sueldos-verano', mes: mes || svMes}), 45000); if(svCola.length) return;
+      const igual = SV && JSON.stringify(SV) === JSON.stringify(d); SV = d; svMes = d.mes; cacheGuardar('sueldosv', d); if(!igual && !escribiendo(pane)) pintarSueldosV(); }
+    catch(x){ falloCarga(pane, 'los sueldos del Verano', () => cargarSueldosV(mes), x); }
+  }
+  // Selector Academia Anual | Academia de Verano arriba de los dos Sueldos
+  const sueldosSw = on => `<div class='pn-fsw pn-ssw'><button data-ssw='gastos' class='${on==='gastos'?'on':''}'>Academia Anual</button><button data-ssw='sueldosv' class='${on==='sueldosv'?'on':''}'>Academia de Verano</button></div>`;
+  const sueldosSwBind = pane => pane.querySelectorAll('[data-ssw]').forEach(b => b.onclick = () => { if(b.classList.contains('on')) return;
+    try{ sessionStorage.setItem(KEY + '-sueldos', b.dataset.ssw); }catch(_){} fSub = b.dataset.ssw; mostrarFsub(); });
+  function pintarSueldosV(){
+    const pane = app.querySelector("[data-pane='sueldosv']"); if(!pane || !SV) return;
+    const S = SV, m = mesCorto(S.mes), hoy = hoyChile(), falta = S.total - S.pagado;
+    let h = (SV_DEMO ? '' : sueldosSw('sueldosv')) + `<div class='pn-gm'>${S.meses.map(k => `<button class='pn-gbtn${k===S.mes?' on':''}' data-svmes='${esc(k)}'>${esc(mesCorto(k))}</button>`).join('')}</div>`;
+    if(!S.personas.length){ pane.innerHTML = h + `<div class='pn-card'><p class='pn-empty'>Aún no hay sueldos de ${esc(m.toLowerCase())}. Se agregan en la pestaña Equipo Verano de la planilla Finanzas Storm.</p></div>`; bindSv(pane); return; }
+    h += `<div class='pn-stats'>
+        <div class='pn-stat'><small>Sueldos de ${esc(m.toLowerCase())}</small><b>${clp(S.total)}</b><em>anotado, aún no se descuenta</em></div>
+        <div class='pn-stat${falta > 0 ? ' pn-stat--warn' : ''}'><small>Falta pagar</small><b>${clp(falta)}</b></div>
+        <div class='pn-stat pn-stat--main'><small>Ya pagado</small><b>${clp(S.pagado)}</b><em>ya se descontó del Verano</em></div>
+      </div>`;
+    h += S.personas.map((p, pi) => {
+      const listo = p.total > 0 && p.pagado >= p.total;
+      const cab = `<h3><span>${esc(p.nombre)}${p.cargo ? `<small class='pn-svc'>${esc(p.cargo)}</small>` : ''}</span>${listo ? `<span class='pn-gok'>Pagado ✓</span>` : `<span class='pn-gsal'>${clp(p.total - p.pagado)}<small>por pagar</small></span>`}</h3>`;
+      if(!p.dia) return `<div class='pn-card pn-gp'>${cab}
+        <button class='pn-fij${p.mesPagado?' on':''}' data-svmesp='${pi}'><i>${p.mesPagado?'✓':''}</i><span><b>${esc(m)} completo</b><small>${p.mesPagado?'Pagado':'Tócalo cuando le pagues'}</small></span><em>${clp(p.fijo)}</em></button></div>`;
+      const n = p.dias.filter(x => !x.falto).length, sem = {};
+      p.dias.forEach(x => { const d = new Date(x.fecha + 'T12:00:00'), k = d.getDate() - ((d.getDay() + 6) % 7); sem[k] = (sem[k] || 0) + 1; });
+      const porSem = Math.max(1, ...Object.values(sem));
+      const sel = p.dias.find(x => svSel === p.nombre + '|' + x.fecha);
+      const hasta = p.dias.filter(x => x.fecha <= hoy && !x.falto && !x.pagado);
+      return `<div class='pn-card pn-gp'>${cab}
+        <p class='pn-sub'>${n} días × ${clp(p.dia)} = <b>${clp(p.total)}</b>${p.pagado ? ` · pagado ${clp(p.pagado)}` : ''}</p>
+        <div class='pn-gcl' style='grid-template-columns:repeat(${porSem},1fr)'>${p.dias.map(x => `<button class='pn-gc${x.falto?' no':x.pagado?' pag':''}${sel === x ? ' sel' : ''}' data-svp='${pi}' data-svd='${x.fecha}'>${x.pagado ? '✓ ' : ''}${svDia(x.fecha)}<small>${x.falto ? 'No vino' : x.pagado ? 'Pagado' : '&nbsp;'}</small></button>`).join('')}</div>
+        ${sel ? `<div class='pn-gcbox'><p>${esc(p.nombre.split(' ')[0])} · ${svDia(sel.fecha)} · ${clp(p.dia)}</p>
+            ${sel.falto ? `<div class='pn-gseg'><button data-svx=''>Sí vino</button></div>` : sel.pagado ? `<div class='pn-gseg'><button data-svx=''>Desmarcar pago</button></div>`
+              : `<div class='pn-gseg'><button data-svx='falta'>No vino</button><button class='on' data-svx='pagado'>✓ Pagado</button></div>`}</div>`
+          : hasta.length ? `<button class='pn-nt' data-svhasta='${pi}'>✓ Pagar hasta hoy · ${clp(hasta.length * p.dia)}</button>` : ''}
+      </div>`;
+    }).join('');
+    h += `<p class='pn-note'>Lo anotado aquí no se descuenta de la plata del Verano: se descuenta recién cuando lo marcas pagado. Los valores y días están en la pestaña Equipo Verano de la planilla Finanzas Storm.</p>`;
+    pane.innerHTML = h; bindSv(pane);
+  }
+  function bindSv(pane){
+    if(!SV_DEMO) sueldosSwBind(pane);
+    pane.querySelectorAll('[data-svmes]').forEach(b => b.onclick = () => { svSel = ''; if(SV_DEMO){ SV.mes = b.dataset.svmes; SV.personas = b.dataset.svmes.startsWith('enero') ? SV._enero : []; svTotales(SV); return pintarSueldosV(); } cargarSueldosV(b.dataset.svmes); });
+    pane.querySelectorAll('[data-svd]').forEach(b => b.onclick = () => { const k = SV.personas[+b.dataset.svp].nombre + '|' + b.dataset.svd; svSel = svSel === k ? '' : k; pintarSueldosV(); });
+    pane.querySelectorAll('[data-svx]').forEach(b => b.onclick = () => { const [n, f] = svSel.split('|'); svMarcar(n, [f], b.dataset.svx); });
+    pane.querySelectorAll('[data-svhasta]').forEach(b => b.onclick = () => { const p = SV.personas[+b.dataset.svhasta], hoy = hoyChile();
+      svMarcar(p.nombre, p.dias.filter(x => x.fecha <= hoy && !x.falto && !x.pagado).map(x => x.fecha), 'pagado'); });
+    pane.querySelectorAll('[data-svmesp]').forEach(b => b.onclick = () => { const p = SV.personas[+b.dataset.svmesp]; svMarcar(p.nombre, ['mes'], p.mesPagado ? '' : 'pagado'); });
+  }
+  // Vista previa sin código (?demo=1&vista=sueldos): datos de ejemplo, no guarda nada. "Hoy" = viernes 15 de enero 2027.
+  function demoSueldos(el){
+    SV_DEMO = true; app = el;
+    const dias = sinMie => { const o = []; for(let d = 4; d <= 29; d++){ const w = new Date(2027, 0, d).getDay(); if(w === 0 || w === 6 || (sinMie && w === 3)) continue; o.push({fecha: '2027-01-' + String(d).padStart(2, '0'), falto: false, pagado: false}); } return o; };
+    const P = (nombre, cargo, dia, sinMie, fijo) => ({nombre, cargo, dia: dia || 0, fijo: fijo || 0, dias: dia ? dias(sinMie) : [], mesPagado: false});
+    const personas = [P('Isidora','',30000,1), P('Recepcionista','Recepción',35000,0), P('Diego Téllez','Federados',30000,0), P('Celeste Alvarez','Kids',25000,1), P('Emerson Donoso','Iniciante',25000,1),
+      P('Esteban Lobos','Iniciante',25000,1), P('Artemio Espinoza','Progress',25000,1), P('Iñaki Maturana','Intermedio',25000,1), P('Francisco Jara','Avanzado',25000,1), P('Jean Marie','Instructor',25000,1),
+      P('Andrea','',15000,1), P('Lila','Ayudante',0,0,100000), P('Julia','Ayudante',0,0,100000), P('Ema','Ayudante',0,0,100000), P('Ale','Ayudante',0,0,100000), P('Sofi','Catering',0,0,300000)];
+    // ejemplo: la primera semana de Diego pagada y un día que Emerson no vino
+    personas[2].dias.slice(0, 5).forEach(x => x.pagado = true); personas[4].dias[2].falto = true;
+    SV = {ok:true, mes:'enero 2027', meses:['enero 2027','febrero 2027'], personas, _enero: personas}; svTotales(SV); svMes = SV.mes;
+    const T = Date.UTC(2027, 0, 15, 15) - Date.now(), D0 = Date.now, RD = Date; Date.now = () => D0() + T;
+    window.Date = class extends RD { constructor(...a){ if(a.length) super(...a); else super(D0() + T); } static now(){ return D0() + T; } };
+    el.innerHTML = `<div class='pn-vdemo'><p>Vista previa · no se guarda nada. Hace como si hoy fuera viernes 15 de enero.</p></div><div class='pn-fpane' data-pane='sueldosv'></div>`;
+    pintarSueldosV();
+  }
+
   // ---------- Finanzas Storm (solo administradores) ----------
   const AREAS = ['Verano','Anual','Adultos','Escuela','Rentas','Surfshop','Casa'];
   // Isidora (12-12): gastos del Verano ordenados por sección. Primero el atajo con que se anotó ("Comida: …"), si no por palabras.
   const VER_SECC = [['Premios', /premio|regalo|tinta|medalla|trofeo/i], ['Materiales Kids', /kids|niñ[oa]s?\b|snorkel|balde|l[aá]pi[cz]|pintura|papel|arte\b/i],
     ['Equipamiento', /lycra|plancha|mesa|colgador|material|equipo|toldo|carpa|silla|cono|boya/i], ['Salas para actividades', /\bsala|arriendo|renta\b/i],
     ['Comida', /comida|icb|dulce|colaci|snack|fruta|almuerzo|jugo|agua\b|galleta/i]];
-  const veranoSec = det => { const t = String(det || ''), pre = (t.match(/^([^:]+):/) || [])[1];
+  const veranoSec = det => { const t = String(det || ''), pre = (t.match(/^([^:]+):/) || [])[1]; if (/^sueldos?$/i.test(String(pre || '').trim())) return 'Sueldos';
     const p = pre && VER_SECC.find(([n]) => n.toLowerCase() === pre.trim().toLowerCase()); if (p) return p[0];
     if (/^sala de yoga/i.test(t)) return 'Salas para actividades'; if (/^materiales:/i.test(t)) return 'Equipamiento';
     const k = VER_SECC.find(([, re]) => re.test(t)); return k ? k[0] : 'Otros'; };
@@ -623,7 +726,8 @@
     const g = {}; (d.gastos || []).forEach(x => (g[veranoSec(x.detalle)] = g[veranoSec(x.detalle)] || []).push(x));
     VER_SECC.map(([n]) => n).concat('Otros').forEach(n => { if (g[n]) out.push({sec:n, items:g[n]}); });
     if (!d.gastos && m.gastosAnotados) out.push({sec:'Gastos anotados', items:[{detalle:'Gastos anotados', monto:m.gastosAnotados}]});
-    out.push({sec:'Sueldos', items: m.sueldos ? [{detalle:'Isidora y Diego', monto:m.sueldos}] : [], aun: !m.sueldos});
+    const su = (g.Sueldos || []).map(x => Object.assign({}, x, {detalle: x.detalle.replace(/^sueldos?:\s*/i, '')})).concat(m.sueldos ? [{detalle:'Isidora y Diego', monto:m.sueldos}] : []);
+    out.push({sec:'Sueldos', items: su, aun: !su.length});
     out.forEach(x => x.monto = x.items.reduce((t, y) => t + y.monto, 0)); return out; };
   // Detalle de un mes del Verano (al tocar la tarjeta en Finanzas)
   const veranoDetalle = v => { const d = v.detalle || {}, fila = (t, m, signo) => `<div><span>${t}</span><b${signo === '+' ? " class='pn-fin'" : ''}>${signo || ''}${clp(m)}</b></div>`;
@@ -633,7 +737,7 @@
       ${d.comisionMP || d.comisionShopify ? `<p class='pn-vh'>Comisión</p><div class='pn-gmov'>${d.comisionMP ? fila('Mercado Pago (2,29% + IVA)', d.comisionMP, '−') : ''}${d.comisionShopify ? fila('Shopify (2%)', d.comisionShopify, '−') : ''}</div>` : ''}
       ${d.arriendos ? `<p class='pn-vh'>Arriendos</p><div class='pn-gmov'>${fila('Arriendos de equipo', d.arriendos, '+')}</div>` : ''}
       ${(d.gastos || []).length ? veranoSecciones(v).filter(x => x.sec !== 'Comisiones' && x.sec !== 'Sueldos').map(x => `<p class='pn-vh'>${esc(x.sec)} · −${clp(x.monto)}</p><div class='pn-gmov'>${x.items.map(g => `<div><span>${esc(g.detalle || 'Gasto')}${g.fecha ? `<small>${esc(fechaCorta(g.fecha))}</small>` : ''}</span><b>−${clp(g.monto)}</b></div>`).join('')}</div>`).join('') : `<p class='pn-vh'>Gastos anotados</p><p class='pn-empty'>Sin gastos anotados.</p>`}
-      <p class='pn-vh'>Sueldos</p><div class='pn-gmov'>${v.sueldos ? fila('Isidora y Diego', v.sueldos, '−') : `<p class='pn-empty'>Aún no están.</p>`}</div></div>`; };
+      ${(() => { const su = veranoSecciones(v).find(x => x.sec === 'Sueldos'); return `<p class='pn-vh'>Sueldos pagados${su.monto ? ' · −' + clp(su.monto) : ''}</p><div class='pn-gmov'>${su.items.length ? su.items.map(x => fila(esc(x.detalle), x.monto, '−')).join('') : `<p class='pn-empty'>Aún no hay sueldos pagados.</p>`}</div>`; })()}</div>`; };
   // Página aparte con el detalle del Verano (crecerá: sueldos, comida, etc.)
   let VERANO_FIN = null;
   const AREA_ABIERTAS = new Set(); // Isidora (12-12): cada sección de Plata cerrada con su total; la flecha › la abre
@@ -832,7 +936,7 @@
       return orden.map(k => k === 'Verano' ? verano() : (f.areas.find(a => a.area === k) ? card(f.areas.find(a => a.area === k)) : '')).join('');
     })()}
     <h2 class='pn-fh2'>Gastos que vas sumando</h2>
-    ${(() => { const fila = m => `<div><span>${esc(m.detalle)}${m.corr && m.corr!==m.mes ? ' · '+esc(cap(m.corr)) : ''} · ${esc(corta(m.fecha))}</span><b class='${/^ingreso/i.test(m.tipo)?'pn-fin':''}'>${/^ingreso/i.test(m.tipo)?'+':'−'}${clp(m.monto)}</b>${m.enviando ? `<i class='pn-spin' title='Guardando'></i>` : `<button data-fdel='${m.fila}' aria-label='Borrar'>×</button>`}</div>`;
+    ${(() => { const fila = m => `<div><span>${esc(m.detalle)}${m.corr && m.corr!==m.mes ? ' · '+esc(cap(m.corr)) : ''} · ${esc(corta(m.fecha))}</span><b class='${/^ingreso/i.test(m.tipo)?'pn-fin':''}'>${/^ingreso/i.test(m.tipo)?'+':'−'}${clp(m.monto)}</b>${m.enviando ? `<i class='pn-spin' title='Guardando'></i>` : m.fila ? `<button data-fdel='${m.fila}' aria-label='Borrar'>×</button>` : ''}</div>`;
       const grupo = (titulo, lista, vacio) => { const g = lista.reduce((t,m)=>t+(/^ingreso/i.test(m.tipo)?0:m.monto),0), i = lista.reduce((t,m)=>t+(/^ingreso/i.test(m.tipo)?m.monto:0),0); const k = 'g:' + titulo; return `<div class='pn-card'>${abreH(k, titulo, g||!i ? '−' + clp(g) : '+'+clp(i))}${!AREA_ABIERTAS.has(k) ? '' : lista.length ? `<div class='pn-gmov'>${lista.map(fila).join('')}</div>` : `<p class='pn-empty'>${vacio}</p>`}</div>`; };
       const casa = f.movs.filter(m => m.area === 'Casa'), ver = f.movs.filter(m => m.area === 'Verano'), otros = f.movs.filter(m => m.area !== 'Casa' && m.area !== 'Verano');
       return grupo('Casa Storm', casa, 'Aún no sumas gastos de Casa Storm este mes.') + `<div class='pn-card pn-ffij'>${abreH('fijos', 'Gastos fijos', f.fijos.filter(x=>x.pagado).length + ' de ' + f.fijos.length + ' pagados')}
@@ -1491,9 +1595,9 @@
   function mostrarFsub(){
     const pf = app.querySelector('.pn-finz'); if(!pf) return;
     try{ sessionStorage.setItem(KEY + '-fsub', fSub); }catch(_){}
-    pf.querySelectorAll('[data-fsub]').forEach(b => { b.classList.toggle('on', b.dataset.fsub === fSub); b.onclick = () => { fSub = b.dataset.fsub; mostrarFsub(); }; });
+    pf.querySelectorAll('[data-fsub]').forEach(b => { b.classList.toggle('on', b.dataset.fsub === fSub || (fSub === 'sueldosv' && b.dataset.fsub === 'gastos')); b.onclick = () => { fSub = b.dataset.fsub; mostrarFsub(); }; });
     pf.querySelectorAll('.pn-fpane').forEach(p => { const v = p.dataset.pane === fSub; if(v && p.hidden){ p.classList.remove('pn-in-anim'); void p.offsetWidth; p.classList.add('pn-in-anim'); } p.hidden = !v; });
-    if(fSub === 'gastos') cargarGastos(); else if(fSub === 'anio') cargarAnio(); else cargarFinanzas();
+    if(fSub === 'gastos') cargarGastos(); else if(fSub === 'sueldosv') cargarSueldosV(); else if(fSub === 'anio') cargarAnio(); else cargarFinanzas();
   }
   const NIV = ['Kids','Iniciante','Progress','Intermedio','Avanzado','Federados'];
   async function loadVerano(){
@@ -1982,7 +2086,8 @@
         return ADU;
       },
       montar(el, a){ app = el; auth = a; load(); },
-      demoAvisos: el => demoAvisos(el), // vista previa sin código: avisos con fotos (Verano)
+      demoAvisos: el => demoAvisos(el),
+      demoSueldos: el => demoSueldos(el), // vista previa sin código: sueldos de Verano // vista previa sin código: avisos con fotos (Verano)
       ir(x){ acad = x; try{ sessionStorage.setItem(KEY + '-acad', x); }catch(_){} if(app && app.querySelector('.pn-sw')) mostrarAcad(); },
       tab(t){ tab = t; const b = app && app.querySelector(`.pn-tab[data-tab='${t}']`); if(b) b.click(); },
       alumnos: () => NOTAS,
@@ -1991,7 +2096,7 @@
         tab = 'alumnos'; const b = app && app.querySelector(".pn-tab[data-tab='alumnos']"); if(b) b.click();
         await abrirAlumno(nombre, que);
       },
-      fsub(x){ fSub = x; if(app && app.querySelector('.pn-finz')) mostrarFsub(); },
+      fsub(x){ if(x === 'gastos'){ let u = null; try{ u = sessionStorage.getItem(KEY + '-sueldos'); }catch(_){} x = u || ([0, 1].includes(new Date().getMonth()) ? 'sueldosv' : 'gastos'); } fSub = x; if(app && app.querySelector('.pn-finz')) mostrarFsub(); },
       anotar: b => anotarFondo(b), // vuelve al tiro; la promesa se cumple cuando la planilla lo guardó
       pendientes: () => colaLeer().length,
       fin: () => FIN,
