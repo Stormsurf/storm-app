@@ -1629,7 +1629,8 @@ const notaVisible = (x, q) => x.para !== 'isidora' || q.rol === 'admin' || (!!x.
 async function notasLista(env, q) {
   const desde = Date.now() - 30 * 86400000;
   const r = (await env.DB.prepare("SELECT * FROM notas WHERE estado = 'activa' AND (lista_ms = 0 OR lista_ms > ?) ORDER BY importante DESC, creada_ms DESC LIMIT 300").bind(desde).all()).results;
-  return r.filter(x => notaVisible(x, q)).map(x => ({ id: x.id, ms: x.creada_ms, mia: q.rol !== 'recepcion' && !!x.por_email && x.por_email === q.email, fecha: ahoraChile(x.creada_ms).fecha, hora: ahoraChile(x.creada_ms).hora, por: x.por, tipo: x.tipo, texto: x.texto, importante: !!x.importante, lista: !!x.lista_ms, listaPor: x.lista_por, listaFecha: x.lista_ms ? ahoraChile(x.lista_ms).fecha : '', paraIsidora: x.para === 'isidora' }));
+  const admins = q.rol === 'admin' ? ((await ajustes(env.DB)).admins || []).map(norm) : []; // Isidora 14-12: lo que escribe ella (con cualquiera de sus correos) no le sale como nota nueva
+  return r.filter(x => notaVisible(x, q)).map(x => ({ id: x.id, ms: x.creada_ms, mia: q.rol !== 'recepcion' && !!x.por_email && (x.por_email === q.email || (q.rol === 'admin' && admins.includes(x.por_email))), fecha: ahoraChile(x.creada_ms).fecha, hora: ahoraChile(x.creada_ms).hora, por: x.por, tipo: x.tipo, texto: x.texto, importante: !!x.importante, lista: !!x.lista_ms, listaPor: x.lista_por, listaFecha: x.lista_ms ? ahoraChile(x.lista_ms).fecha : '', paraIsidora: x.para === 'isidora' }));
 }
 async function notasAccion(env, q, d, ctx) {
   if (!['admin', 'recepcion'].includes(q.rol)) throw err('Solo la recepción y los administradores ven las notas.');
