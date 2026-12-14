@@ -17,7 +17,7 @@
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/app.css?v=2">
 <script src="/agenda/gift/gift.js?v=1"></script>
-<script src="/agenda/escuela.js?v=47"></script>
+<script src="/agenda/escuela.js?v=48"></script>
 </head>
 <body>
 <header class="ap-top"><a href="https://www.stormsurf.cl" target="_blank" rel="noopener" aria-label="Storm"><img src="/img/storm-logo.png" alt="Storm" width="96" height="52"></a></header>
@@ -275,7 +275,10 @@
       };
     }
   }
+  // Vista previa sin código (Isidora 13-12): ?demo=1 en *.storm-app.pages.dev muestra la agenda del equipo, solo para mirar. Nunca en app.stormsurf.cl.
+  const DEMO = /\.storm-app\.pages\.dev$/.test(location.hostname) && /[?&]demo=1/.test(location.search);
   function abrir(){
+    if(DEMO){ app.innerHTML = `<div class='pn-head'><div><h1>Agenda Storm</h1><p>Vista previa · solo mirar</p></div></div><div class='pn-escuela'></div>`; StormEscuela.cargar(app.querySelector('.pn-escuela'), {email:'vista-previa', demo:'1'}); return; }
     if(!auth) return login();
     app.innerHTML = `<div class='pn-head'><div><h1>Agenda Storm</h1><p>Clases particulares</p></div><button class='pn-link' id='pn-out'>Salir</button></div><div class='pn-escuela'></div>`;
     document.getElementById('pn-out').onclick = () => { borrar(); auth = null; login(); };

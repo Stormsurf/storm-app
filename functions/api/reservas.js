@@ -51,11 +51,11 @@ const AJUSTES_BASE = {
   maxWeb: 8,             // más personas = por WhatsApp. Armada (24-11): 1 instructor cada 4 alumnos → de 5 a 8 van 2 instructores
   porPersona: 25000,     // desde 5 personas se cobra por persona (Isidora 25-11)
   maxSeguidas: 2,         // una 3ª seguida solo si no queda otro instructor (Isidora 13-12)
-  prioridad: { grande: 3, grandes: ['Emerson', 'Francisco'], chicas: ['Christopher'] }, // Isidora 13-12: clases de 3 o más personas primero Emerson y Francisco; de 1 o 2, Christopher (es nuevo)
+  prioridad: { grande: 3, grandes: ['Emerson', 'Francisco'], chicas: ['Cristopher'] }, // Isidora 13-12: clases de 3 o más personas primero Emerson y Francisco; de 1 o 2, Cristopher (es nuevo)
   // Academia de Verano 2027 (Isidora 27-11): del lunes 4 de enero al último viernes de febrero; lun, mar, jue y vie hay academia en la mañana
-  // → de 9:00 a 12:00 solo Christopher da particulares y el resto del equipo queda bloqueado (a las 12:00 ya están libres; los niños se van 12:30).
+  // → de 9:00 a 12:00 solo Cristopher da particulares y el resto del equipo queda bloqueado (a las 12:00 ya están libres; los niños se van 12:30).
   // Además Diego está ocupado los miércoles hasta las 14:00, y en enero también lunes y viernes (extra). Esos días las clases de la mañana se corren: 9:00 → 9:30, 10:30 → 11:00 y 12:00 → 12:30 (Isidora 7-12).
-  verano: { meses: [1, 2], inicio: '2027-01-04', fin: '2027-02-28', dias: [1, 2, 4, 5], desde: '09:00', hasta: '12:00', solo: ['Christopher'], cambios: {}, // 7-12: ya no hace falta correr horas, todos los días parten 9:30, 11:00, 12:30
+  verano: { meses: [1, 2], inicio: '2027-01-04', fin: '2027-02-28', dias: [1, 2, 4, 5], desde: '09:00', hasta: '12:00', solo: ['Cristopher'], cambios: {}, // 7-12: ya no hace falta correr horas, todos los días parten 9:30, 11:00, 12:30
     // fines de semana del Verano (Isidora 7-12): clase a las 8:00 solo para 2 personas o más (disponible = el que tiene las 9:30 en su semana tipo)
     finde: { dias: [0, 6], hora: '08:00', minPersonas: 2, base: '09:30' },
     extra: [{ instructor: 'Diego', dia: 3, desde: '08:00', hasta: '14:00' }, // y en enero también lunes y viernes hasta las 14:00
@@ -74,7 +74,7 @@ const FIJOS_BASE = [['Francisco', 6, '09:00', '11:00', 'Taller municipal'], ['Fr
 // Instructores que dan el Surfskate de la Academia Anual (solo a ellos se les bloquea la agenda en ese horario)
 const INST_SKATE = ['Emerson', 'Diego'];
 // Instructores que solo dan clases particulares (no son de la Academia Anual): la clase de Surf de la Anual no les bloquea la agenda
-const SOLO_PARTICULARES = ['Christopher'];
+const SOLO_PARTICULARES = ['Cristopher'];
 /** ¿Esta ocupación le toca a este instructor? */
 const leToca = (o, inst) => o.instructor === inst || (o.instructor === '*' && !(o.origen === 'anual' && SOLO_PARTICULARES.includes(inst)));
 const ANUAL_API = 'https://script.google.com/macros/s/AKfycbyFZiJBhEoWR3-mekjXfea3O0BbDItazLHQRUkCpWOUZOwJ4612kgiGsg4ocWpGBgO3/exec';
@@ -206,9 +206,41 @@ function soloNivel(a, nivel) {
 
 /** Academia Anual (todos los instructores) y horas fijas de cada uno (talleres, etc.). */
 async function leerOcupaciones(db, desde, hasta, a, ins) {
-  const { results } = await db.prepare("SELECT * FROM ocupaciones WHERE fecha = '' OR fecha BETWEEN ? AND ?").bind(desde, hasta).all();
-  return results.concat(ocupacionesVerano(a, ins, desde, hasta));
+  const [{ results }, ad] = await Promise.all([
+    db.prepare("SELECT * FROM ocupaciones WHERE fecha = '' OR fecha BETWEEN ? AND ?").bind(desde, hasta).all(),
+    clasesAdultos(db)
+  ]);
+  return conAdultos(results, ad, desde, hasta).concat(ocupacionesVerano(a, ins, desde, hasta));
 }
+/** Clases de la Academia de Adultos tal como están en la planilla (copia rápida "espejo"): fecha, hora, movidas y canceladas. */
+async function clasesAdultos(db) {
+  try {
+    const f = await db.prepare("SELECT json_extract(datos, '$.adultos.admin.clases') c FROM espejo WHERE clave = 'anual'").first();
+    const l = f && f.c ? JSON.parse(f.c) : null;
+    return Array.isArray(l) && l.length ? l.filter(c => esFecha(c.fecha)) : null;
+  } catch (_) { return null; }
+}
+const esAdultos = o => o.origen === 'fijo' && /adultos/i.test(o.motivo || '');
+/** Isidora 13-12: la clase de Adultos ocupa el horario del instructor donde realmente está (si se movió, en el día y hora nuevos;
+ *  si se canceló, deja libre). La hora fija semanal (lun y sáb 9-11, en Ajustes) sigue valiendo solo después de la última clase
+ *  que ya tiene la planilla (unas 5 semanas), para que lo de más adelante igual quede bloqueado. */
+function conAdultos(rows, ad, desde, hasta) {
+  const fijos = rows.filter(esAdultos);
+  if (!ad || !fijos.length) return rows;
+  const ultima = ad.reduce((m, c) => c.fecha > m ? c.fecha : m, ''), out = [];
+  rows.forEach(o => out.push(esAdultos(o) ? Object.assign({}, o, { despues: ultima }) : o));
+  const insts = [...new Set(fijos.map(o => o.instructor))];
+  ad.filter(c => !c.cancelada && c.fecha >= desde && c.fecha <= hasta).forEach(c => {
+    const h = String(c.horario || '').match(/\d{1,2}[:.]\d{2}/g) || [], ini = normHora(h[0] || c.hora);
+    if (!ini) return;
+    const fin = normHora(h[1] || '') || deMinR(aMin(ini) + 120);
+    insts.forEach(i => out.push({ origen: 'adultos', instructor: i, fecha: c.fecha, dia: -1, desde: ini, hasta: fin, motivo: 'Academia de Adultos' + (c.cambio && !/^Cancel/.test(c.cambio) ? ' (movida)' : '') }));
+  });
+  return out;
+}
+const deMinR = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+/** ¿Esta ocupación cae ese día? (las semanales con "despues" valen solo pasada esa fecha) */
+const caeEl = (o, fecha, dia) => o.fecha ? o.fecha === fecha : o.dia === dia && !(o.despues && fecha <= o.despues);
 /** Días cerrados (ajustes.cerrados): los clientes no pueden reservar por la app ni la web; desde la Agenda sí se puede anotar y mover. */
 const soloConDia = (a, fecha, inst) => { const l = (a.soloCon || {})[fecha]; return !l || l.includes(inst); };
 const noCerrado = (a, fecha) => { if (((a && a.cerrados) || []).includes(fecha)) throw err('El ' + fechaLarga(fecha) + ' Storm está cerrado. Elige otro día.'); };
@@ -230,7 +262,7 @@ const veranoSolo = (a, inst, fecha, hora) => { const v = a.verano; if (!esVerano
 /** ¿La clase (hora + duración) se cruza con algo que el instructor ya tiene ese día? Devuelve el motivo. */
 function cruce(ocu, inst, fecha, hora, duracion) {
   const ini = aMin(hora), fin = ini + duracion, dia = diaSemana(fecha);
-  const o = ocu.find(o => leToca(o, inst) && (o.fecha ? o.fecha === fecha : o.dia === dia) && aMin(o.desde) < fin && aMin(o.hasta) > ini);
+  const o = ocu.find(o => leToca(o, inst) && caeEl(o, fecha, dia) && aMin(o.desde) < fin && aMin(o.hasta) > ini);
   return o ? o.motivo || 'Ocupado' : '';
 }
 /** Copia las clases de la Academia Anual desde el calendario Storm (planilla Anual). Si Google no responde, quedan las de la última vez. */
@@ -377,7 +409,7 @@ const pasaTope = (ag, a, n, fecha, hora) => seguidasSi(ag, a, n, fecha, hora) > 
  *  2. pasarse de maxSeguidas seguidas solo si no queda otro (Isidora 13-12: se puede si es necesario)
  *  3. el que tiene menos clases ese día (así a cada uno le toca una antes de que alguien tenga dos)
  *  4. entre iguales, el que la puede hacer seguida (sin esperar en el agua)
- *  5. clases grandes (prioridad.grande o más personas): Emerson y Francisco; chicas: Christopher (es nuevo)
+ *  5. clases grandes (prioridad.grande o más personas): Emerson y Francisco; chicas: Cristopher (es nuevo)
  *  6. al azar */
 function elegir(ag, a, fecha, hora, aMano, dur, enEscuela, personas) {
   const pr = Object.assign({}, AJUSTES_BASE.prioridad, a.prioridad), grande = Number(personas) >= (Number(pr.grande) || 3);
@@ -1007,6 +1039,15 @@ const anotar = (db, q, que) => db.prepare('INSERT INTO registro (ms, quien, que)
 const filaPanel = (r, admin) => ({ ref: r.ref, estado: r.estado, fecha: r.fecha, hora: r.hora, personas: r.personas, menores: r.menores, ninos: r.ninos || 0, duracion: Number(r.duracion) || 0, nivel: r.nivel || '', fichasPapel: !!r.fichas_papel, instructores: parseLista(r.instructores), ayudantes: Object.keys(ayudantesDe(r)),
   nombre: r.nombre, telefono: r.telefono, comentario: r.comentario, nota: r.nota, ...(admin ? { pack: r.pack || '', correo: r.correo, total: r.total, pagoInstructor: r.pago_instructor, pagos: pagosDe(r, false), pagoAyudantes: ayudantesDe(r), medio: r.medio, creada: r.creada, linkPago: r.estado === 'pendiente' ? linkStorm(r.link_pago) : '', saldos: saldosDe(r) } : {}) });
 
+async function agendaDemo(env) {
+  const p = await panel(env, { rol: 'instructor', yo: '', email: 'vista-previa' });
+  const ins = await instructores(env.DB), hoy = ahoraChile().fecha, a = await ajustes(env.DB);
+  const ocu = await leerOcupaciones(env.DB, hoy, sumarDias(hoy, a.diasAdelante), a, ins);
+  const sem = (await env.DB.prepare('SELECT * FROM semana').all()).results;
+  return Object.assign(p, { rol: 'recepcion', demo: true, reservas: [], vacaciones: [],
+    semana: sem.map(s => ({ instructor: s.instructor, dia: s.dia, horas: parseLista(s.horas) })),
+    ocupaciones: ocu.filter(o => o.origen !== 'adultos' || !o.id).map(o => ({ origen: o.origen, instructor: o.instructor, fecha: o.fecha, dia: o.dia, desde: o.desde, hasta: o.hasta, motivo: o.motivo, despues: o.despues || '' })) });
+}
 async function panel(env, q) {
   const db = env.DB, a = await ajustes(db), hoy = ahoraChile().fecha, admin = q.rol === 'admin', todo = admin || q.rol === 'recepcion';
   await limpiarRetenciones(db);
@@ -1037,7 +1078,7 @@ async function panel(env, q) {
     soloParticulares: SOLO_PARTICULARES,
     verano: a.verano,
     enEscuela: (a.enEscuela || {}).fecha === hoy ? (a.enEscuela.lista || {}) : {},
-    ocupaciones: ocu.filter(o => todo || leToca(o, q.yo)).map(o => ({ id: o.id, origen: o.origen, instructor: o.instructor, fecha: o.fecha, dia: o.dia, desde: o.desde, hasta: o.hasta, motivo: o.motivo })),
+    ocupaciones: ocu.filter(o => todo || leToca(o, q.yo)).map(o => ({ id: o.id, origen: o.origen, instructor: o.instructor, fecha: o.fecha, dia: o.dia, desde: o.desde, hasta: o.hasta, motivo: o.motivo, despues: o.despues || '' })),
     anualSync: sync ? JSON.parse(sync.valor) : null,
     excepciones: exc.results.filter(e => todo || e.instructor === q.yo).map(e => ({ instructor: e.instructor, fecha: e.fecha, hora: e.hora, libre: !!e.libre })),
     reservas: reservas.map(r => Object.assign(filaPanel(r, todo), { fichas: fichasPor[r.ref] || [], linkFicha: linkFicha(r) })), link: PAGINA,
@@ -1379,17 +1420,19 @@ const VENTA_PAGOS = ['POS', 'Efectivo', 'Transferencia'];
 const ANUAL_DIA = { surf: 25000, skate: 17000 };
 /** Anota un Ingreso de la Academia Anual en Finanzas (hoja Movimientos de la planilla Anual), firmado como el primer administrador.
  *  Si la planilla no responde, la venta igual queda en la caja y la app avisa que se anote a mano. */
-async function anualIngreso(env, detalle, monto, idem) {
+async function anualIngreso(env, detalle, monto, idem) { return finMovimiento(env, 'ingreso', 'Anual', detalle, monto, 'anual-' + idem); }
+/** Anota un movimiento (ingreso o gasto) en Plata (hoja Movimientos de la planilla Anual), firmado como el primer administrador. */
+async function finMovimiento(env, tipo, area, detalle, monto, idem) {
   try {
     const a = await ajustes(env.DB), email = norm((a.admins || [])[0] || ''); if (!email || !env.CLAVE_WEB) return false;
     const ts = String(Math.floor(Date.now() / 1000)), firma = await firmar(env.CLAVE_WEB, email, ts);
     const ac = new AbortController(), tt = setTimeout(() => ac.abort(), 25000);
     try {
       const r = await fetch(env.ANUAL_API || ANUAL_API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, redirect: 'follow', signal: ac.signal,
-        body: JSON.stringify({ accion: 'movimiento', email, ts, firma, tipo: 'ingreso', area: 'Anual', detalle, monto, idem: 'anual-' + idem }) });
+        body: JSON.stringify({ accion: 'movimiento', email, ts, firma, tipo, area, detalle, monto, idem }) });
       const j = await r.json().catch(() => null); return !!(j && j.ok !== false);
     } finally { clearTimeout(tt); }
-  } catch (x) { console.error('anualIngreso', x); return false; }
+  } catch (x) { console.error('finMovimiento', x); return false; }
 }
 // Isidora (23-11): desde este día cada renta y venta de tienda se anota en el Panel al cobrar. Tuu ya no se clasifica: solo control del día y comisión.
 const PANEL_DESDE = '2026-11-24';
@@ -1936,7 +1979,7 @@ async function tuuControl(env, mes) {
   const db = env.DB, hoy = ahoraChile().fecha, desde = mes + '-01', hasta = mes + '-31' < hoy ? mes + '-31' : hoy, det = {};
   const [p, t, cierres, rev] = await Promise.all([cobrosPanel(db, desde, hasta), tuuTarjetaDias(db, desde, hasta, det), cierresDe(db, desde, hasta), revisadosDe(db, desde, hasta)]);
   const dias = [...new Set(Object.keys(p).concat(Object.keys(t)))].filter(f => f >= PANEL_DESDE).sort().reverse()
-    .map(f => { const x = { fecha: f, tuu: t[f] || 0, panel: (p[f] || {}).tarjeta || 0, cierre: cierres[f] || null }; x.dt = x.tuu - x.panel; x.de = x.cierre ? x.cierre.contado - x.cierre.efectivo : 0; return x; });
+    .map(f => { const x = { fecha: f, tuu: t[f] || 0, panel: (p[f] || {}).tarjeta || 0, cierre: cierres[f] || null }; x.dt = x.tuu - x.panel; x.de = x.cierre ? x.cierre.de : 0; return x; });
   const malos = [], revisados = [];
   dias.filter(x => x.dt || x.de).forEach(x => { const r = rev[x.fecha];
     if (r && r.dt === x.dt && r.de === x.de) revisados.push(Object.assign(x, { revisado: r }));
@@ -2023,39 +2066,124 @@ async function tuuMes(env, m, forzar) {
   return r;
 }
 // ---------- Cierre del día (Isidora 23-11): la recepción cuenta la caja y confirma que todo está anotado ----------
-async function cierreTabla(db) { await db.prepare("CREATE TABLE IF NOT EXISTS cierres (fecha TEXT PRIMARY KEY, ms INTEGER NOT NULL, por TEXT NOT NULL DEFAULT '', tarjeta INTEGER NOT NULL DEFAULT 0, tuu INTEGER NOT NULL DEFAULT 0, efectivo INTEGER NOT NULL DEFAULT 0, contado INTEGER NOT NULL DEFAULT 0, transferencia INTEGER NOT NULL DEFAULT 0, nota TEXT NOT NULL DEFAULT '')").run(); }
+// Isidora (13-12): la caja en efectivo se arrastra de un día a otro. Al cerrar se cuenta TODO el efectivo de la caja y se compara con
+// lo que debería haber: lo que quedó al cerrar el último día + el efectivo anotado desde entonces − lo sacado de la caja chica − los retiros.
+// Retiros: solo Isidora. Ella dice cuánto queda en la caja, queda avisado en Notas y la caja sigue desde ese monto.
+async function cierreTabla(db) {
+  await db.batch([
+    db.prepare("CREATE TABLE IF NOT EXISTS cierres (fecha TEXT PRIMARY KEY, ms INTEGER NOT NULL, por TEXT NOT NULL DEFAULT '', tarjeta INTEGER NOT NULL DEFAULT 0, tuu INTEGER NOT NULL DEFAULT 0, efectivo INTEGER NOT NULL DEFAULT 0, contado INTEGER NOT NULL DEFAULT 0, transferencia INTEGER NOT NULL DEFAULT 0, nota TEXT NOT NULL DEFAULT '')"),
+    db.prepare("CREATE TABLE IF NOT EXISTS caja_mov (id TEXT PRIMARY KEY, fecha TEXT NOT NULL, ms INTEGER NOT NULL, tipo TEXT NOT NULL, monto INTEGER NOT NULL DEFAULT 0, queda INTEGER NOT NULL DEFAULT 0, area TEXT NOT NULL DEFAULT '', nota TEXT NOT NULL DEFAULT '', por TEXT NOT NULL DEFAULT '', por_email TEXT NOT NULL DEFAULT '', plata INTEGER NOT NULL DEFAULT 0, estado TEXT NOT NULL DEFAULT 'activa')")
+  ]);
+  // caja = lo que debería haber en la caja (todo el efectivo) al cerrar; -1 = primera vez (no había con qué comparar). total = 1: se contó toda la caja.
+  let nueva = false;
+  for (const c of ['caja INTEGER NOT NULL DEFAULT -1', 'total INTEGER NOT NULL DEFAULT 0']) { try { await db.prepare('ALTER TABLE cierres ADD COLUMN ' + c).run(); nueva = true; } catch (_) {} }
+  // Isidora (13-12): ese día ya se anotó el total que había en la caja. Ese cierre es el punto de partida (una sola vez, al crear las columnas).
+  if (nueva) await db.prepare("UPDATE cierres SET total = 1, caja = -1 WHERE fecha = '2026-12-13' AND total = 0").run();
+}
 let CIERRE_TABLA_OK = false;
+const cierreListo = async db => { if (!CIERRE_TABLA_OK) { await cierreTabla(db); CIERRE_TABLA_OK = true; } };
+/** Diferencia de efectivo de un cierre: caja completa contra lo que debería haber; los cierres antiguos (antes del 13-12) solo el efectivo del día. */
+const difEfectivo = c => c.total ? (c.caja >= 0 ? c.contado - c.caja : 0) : c.contado - c.efectivo;
 async function cierresDe(db, desde, hasta) {
-  if (!CIERRE_TABLA_OK) { await cierreTabla(db); CIERRE_TABLA_OK = true; } const o = {};
-  (await db.prepare('SELECT * FROM cierres WHERE fecha >= ? AND fecha <= ?').bind(desde, hasta).all()).results.forEach(c => o[c.fecha] = { por: c.por, tarjeta: c.tarjeta, tuu: c.tuu, efectivo: c.efectivo, contado: c.contado, nota: c.nota, diferencia: (c.tuu - c.tarjeta) + (c.contado - c.efectivo) });
+  await cierreListo(db); const o = {};
+  (await db.prepare('SELECT * FROM cierres WHERE fecha >= ? AND fecha <= ?').bind(desde, hasta).all()).results.forEach(c => o[c.fecha] = { por: c.por, tarjeta: c.tarjeta, tuu: c.tuu, efectivo: c.efectivo, contado: c.contado, nota: c.nota, total: !!c.total, caja: c.total && c.caja >= 0 ? c.caja : null, de: difEfectivo(c), diferencia: (c.tuu - c.tarjeta) + difEfectivo(c) });
   return o;
+}
+/** Lo que debería haber en la caja al cerrar el día `fecha` (ahora = en este momento, para un retiro).
+ *  Parte del último cierre en que se contó toda la caja (antes de ese día; o ese mismo día si es "ahora"), o del monto inicial que dio Isidora. */
+async function cajaEsperada(db, fecha, ahora) {
+  await cierreListo(db);
+  const ult = await db.prepare('SELECT fecha, ms, contado, por FROM cierres WHERE total = 1 AND fecha ' + (ahora ? '<=' : '<') + ' ? ORDER BY fecha DESC LIMIT 1').bind(fecha).first();
+  let base = null, desde = '', baseMs = 0, de = null;
+  if (ult) { base = ult.contado; desde = sumarDias(ult.fecha, 1); baseMs = ult.ms; de = { tipo: 'cierre', fecha: ult.fecha, por: ult.por, monto: ult.contado }; }
+  else {
+    const ini = await db.prepare("SELECT * FROM caja_mov WHERE tipo = 'inicio' AND estado = 'activa' AND fecha <= ? ORDER BY ms DESC LIMIT 1").bind(fecha).first();
+    if (!ini) return { esperado: null };
+    base = ini.monto; desde = ini.fecha; baseMs = ini.ms - 1; de = { tipo: 'inicio', fecha: ini.fecha, por: ini.por, monto: ini.queda };
+  }
+  const [cob, movs] = await Promise.all([
+    desde <= fecha ? cobrosPanel(db, desde, fecha) : {},
+    db.prepare("SELECT * FROM caja_mov WHERE estado = 'activa' AND tipo IN ('gasto', 'retiro') AND ms > ? AND fecha <= ? ORDER BY ms").bind(baseMs, fecha).all()
+  ]);
+  const dias = Object.keys(cob).filter(f => f >= desde && f <= fecha && cob[f].efectivo).sort().map(f => ({ fecha: f, monto: cob[f].efectivo }));
+  const efectivo = dias.reduce((t, x) => t + x.monto, 0), lista = movs.results.map(m => ({ id: m.id, tipo: m.tipo, fecha: m.fecha, monto: m.monto, queda: m.queda, area: m.area, nota: m.nota, por: m.por }));
+  const gastos = lista.filter(m => m.tipo === 'gasto').reduce((t, m) => t + m.monto, 0), retiros = lista.filter(m => m.tipo === 'retiro').reduce((t, m) => t + m.monto, 0);
+  return { esperado: base + efectivo - gastos - retiros, de: Object.assign(de, { base }), efectivo, dias, gastos, retiros, movs: lista };
+}
+/** Solo Isidora hace retiros de la caja. */
+const esIsidora = async (env, q) => q.rol === 'admin' && await quienNombre(env, q.email) === 'Isidora';
+const AREAS_CAJA = { Escuela: 'Escuela', Rentas: 'Rentas', Surfshop: 'Surf Shop', Casa: 'Casa Storm', Verano: 'Academia de Verano', Anual: 'Academia Anual' };
+async function cajaAvisar(db, t, yo, email, texto, para) {
+  await rnTablas(db);
+  await db.prepare("INSERT INTO notas (id, creada_ms, por, tipo, texto, importante, para, por_email) VALUES (?, ?, ?, 'aviso', ?, 1, ?, ?)").bind(nuevoId('N', t), Date.now(), yo, texto, para, email).run();
 }
 async function cierreAccion(env, q, d) {
   if (!['admin', 'recepcion'].includes(q.rol)) throw err('Solo la recepción y los administradores cierran el día.');
   // Isidora (7-12): también se puede cerrar un día anterior (hasta 7 días atrás), por si quedó sin cerrar.
   const db = env.DB, t = ahoraChile(), desdeC = sumarDias(t.fecha, -6), fecha = esFecha(String(d.fecha || '')) ? d.fecha : t.fecha;
   if (fecha > t.fecha || fecha < desdeC) throw err('Solo se puede cerrar hoy o uno de los últimos 7 días.');
+  const clp = n => (n < 0 ? '−' : '') + '$' + Math.abs(n).toLocaleString('es-CL'), pesos = v => Math.round(Number(String(v == null ? '' : v).replace(/\D/g, '')) || 0);
+  await cierreListo(db);
+  // Sacar plata de la caja chica (recepción o Isidora): se descuenta de la caja y queda como gasto en Plata.
+  if (d.op === 'gasto') {
+    const monto = pesos(d.monto), nota = String(d.nota || '').trim().slice(0, 200), area = AREAS_CAJA[d.area] ? d.area : '';
+    if (!monto) throw err('Escribe cuánto sacaste de la caja.');
+    if (nota.length < 2) throw err('Escribe en qué se usó.');
+    if (!area) throw err('Elige de qué área es el gasto.');
+    const yo = await quienNombre(env, q.email), id = nuevoId('CJ', t);
+    await db.prepare("INSERT INTO caja_mov (id, fecha, ms, tipo, monto, area, nota, por, por_email) VALUES (?, ?, ?, 'gasto', ?, ?, ?, ?, ?)").bind(id, t.fecha, Date.now(), monto, area, nota, yo, q.email).run();
+    const enPlata = await finMovimiento(env, 'gasto', area, 'Caja chica: ' + nota + ' (' + yo + ')', monto, 'caja-' + id);
+    if (enPlata) await db.prepare('UPDATE caja_mov SET plata = 1 WHERE id = ?').bind(id).run();
+    else await cajaAvisar(db, t, yo, q.email, 'Gasto de caja chica ' + clp(monto) + ' (' + nota + ', ' + AREAS_CAJA[area] + ') no se pudo anotar solo en Plata. Anótalo a mano.', 'isidora');
+    await anotar(db, q, 'caja chica ' + id + ' ' + monto);
+  }
+  if (d.op === 'borrar-gasto') {
+    const m = await db.prepare("SELECT * FROM caja_mov WHERE id = ? AND tipo = 'gasto' AND estado = 'activa'").bind(String(d.id || '')).first();
+    if (!m) throw err('Ese gasto ya no está.');
+    if (q.rol !== 'admin' && m.fecha !== t.fecha) throw err('Solo se puede borrar un gasto de hoy. Pídele a Isidora que lo borre.');
+    const yo = await quienNombre(env, q.email);
+    await db.prepare("UPDATE caja_mov SET estado = 'borrada' WHERE id = ?").bind(m.id).run();
+    if (m.plata && !(await esIsidora(env, q))) await cajaAvisar(db, t, yo, q.email, yo + ' borró el gasto de caja chica ' + clp(m.monto) + ' (' + m.nota + '). Bórralo también en Plata > Este mes.', 'isidora');
+    await anotar(db, q, 'caja chica borrada ' + m.id);
+  }
+  // Retiro (solo Isidora): ella dice cuánto queda en la caja. Se avisa a las recepcionistas.
+  if (d.op === 'retiro') {
+    if (!(await esIsidora(env, q))) throw err('Solo Isidora puede sacar plata de la caja.');
+    if (d.queda == null || String(d.queda).trim() === '') throw err('Escribe cuánto queda en la caja.');
+    const queda = pesos(d.queda), nota = String(d.nota || '').trim().slice(0, 200), yo = await quienNombre(env, q.email), id = nuevoId('CJ', t);
+    const e = await cajaEsperada(db, t.fecha, true);
+    if (e.esperado == null) { // primera vez: este es el monto con que parte la caja (se descuenta el efectivo anotado hoy, que se suma solo)
+      const hoyEf = ((await cobrosPanel(db, t.fecha, t.fecha))[t.fecha] || {}).efectivo || 0;
+      await db.prepare("INSERT INTO caja_mov (id, fecha, ms, tipo, monto, queda, nota, por, por_email) VALUES (?, ?, ?, 'inicio', ?, ?, ?, ?, ?)").bind(id, t.fecha, Date.now(), queda - hoyEf, queda, nota, yo, q.email).run();
+      await cajaAvisar(db, t, yo, q.email, 'Caja en efectivo: desde ahora la caja parte con ' + clp(queda) + '. Al cerrar el día se cuenta todo el efectivo de la caja.' + (nota ? '\n· ' + nota : ''), 'equipo');
+    } else {
+      const sale = e.esperado - queda;
+      await db.prepare("INSERT INTO caja_mov (id, fecha, ms, tipo, monto, queda, nota, por, por_email) VALUES (?, ?, ?, 'retiro', ?, ?, ?, ?, ?)").bind(id, t.fecha, Date.now(), sale, queda, nota, yo, q.email).run();
+      await cajaAvisar(db, t, yo, q.email, (sale > 0 ? 'Isidora sacó ' + clp(sale) + ' de la caja.' : sale < 0 ? 'Isidora dejó ' + clp(-sale) + ' en la caja.' : 'Isidora revisó la caja.') + ' En la caja quedan ' + clp(queda) + '.' + (nota ? '\n· ' + nota : ''), 'equipo');
+    }
+    await anotar(db, q, 'caja retiro ' + id + ' queda ' + queda);
+  }
   // Una sola vuelta para los 7 días (antes se calculaba el día y después de nuevo los 7 días, una consulta tras otra).
-  const [ps, ts] = await Promise.all([cobrosPanel(db, desdeC, t.fecha), tuuTarjetaDias(db, desdeC, t.fecha), cierreTabla(db)]);
+  const [ps, ts] = await Promise.all([cobrosPanel(db, desdeC, t.fecha), tuuTarjetaDias(db, desdeC, t.fecha)]);
   const p = ps[fecha] || { tarjeta: 0, efectivo: 0, transferencia: 0 }, tuu = ts[fecha] || 0;
+  let caja = await cajaEsperada(db, fecha, false);
   if (d.op === 'cerrar') {
-    const contado = Math.max(0, Math.round(Number(String(d.contado == null ? '' : d.contado).replace(/\D/g, '')) || 0));
-    if (d.contado == null || String(d.contado).trim() === '') throw err('Escribe cuánta plata en efectivo hay en la caja (lo de hoy).');
-    const yo = await quienNombre(env, q.email), nota = String(d.nota || '').trim().slice(0, 300);
-    await db.prepare('INSERT OR REPLACE INTO cierres (fecha, ms, por, tarjeta, tuu, efectivo, contado, transferencia, nota) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(fecha, Date.now(), yo, p.tarjeta, tuu, p.efectivo, contado, p.transferencia, nota).run();
-    const dt = tuu - p.tarjeta, de = contado - p.efectivo;
+    const contado = pesos(d.contado);
+    if (d.contado == null || String(d.contado).trim() === '') throw err('Escribe cuánta plata en efectivo hay en la caja (todo lo que hay).');
+    const yo = await quienNombre(env, q.email), nota = String(d.nota || '').trim().slice(0, 300), esp = caja.esperado;
+    await db.prepare('INSERT OR REPLACE INTO cierres (fecha, ms, por, tarjeta, tuu, efectivo, contado, transferencia, nota, caja, total) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)').bind(fecha, Date.now(), yo, p.tarjeta, tuu, p.efectivo, contado, p.transferencia, nota, esp == null ? -1 : esp).run();
+    const dt = tuu - p.tarjeta, de = esp == null ? 0 : contado - esp;
     if (dt || de) { // no calza: queda un aviso importante en Notas para Isidora
-      const clp = n => (n < 0 ? '−' : '') + '$' + Math.abs(n).toLocaleString('es-CL');
-      const txt = 'Cierre del ' + fecha.slice(8) + '/' + fecha.slice(5, 7) + ' no calza (' + yo + '):' + (dt ? '\n· Tarjeta: máquina ' + clp(tuu) + ', anotado ' + clp(p.tarjeta) + ' (' + (dt > 0 ? 'falta anotar ' + clp(dt) : 'anotado de más ' + clp(-dt)) + ')' : '') + (de ? '\n· Efectivo: en caja ' + clp(contado) + ', anotado ' + clp(p.efectivo) + ' (' + (de > 0 ? 'sobran ' + clp(de) : 'faltan ' + clp(-de)) + ')' : '') + (nota ? '\n· Nota: ' + nota : '');
-      await rnTablas(db);
-      await db.prepare("INSERT INTO notas (id, creada_ms, por, tipo, texto, importante, para, por_email) VALUES (?, ?, ?, 'aviso', ?, 1, 'isidora', ?)").bind(nuevoId('N', t), Date.now(), yo, txt, q.email).run();
+      const txt = 'Cierre del ' + fecha.slice(8) + '/' + fecha.slice(5, 7) + ' no calza (' + yo + '):' + (dt ? '\n· Tarjeta: máquina ' + clp(tuu) + ', anotado ' + clp(p.tarjeta) + ' (' + (dt > 0 ? 'falta anotar ' + clp(dt) : 'anotado de más ' + clp(-dt)) + ')' : '') + (de ? '\n· Efectivo: en la caja hay ' + clp(contado) + ', debería haber ' + clp(esp) + ' (' + (de > 0 ? 'sobran ' + clp(de) : 'faltan ' + clp(-de)) + ')' : '') + (nota ? '\n· Nota: ' + nota : '');
+      await cajaAvisar(db, t, yo, q.email, txt, 'isidora');
     }
     await anotar(db, q, 'cierre ' + fecha + (dt || de ? ' no calza' : ' ok'));
   }
   // los últimos 7 días: si se cerraron y si tuvieron cobros (para marcar los que quedaron sin cerrar)
   const cs = await cierresDe(db, desdeC, t.fecha), c = cs[fecha] || null;
   const dias = []; for (let f = t.fecha; f >= desdeC; f = sumarDias(f, -1)) { const x = ps[f] || {}; dias.push({ fecha: f, cerrado: !!cs[f], mov: !!((x.tarjeta || 0) + (x.efectivo || 0) + (x.transferencia || 0) + (ts[f] || 0)) }); }
-  return { ok: true, fecha, hoy: t.fecha, tarjeta: p.tarjeta, efectivo: p.efectivo, transferencia: p.transferencia, tuu, cierre: c, dias };
+  // si el día ya se cerró, se muestra lo que debía haber cuando se cerró (lo de después cuenta para el día siguiente)
+  return { ok: true, fecha, hoy: t.fecha, tarjeta: p.tarjeta, efectivo: p.efectivo, transferencia: p.transferencia, tuu, cierre: c, dias, caja, isidora: await esIsidora(env, q), areas: AREAS_CAJA };
 }
 
 // ---------- Inscribir en Verano desde la recepción (Isidora 2-12) ----------
@@ -2929,6 +3057,8 @@ export async function onRequest(context) {
     if (acc === 'renta-aceptar') return json(await hojaPublica(env, d, true));
     // Vista previa sin código (Isidora 11-12): solo Responder, solo donde está la variable RESPONDER_DEMO (nunca en producción).
     if (acc === 'dudas' && d.demo === '1' && env.RESPONDER_DEMO === '1' && /\.storm-app\.pages\.dev$/.test(url.hostname)) return json(await dudasAccion(env, { email: 'vista-previa', rol: 'recepcion' }, d));
+    // Vista previa sin código de la Agenda (Isidora 13-12): solo mirar, en *.storm-app.pages.dev. Sin clientes ni plata: solo horarios del equipo.
+    if (acc === 'escuela' && d.demo === '1' && /\.storm-app\.pages\.dev$/.test(url.hostname)) return json(await agendaDemo(env));
     const q = await quien(env, d);
     if (acc === 'fichas') return json(await fichasLeer(env, q, d));
     if (acc === 'ficha-vigente') return json(await fichaVigentePanel(env, q, d));

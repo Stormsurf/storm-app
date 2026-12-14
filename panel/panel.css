@@ -468,3 +468,21 @@ button.pn-chip{border:0;font:inherit;font-size:1.35rem;color:inherit;cursor:poin
 .pn-vsec{cursor:pointer}.pn-vflecha{display:inline-block;font-style:normal;width:16px;margin-right:4px;transition:transform .15s;font-weight:700;opacity:.6}.pn-vsec.on .pn-vflecha{transform:rotate(90deg)}
 .pn-ahead{display:flex;align-items:center;justify-content:space-between;gap:10px;cursor:pointer;margin-bottom:0!important}.pn-ahead span{flex:1}.pn-ahead b{flex:none;font-size:1.5rem}.pn-ahead b.pn-aneg{color:var(--warn)}
 .pn-ahead .pn-vflecha{width:18px}.pn-ahead.on .pn-vflecha{transform:rotate(90deg)}.pn-ahead.on{margin-bottom:8px!important}
+/* Avisos a las familias del Verano, con fotos (13-12) */
+.pn-vm .pn-vmh{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.pn-vm .pn-vmh h3{margin:0}.pn-vm .pn-vmh .pn-sub{margin:4px 0 0}
+.pn-vm .pn-vmh .pn-go{flex:none;width:auto;margin:0;padding:10px 16px}
+.pn-vml{margin:14px 0 6px;font-size:1.3rem;opacity:.7}.pn-vml b{opacity:1;color:var(--ink);font-size:1.45rem}
+.pn-vm .pn-gsel{margin-top:0}
+.pn-vmf{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.pn-vmft{position:relative;width:84px;height:84px;border-radius:12px;overflow:hidden;background:#eee}
+.pn-vmft img{width:100%;height:100%;object-fit:cover;display:block}
+.pn-vmft button{position:absolute;top:4px;right:4px;width:26px;height:26px;border-radius:50%;border:0;background:rgba(0,0,0,.6);color:#fff;font-size:1.6rem;line-height:1;cursor:pointer}
+.pn-vmadd{width:84px;height:84px;border-radius:12px;border:1.5px dashed rgba(44,44,43,.3);display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:1.15rem;text-align:center;cursor:pointer;color:var(--ink);opacity:.8}
+.pn-vmadd span{font-size:2.4rem;line-height:1}
+.pn-vmn{margin:12px 0 0;font-size:1.35rem;opacity:.8}
+.pn-vmb{display:flex;align-items:center;gap:14px;margin-top:12px}.pn-vmb .pn-go{margin:0;flex:1}
+.pn-vmm{padding:10px 0;border-top:1px solid rgba(44,44,43,.08)}
+.pn-vmm small{font-size:1.2rem;opacity:.6}.pn-vmm p{margin:4px 0 0;font-size:1.4rem;line-height:1.45;white-space:pre-line}
+.pn-vmfs{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}.pn-vmfs img{width:64px;height:64px;object-fit:cover;border-radius:10px;display:block}
+.pn-vdemo{max-width:640px;margin:0 auto 10px;font-size:1.3rem}.pn-vdemo p{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0}

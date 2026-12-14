@@ -900,16 +900,40 @@
     });
   }
   // ---------- Mi año: saldo real de partida + balance de cada mes ----------
-  let ANIO = null, CAJA = null, ADEL = null;
+  let ANIO = null, CAJA = null, ADEL = null, anioEscrito = 0;
+  // Isidora (13-12): "anoto y no se guarda". Sí se guardaba, pero una lectura más vieja de la planilla llegaba después y lo tapaba,
+  // y si estaba escribiendo no se repintaba. Ahora lo que está en la cola del teléfono se pone siempre encima de lo que llega,
+  // y una lectura que partió antes de la última escritura no pisa lo nuevo.
+  const grKey = g => String(g.detalle).trim() + '|' + (+g.monto);
+  function conCola(d){
+    if(!d) return d;
+    if((d.grandes || []).some(g => !g.fila)) d = Object.assign({}, d, {grandes: d.grandes.filter(g => g.fila)}); // sin los que ya estaban puestos encima
+    const ops = colaLeer().filter(x => x.body && x.body.accion === 'anio' && x.body.grande).map(x => x.body);
+    d = Object.assign({}, d); let L = (d.grandes || []).map(g => Object.assign({}, g));
+    const pend = {};
+    ops.forEach(o => {
+      if(o.grande === 'nuevo'){ const k = grKey(o); pend[k] = pend[k] || {o, quiere: +o.antes || 0}; pend[k].quiere++; }
+      else if(o.grande === 'borrar') L = L.filter(g => !(g.fila === +o.fila && grKey(g) === grKey(o)));
+      else if(o.grande === 'pagar'){ const g = L.find(x => x.fila === +o.fila); if(g) g.pagado = o.pagado ? (g.pagado || hoyChile()) : ''; }
+    });
+    Object.keys(pend).forEach(k => { const {o, quiere} = pend[k]; let hay = L.filter(g => g.fila && grKey(g) === k).length;
+      for(; hay < quiere; hay++) L.push({fila: 0, detalle: String(o.detalle).trim(), monto: +o.monto, mes: o.mes || '', pagado: ''}); });
+    d.grandes = L; const antes = d.porPagar || 0;
+    d.porPagar = L.filter(g => !g.pagado).reduce((t, g) => t + g.monto, 0);
+    if(d.libre != null) d.libre -= d.porPagar - antes;
+    return d;
+  }
   async function cargarAnio(extra){
     const pane = app.querySelector("[data-pane='anio']"); if(!pane) return;
-    if(!ANIO && !extra){ ANIO = cacheLeer('anio'); if(ANIO) pintarAnio(); }
+    if(!ANIO && !extra){ ANIO = conCola(cacheLeer('anio')); if(ANIO) pintarAnio(); }
     if(!ANIO) pane.innerHTML = `${SK(1)}${SK(1)}`;
-    let listo = false;
-    if(!extra) rapidaPrimero('anio', 'anio', () => listo, d => { if(escribiendo(pane)) return; ANIO = d; pintarAnio(); });
+    let listo = false; const inicio = Date.now();
+    if(!extra) rapidaPrimero('anio', 'anio', () => listo || anioEscrito > inicio, d => { ANIO = conCola(d); pintarAnio(); });
     if(!extra) postTuu({accion:'caja'}).then(d => { CAJA = d.verano; ADEL = d.adelantos || []; if(ANIO && !escribiendo(pane)) pintarAnio(); }).catch(() => {});
     if(!extra) veranoCaja(pane);
-    try{ const d = await post(Object.assign({}, auth, {accion:'anio'}, extra || {})); listo = true; const igual = ANIO && JSON.stringify(ANIO) === JSON.stringify(d); ANIO = d; cacheGuardar('anio', d); if(!igual && (extra || !escribiendo(pane))) pintarAnio(); }
+    try{ const d = await post(Object.assign({}, auth, {accion:'anio'}, extra || {})); listo = true;
+      if(anioEscrito > inicio) return; // ya llegó algo más nuevo (se anotó algo mientras esto cargaba)
+      anioEscrito = Date.now(); cacheGuardar('anio', d); const n = conCola(d), igual = ANIO && JSON.stringify(ANIO) === JSON.stringify(n); ANIO = n; if(!igual) pintarAnio(); }
     catch(x){ falloCarga(pane, 'Mi año', () => cargarAnio(extra), x); }
   }
   // Plata del Verano (Isidora 30-11): está aparte de la cuenta de Storm (Mercado Pago de Isidora y efectivo). Solo para no olvidarla.
@@ -943,6 +967,14 @@
   function bindCaja(){}
   function pintarAnio(){
     const pane = app.querySelector("[data-pane='anio']"); if(!pane || !ANIO) return;
+    // Repintar sin borrar lo que se está escribiendo (antes no se repintaba y lo anotado no aparecía).
+    const vals = {}, act = document.activeElement, foco = act && pane.contains(act) && act.id ? act.id : '';
+    pane.querySelectorAll('input[id]').forEach(i => { if(i.value) vals[i.id] = i.value; });
+    pintarAnio0(pane);
+    Object.keys(vals).forEach(k => { const i = pane.querySelector('#' + k); if(i && !i.value) i.value = vals[k]; });
+    if(foco){ const i = pane.querySelector('#' + foco); if(i) i.focus(); }
+  }
+  function pintarAnio0(pane){
     const a = Object.assign({}, ANIO), neg = n => (n<0?'−':'') + clp(Math.abs(n));
     // Isidora (30-11): el saldo de partida es plata de Storm, no del Verano. El Fondo de Verano parte recién al cerrar febrero.
     if(a.fondo && !a.fondo.desdeFebrero){ a.fondo = null; a.meses = (a.meses || []).map(m => Object.assign({}, m, {aporte: 0, conFondo: m.balance})); }
@@ -1010,7 +1042,7 @@
   }
   function anioFondo(extra, que){
     enFondo(Object.assign({}, auth, {accion:'anio'}, extra), que,
-      d => { if(pendientes()) return; ANIO = d; cacheGuardar('anio', d); const p = app.querySelector("[data-pane='anio']"); if(!escribiendo(p)) pintarAnio(); },
+      d => { anioEscrito = Date.now(); cacheGuardar('anio', d); ANIO = conCola(d); pintarAnio(); },
       () => cargarAnio());
   }
   function bindAnio(pane){
@@ -1026,24 +1058,23 @@
       const detalle = pane.querySelector('#pn-grdet').value.trim(), monto = +String(pane.querySelector('#pn-grmonto').value).replace(/\D/g, ''), mes = pane.querySelector('#pn-grmes').value.trim();
       if(!detalle) return pane.querySelector('#pn-grdet').focus();
       if(!monto) return pane.querySelector('#pn-grmonto').focus();
-      // Al tiro en pantalla; la planilla lo anota por detrás.
-      ANIO.grandes = (ANIO.grandes || []).concat({fila: 0, detalle, monto, mes: mes || '', pagado: ''}); ANIO.porPagar = (ANIO.porPagar || 0) + monto; if(ANIO.libre != null) ANIO.libre -= monto;
-      pintarAnio(); anioFondo({grande:'nuevo', detalle, monto, mes}, 'el gasto grande');
+      // Al tiro en pantalla; la planilla lo anota por detrás. "antes" = cuántos iguales había, para no mostrarlo dos veces.
+      const antes = (ANIO.grandes || []).filter(g => g.fila && grKey(g) === grKey({detalle, monto})).length;
+      ['#pn-grdet', '#pn-grmonto', '#pn-grmes'].forEach(q => { const i = pane.querySelector(q); i.value = ''; i.blur(); });
+      anioFondo({grande:'nuevo', detalle, monto, mes, antes}, 'el gasto grande'); ANIO = conCola(ANIO); pintarAnio();
     };
     pane.querySelectorAll('[data-gr]').forEach(b => b.onclick = () => {
       const g = (ANIO.grandes || []).find(x => x.fila === +b.dataset.gr); if(!g || !g.fila) return;
       // Isidora (30-11): marcarlo pagado lo suma como gasto del mes: se confirma antes (un toque sin querer sumaba $1.398.315).
       if(!g.pagado && !confirm('¿Ya pagaste ' + g.detalle + ' (' + clp(g.monto) + ')? Se suma como gasto de este mes.')) return;
-      g.pagado = g.pagado ? '' : hoyChile(); ANIO.porPagar = (ANIO.porPagar || 0) + (g.pagado ? -g.monto : g.monto);
-      pintarAnio(); anioFondo({grande:'pagar', fila: g.fila, pagado: !!g.pagado}, 'el gasto grande'); // estado final (no "cambiar"): si se reintenta, no se suma dos veces
+      anioFondo({grande:'pagar', fila: g.fila, detalle: g.detalle, monto: g.monto, pagado: !g.pagado}, 'el gasto grande'); ANIO = conCola(ANIO); pintarAnio(); // estado final (no "cambiar"): si se reintenta, no se suma dos veces
     });
     // Isidora (12-12): × para borrar un gasto grande anotado por error (toca × y luego ¿Borrar?). Si ya estaba pagado, su gasto del mes queda en Plata.
     pane.querySelectorAll('[data-grdel]').forEach(b => b.onclick = () => {
       if(!b.dataset.ok){ b.dataset.ok = 1; b.textContent = '¿Borrar?'; b.classList.add('ask'); return; }
       const i = (ANIO.grandes || []).findIndex(x => x.fila === +b.dataset.grdel); if(i < 0) return;
-      const g = ANIO.grandes[i]; ANIO.grandes.splice(i, 1);
-      if(!g.pagado){ ANIO.porPagar = (ANIO.porPagar || 0) - g.monto; if(ANIO.libre != null) ANIO.libre += g.monto; }
-      pintarAnio(); anioFondo({grande:'borrar', fila: g.fila, detalle: g.detalle, monto: g.monto}, 'el borrado de ' + g.detalle);
+      const g = ANIO.grandes[i];
+      anioFondo({grande:'borrar', fila: g.fila, detalle: g.detalle, monto: g.monto}, 'el borrado de ' + g.detalle); ANIO = conCola(ANIO); pintarAnio();
     });
     const ahg = pane.querySelector('#pn-ahgo');
     if(ahg) ahg.onclick = async e => { const monto = +String(pane.querySelector('#pn-ahmonto').value).replace(/\D/g, ''); if(!monto) return; e.currentTarget.disabled = true; e.currentTarget.textContent = 'Anotando…'; await cargarAnio({ahorro: 1, monto, mes: e.currentTarget.dataset.mes}); };
@@ -1530,6 +1561,145 @@
           <label><input type='checkbox' id='pn-nvav' checked> Avisar a la familia en la app</label>
           <button class='pn-nvgo' id='pn-nvgo'${vNuevo?'':' disabled'}>Guardar</button><button class='pn-link' id='pn-nvx'>Cancelar</button></div>` : ''}${falta ? autBox('verano', a.nombre) : ''}${notaBox(a.nombre, 'Verano')}</div>` : ''}</div>`;
   }
+  // ---------- Avisos a las familias del Verano, con fotos (Isidora 13-12) ----------
+  // El instructor a cargo avisa a SU grupo (Diego → Federados) para hoy o para mañana. Isidora y la recepción, a cualquier grupo o a todos,
+  // y también un mensaje general (se ve solo hoy, hoy y mañana o toda la semana). Hasta 4 fotos: se achican en el celular y se guardan en la app (/api/fotos). Llega al celular y sale en Mi clase.
+  const INI_SEM = {s1:'2027-01-04', s2:'2027-01-11', s3:'2027-01-18', s4:'2027-01-25', s5:'2027-02-01', s6:'2027-02-08', s7:'2027-02-15', s8:'2027-02-22'};
+  const isoMas = n => new Intl.DateTimeFormat('en-CA', {timeZone:'America/Santiago', year:'numeric', month:'2-digit', day:'2-digit'}).format(new Date(Date.now() + n * 864e5));
+  const semDe = f => { const d = new Date(f + 'T12:00:00Z'); if(d.getUTCDay() === 0 || d.getUTCDay() === 6) return ''; return Object.keys(INI_SEM).find(id => { const x = (d - new Date(INI_SEM[id] + 'T12:00:00Z')) / 864e5; return x >= 0 && x < 5; }) || ''; };
+  const horaChile = () => +new Intl.DateTimeFormat('en-GB', {timeZone:'America/Santiago', hour:'numeric', hour12:false}).format(new Date());
+  let vm = {abierto:false, grupos:[], cuando:'', dias:7, texto:'', fotos:[], estado:'', error:'', listo:''};
+  const vmPuede = v => v.rol !== 'instructor' || !!v.recepcion;
+  const vmMios = v => (v.miGrupo || []).filter(g => NIV.includes(g));
+  // Niños que reciben el aviso (los del grupo que vienen ese día; general = todos los inscritos del grupo)
+  function vmNinos(v){
+    const gs = vm.grupos, f = vm.cuando === 'hoy' ? isoMas(0) : vm.cuando === 'manana' ? isoMas(1) : '', s = f ? semDe(f) : '';
+    if(f && !s) return null;
+    return (v.alumnos || []).filter(a => (gs.includes('Todos') || gs.includes(a.nivel)) && (!s || a.semanas.includes(s))).length;
+  }
+  const DIAS_C = ['domingo','lunes','martes','miércoles','jueves','viernes','sábado'];
+  const diaTxt = n => { const f = isoMas(n), d = new Date(f + 'T12:00:00Z'); return DIAS_C[d.getUTCDay()] + ' ' + d.getUTCDate(); };
+  function vmCard(v){
+    const puede = vmPuede(v), mios = vmMios(v);
+    if(!puede && !mios.length) return '';
+    if(!vm.cuando) vm.cuando = horaChile() < 13 ? 'hoy' : 'manana';
+    if(!vm.grupos.length && !puede) vm.grupos = mios.slice();
+    const ult = (v.mensajes || []);
+    if(!vm.abierto) return `<div class='pn-card pn-vm'><div class='pn-vmh'><div><h3>Avisar a las familias</h3><p class='pn-sub'>${puede ? 'A un grupo o a todos, con fotos.' : 'A tu grupo ' + esc(mios.join(' y ')) + ', para hoy o mañana, con fotos.'}</p></div><button class='pn-go' data-vm-abrir>Escribir aviso</button></div>
+      ${vm.listo ? `<div class='pn-ok' style='margin:12px 0 0'>${esc(vm.listo)}</div>` : ''}${ult.length ? vmLista(ult.slice(0, 3)) : ''}</div>`;
+    const n = vmNinos(v), gsOp = puede ? NIV.filter(g => (v.alumnos || []).some(a => a.nivel === g)).concat('Todos') : mios;
+    const cuandos = [['hoy', 'Hoy · ' + diaTxt(0)], ['manana', 'Mañana · ' + diaTxt(1)]].concat(puede ? [['general', 'General · todos los inscritos']] : []);
+    const env = vm.estado === 'enviando' || vm.estado === 'subiendo';
+    return `<div class='pn-card pn-vm'><h3>Avisar a las familias</h3>
+      ${gsOp.length > 1 ? `<p class='pn-vml'>Grupo</p><div class='pn-gsel'>${gsOp.map(g => `<button class='pn-gbtn${vm.grupos.includes(g) ? ' on' : ''}' data-vm-g='${esc(g)}'>${esc(g)}</button>`).join('')}</div>` : `<p class='pn-vml'>Grupo <b>${esc(gsOp[0])}</b></p>`}
+      <p class='pn-vml'>¿Para cuándo?</p><div class='pn-gsel'>${cuandos.map(([k, t]) => `<button class='pn-gbtn${vm.cuando === k ? ' on' : ''}' data-vm-c='${k}'>${esc(t)}</button>`).join('')}</div>
+      ${vm.cuando === 'general' ? `<p class='pn-vml'>¿Hasta cuándo se ve en Mi clase?</p><div class='pn-gsel'>${[[0, 'Solo hoy'], [1, 'Hoy y mañana'], [7, 'Toda la semana']].map(([k, t]) => `<button class='pn-gbtn${vm.dias === k ? ' on' : ''}' data-vm-d='${k}'>${t}</button>`).join('')}</div>` : ''}
+      <textarea class='pn-ta' maxlength='800' data-vm-t placeholder='${vm.cuando === 'manana' ? 'Ej: Mañana nos juntamos 8:30 en la escuela. Vamos a surfear a Punta de Lobos, traigan colación.' : 'Ej: Hoy el mar está grande: nos quedamos en la playa chica. ¡Nos vemos a las 9:00!'}'>${esc(vm.texto)}</textarea>
+      <div class='pn-vmf'>${vm.fotos.map((f, i) => `<div class='pn-vmft'><img src='${f}' alt=''><button data-vm-x='${i}' aria-label='Quitar foto'>×</button></div>`).join('')}
+        ${vm.fotos.length < 4 ? `<label class='pn-vmadd'><input type='file' accept='image/*' multiple data-vm-file hidden><span>＋</span>${vm.fotos.length ? 'Otra foto' : 'Agregar fotos'}</label>` : ''}</div>
+      <p class='pn-vmn'>${!vm.grupos.length ? 'Elige el grupo.' : n === null ? (vm.cuando === 'hoy' ? 'Hoy' : 'Mañana') + ' no hay Academia de Verano.' : n === 0 ? 'No hay niños de ' + esc(vm.grupos.join(', ')) + (vm.cuando === 'general' ? ' inscritos.' : vm.cuando === 'hoy' ? ' hoy.' : ' mañana.') : `Le llega a las familias de <b>${n} niño${n === 1 ? '' : 's'}</b> en la app y lo ven en Mi clase.`}</p>
+      ${vm.error ? `<div class='pn-msg'>${esc(vm.error)}</div>` : ''}
+      <div class='pn-vmb'><button class='pn-go pn-save' data-vm-go${env ? ' disabled' : ''}>${vm.estado === 'subiendo' ? 'Subiendo fotos…' : vm.estado === 'enviando' ? 'Enviando…' : vm.estado === 'confirmar' ? '¿Enviar a ' + esc(vm.grupos.join(', ')) + '?' : 'Enviar aviso'}</button><button class='pn-link' data-vm-cerrar${env ? ' disabled' : ''}>Cancelar</button></div>
+      ${ult.length ? vmLista(ult.slice(0, 5)) : ''}</div>`;
+  }
+  function vmLista(ms){
+    return `<p class='pn-vml' style='margin-top:16px'>Últimos avisos</p>` + ms.map(m => `<div class='pn-vmm'><small>${esc(m.cuando)} · ${esc(m.grupo)} · ${esc(m.de)} · ${esc(m.enviado)}${m.familias ? ' · ' + m.familias + ' familia' + (m.familias === 1 ? '' : 's') : ''}</small>${m.mensaje ? `<p>${esc(m.mensaje)}</p>` : ''}${(m.fotos || []).length ? `<div class='pn-vmfs'>${m.fotos.map(u => `<a href='${esc(u)}' target='_blank' rel='noopener'><img src='${esc(u)}' alt='' loading='lazy'></a>`).join('')}</div>` : ''}</div>`).join('');
+  }
+  // Foto achicada (lado mayor 1600 px, JPEG): pesa ~200-400 KB aunque venga de la cámara.
+  function achicar(file){
+    return new Promise((ok, mal) => {
+      const url = URL.createObjectURL(file), img = new Image();
+      img.onload = () => {
+        const hacer = (max, q) => { const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
+          c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+          const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', q); };
+        let d = hacer(1600, 0.82); if(d.length > 1100000) d = hacer(1280, 0.72); if(d.length > 1100000) d = hacer(1024, 0.65);
+        URL.revokeObjectURL(url); ok(d);
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); mal(new Error('Esa foto no se pudo abrir. Prueba con otra.')); };
+      img.src = url;
+    });
+  }
+  async function subirFoto(data){
+    if(VM_DEMO) return {id:'', url:data};
+    const r = await (await fetch('/api/fotos', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(Object.assign({}, auth, {foto:data}))})).json();
+    if(!r.ok) throw new Error(r.error || 'No se pudo subir la foto.');
+    return r;
+  }
+  let VM_DEMO = false;
+  function bindVm(pane, v, redo){
+    const box = pane.querySelector('.pn-vm'); if(!box) return;
+    const pinta = () => { const t = box.querySelector('[data-vm-t]'); if(t) vm.texto = t.value; redo(); };
+    const a = box.querySelector('[data-vm-abrir]'); if(a) a.onclick = () => { vm.abierto = true; vm.listo = ''; redo(); const t = pane.querySelector('[data-vm-t]'); if(t) t.focus(); };
+    const c = box.querySelector('[data-vm-cerrar]'); if(c) c.onclick = () => { vm.abierto = false; vm.estado = ''; vm.error = ''; redo(); };
+    const ta = box.querySelector('[data-vm-t]'); if(ta) ta.oninput = () => { vm.texto = ta.value; if(vm.estado === 'confirmar'){ vm.estado = ''; const g = box.querySelector('[data-vm-go]'); if(g) g.textContent = 'Enviar aviso'; } };
+    box.querySelectorAll('[data-vm-g]').forEach(b => b.onclick = () => { const g = b.dataset.vmG;
+      vm.grupos = g === 'Todos' ? (vm.grupos.includes('Todos') ? [] : ['Todos']) : (vm.grupos.includes(g) ? vm.grupos.filter(x => x !== g) : vm.grupos.filter(x => x !== 'Todos').concat(g));
+      vm.estado = ''; vm.error = ''; pinta(); });
+    box.querySelectorAll('[data-vm-c]').forEach(b => b.onclick = () => { vm.cuando = b.dataset.vmC; vm.estado = ''; vm.error = ''; pinta(); });
+    box.querySelectorAll('[data-vm-d]').forEach(b => b.onclick = () => { vm.dias = +b.dataset.vmD; vm.estado = ''; pinta(); });
+    box.querySelectorAll('[data-vm-x]').forEach(b => b.onclick = () => { vm.fotos.splice(+b.dataset.vmX, 1); vm.estado = ''; pinta(); });
+    const fi = box.querySelector('[data-vm-file]');
+    if(fi) fi.onchange = async () => {
+      const fs = [...fi.files].slice(0, 4 - vm.fotos.length); vm.error = '';
+      for(const f of fs){ try{ vm.fotos.push(await achicar(f)); }catch(x){ vm.error = x.message; } }
+      vm.estado = ''; pinta();
+    };
+    const go = box.querySelector('[data-vm-go]');
+    if(go) go.onclick = async () => {
+      vm.texto = (box.querySelector('[data-vm-t]') || {}).value || vm.texto;
+      const n = vmNinos(v);
+      if(!vm.grupos.length){ vm.error = 'Elige el grupo.'; return pinta(); }
+      if(vm.texto.trim().length < 3 && !vm.fotos.length){ vm.error = 'Escribe el aviso.'; return pinta(); }
+      if(!n){ vm.error = n === null ? (vm.cuando === 'hoy' ? 'Hoy' : 'Mañana') + ' no hay Academia de Verano.' : 'No hay niños de ' + vm.grupos.join(', ') + (vm.cuando === 'general' ? ' inscritos.' : vm.cuando === 'hoy' ? ' hoy.' : ' mañana.'); return pinta(); }
+      if(vm.estado !== 'confirmar'){ vm.estado = 'confirmar'; vm.error = ''; return pinta(); }
+      vm.error = ''; vm.estado = vm.fotos.length ? 'subiendo' : 'enviando'; pinta();
+      try{
+        vm.idem = vm.idem || (Date.now().toString(36) + Math.random().toString(36).slice(2, 8));
+        const subidas = []; for(const f of vm.fotos) subidas.push(await subirFoto(f));
+        vm.estado = 'enviando'; redo();
+        const body = Object.assign({}, auth, {accion:'mensaje', grupos: vm.grupos, cuando: vm.cuando, dias: vm.dias, mensaje: vm.texto.trim(), fotos: subidas.map(s => s.id), idem: vm.idem});
+        const r = VM_DEMO ? {ok:true, familias:n, mensajes:[{cuando: vm.cuando === 'hoy' ? 'Para hoy' : vm.cuando === 'manana' ? 'Para mañana' : 'General · ' + (vm.dias === 0 ? 'solo ese día' : vm.dias === 1 ? 'ese día y el siguiente' : 'una semana'), grupo: vm.grupos.join(', '), de: v.yo || 'Storm', enviado:'Recién', mensaje: vm.texto.trim(), fotos: subidas.map(s => s.url), familias:n}].concat(v.mensajes || [])}
+          : await (await fetch(API_VERANO, {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify(body)})).json();
+        if(!r.ok) throw new Error(/acci[oó]n desconocida/i.test(r.error || '') ? 'Todavía falta pegar el programa nuevo del Verano. Apenas Isidora lo pegue, esto funciona.' : (r.error || 'No se pudo enviar el aviso.'));
+        if(r.mensajes){ v.mensajes = r.mensajes; if(VER === v && !VM_DEMO) cacheGuardar('verano', v); }
+        vm = {abierto:false, grupos: vmPuede(v) ? [] : vmMios(v), cuando:'', dias:7, texto:'', fotos:[], estado:'', error:'', listo:'Enviado a ' + r.familias + ' familia' + (r.familias === 1 ? '' : 's') + ' ✓'};
+        redo();
+      }catch(x){ vm.estado = ''; vm.error = /failed to fetch|load failed|network/i.test(x.message) ? 'Sin conexión. Revisa la señal y vuelve a tocar Enviar.' : x.message; redo(); }
+    };
+  }
+  // Vista previa sin código (?demo=1&vista=avisos en *.storm-app.pages.dev): así lo ve Diego (o Isidora). No manda nada.
+  // Foto de ejemplo para la vista previa (mar y olas dibujados, sin subir nada).
+  function fotoDemo(){
+    const c = document.createElement('canvas'); c.width = 900; c.height = 600; const x = c.getContext('2d');
+    let g = x.createLinearGradient(0, 0, 0, 300); g.addColorStop(0, '#9fd3e6'); g.addColorStop(1, '#e8f4f2'); x.fillStyle = g; x.fillRect(0, 0, 900, 300);
+    g = x.createLinearGradient(0, 260, 0, 600); g.addColorStop(0, '#2f7f8f'); g.addColorStop(1, '#174b57'); x.fillStyle = g; x.fillRect(0, 260, 900, 340);
+    x.fillStyle = '#f4d58d'; x.beginPath(); x.arc(720, 110, 46, 0, 7); x.fill();
+    x.strokeStyle = 'rgba(255,255,255,.85)'; x.lineWidth = 6;
+    for(let k = 0; k < 5; k++){ x.beginPath(); for(let i = 0; i <= 900; i += 10) x.lineTo(i, 320 + k * 55 + Math.sin(i / 60 + k) * 10); x.stroke(); }
+    x.fillStyle = '#e9d9b5'; x.fillRect(0, 560, 900, 40);
+    return c.toDataURL('image/jpeg', 0.8);
+  }
+  function demoAvisos(el){
+    VM_DEMO = true; app = el; acad = 'verano';
+    const nombres = [['Agustín Pérez','Federados',['s1','s2','s3','s4']],['Florencia Rojas','Federados',['s1','s2']],['Benjamín Silva','Federados',['s1','s2','s3','s4']],['Josefa Muñoz','Federados',['s2','s3']],['Tomás Díaz','Federados',['s1']],['Martina Soto','Avanzado',['s1','s2']],['Lucas Vera','Intermedio',['s1']],['Emilia Contreras','Kids',['s1','s5']],['Vicente Torres','Iniciante',['s2','s3']],['Sofía Reyes','Progress',['s1','s2','s3','s4']]];
+    // La vista previa hace como si "hoy" fuera el martes 5 de enero (semana 1), para que se vean niños.
+    const base = {ok:true, total:nombres.length, tablas:3, trajes:2, niveles:[{nivel:'Federados', n:5}], semanas:Object.keys(INI_SEM).map(id => ({id, nombre:'Semana ' + id.slice(1), fechas:'', n:1})),
+      aCargo:{Federados:'Diego'}, alumnos: nombres.map(([nombre, nivel, semanas]) => ({nombre, nivel, semanas, edad:'14', tabla:false, traje:false, salud:''})),
+      mensajes:[{cuando:'Para mañana', grupo:'Federados', de:'Diego', enviado:'Ayer 19:10', familias:4, mensaje:'Mañana nos juntamos 8:30 en la escuela y vamos a surfear a Punta de Lobos. Traigan colación y agua.', fotos:[fotoDemo()]}]};
+    const como = quien => {
+      const v = JSON.parse(JSON.stringify(base));
+      if(quien === 'diego'){ v.rol = 'instructor'; v.miGrupo = ['Federados']; v.yo = 'Diego'; } else { v.rol = 'admin'; v.miGrupo = []; v.yo = 'Isidora'; }
+      vm = {abierto:true, grupos: quien === 'diego' ? ['Federados'] : [], cuando:'', dias:7, texto:'', fotos:[], estado:'', error:'', listo:''};
+      const redo = () => { el.innerHTML = `<div class='pn-vdemo'><p>Vista previa · no se manda nada. ${['diego','isidora'].map(k => `<button class='pn-gbtn${k === quien ? ' on' : ''}' data-como='${k}'>Como ${k === 'diego' ? 'Diego' : 'Isidora'}</button>`).join('')}</p></div><div class='pn-verano'>${vmCard(v)}</div>`;
+        el.querySelectorAll('[data-como]').forEach(b => b.onclick = () => como(b.dataset.como));
+        bindVm(el.querySelector('.pn-verano'), v, redo); };
+      redo();
+    };
+    // "hoy" = martes 5 de enero 2027 (10:00) solo en la vista previa
+    const T = Date.UTC(2027, 0, 5, 13) - Date.now(), D0 = Date.now; Date.now = () => D0() + T;
+    como('diego');
+  }
   function pintarVerano(pane){
     const v = VER, admin = v.rol !== 'instructor', rec = !admin && !!v.recepcion; // rec: la recepción ve contactos del apoderado, nunca montos ni pagos
     if(!vSem){ // parte en la semana de hoy (Verano 2027: semana 1 = lunes 4 de enero); si no, la primera con niños
@@ -1544,6 +1714,7 @@
     const chipSem = s => `<button class='pn-vsc${vSem === s.id ? ' on' : ''}${s.n ? '' : ' vacia'}' data-vs='${s.id}' title='${esc(s.nombre + ' · ' + s.fechas)}'>${esc(s.id.slice(1))}</button>`;
     // Isidora 5-12: arriba simple y claro. Un resumen en una línea, la semana con números y el nivel con su color.
     let h = (vMsg ? `<div class='pn-ok'>${esc(vMsg)}</div>` : '') + `<div class='pn-vres'><b>${v.total}</b> niños en el Verano<span>${v.tablas} con tabla · ${v.trajes} con traje${fed ? ' · ' + fed.n + ' Federados' : ''}</span>${admin ? `<span>Recaudado ${clp(v.recaudado)} antes de comisión</span>` : ''}</div>
+    ${vmCard(v)}
     ${autResumen('verano', [...new Set(enSem.map(a => a.nombre))])}
     <div class='pn-vsel'>
       <div class='pn-vsm'><small>Enero</small><button class='pn-vsc pn-vsc--todo${vSem === 'ene' ? ' on' : ''}' data-vs='ene'>Todo</button>${v.semanas.filter(s => MES_SEM.ene.includes(s.id)).map(chipSem).join('')}</div>
@@ -1566,6 +1737,7 @@
     }
     pane.innerHTML = h;
     const vf = pane.querySelector('[data-vfin]'); if(vf) vf.onclick = irAFinanzasVerano;
+    bindVm(pane, v, () => pintarVerano(pane));
     pane.querySelectorAll('[data-vs]').forEach(b => b.onclick = () => { vSem = b.dataset.vs; pintarVerano(pane); });
     const vb = pane.querySelector('[data-vbus]'); if(vb) vb.oninput = () => { const t = nk(vb.value); pane.querySelectorAll('[data-vq]').forEach(r => { r.hidden = !!t && !r.dataset.vq.split(' ').some(w => w.startsWith(t)) && !r.dataset.vq.includes(t); }); pane.querySelectorAll('.pn-grp').forEach(g => { g.hidden = !g.querySelector('[data-vq]:not([hidden])'); }); };
     pane.querySelectorAll('[data-vab]').forEach(b => b.onclick = () => { const n = b.dataset.vab, ab = b.parentNode.classList.contains('on'); vAbierto = ab ? '' : n; if(ab){ if(vCambio === n) vCambio = ''; if(ntAbierta === n) ntAbierta = ''; if(autAbierta === 'verano|' + n) autAbierta = ''; } pintarVerano(pane); });
@@ -1583,7 +1755,7 @@
         const r = await (await fetch(API_VERANO, {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'},
           body: JSON.stringify(Object.assign({}, auth, {accion:'nivel', alumno: vCambio, nivel: vNuevo, avisar: pane.querySelector('#pn-nvav').checked}))})).json();
         if(!r.ok) throw new Error(r.error || 'No se pudo cambiar el nivel.');
-        VER = Object.assign({ miGrupo: VER.miGrupo }, r); const c = r.cambio || {};
+        VER = Object.assign({ miGrupo: VER.miGrupo, mensajes: VER.mensajes }, r); const c = r.cambio || {};
         vMsg = `Listo: ${c.alumno || vCambio} ahora está en ${c.nivel || vNuevo}.` + (c.avisado ? ' Le avisamos a la familia en la app.' : '');
         vCambio = ''; vNuevo = ''; pintarVerano(pane); window.scrollTo({top:0, behavior:'smooth'});
       }catch(x){ go.disabled = false; go.textContent = 'Guardar'; const e = pane.querySelector('.pn-nverr') || go.parentNode.appendChild(Object.assign(document.createElement('p'), {className:'pn-nverr'})); e.style.cssText = 'color:#a12c1c;margin:8px 0 0'; e.textContent = x.message; }
@@ -1810,6 +1982,7 @@
         return ADU;
       },
       montar(el, a){ app = el; auth = a; load(); },
+      demoAvisos: el => demoAvisos(el), // vista previa sin código: avisos con fotos (Verano)
       ir(x){ acad = x; try{ sessionStorage.setItem(KEY + '-acad', x); }catch(_){} if(app && app.querySelector('.pn-sw')) mostrarAcad(); },
       tab(t){ tab = t; const b = app && app.querySelector(`.pn-tab[data-tab='${t}']`); if(b) b.click(); },
       alumnos: () => NOTAS,
