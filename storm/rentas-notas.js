@@ -1031,8 +1031,8 @@
     listo: () => !!(R && N),
     afuera: () => afuera().length,
     tarde: () => afuera().filter(tarde).length,
-    avisos: () => avisosAbiertos().length,
-    importantes: () => avisosAbiertos().filter(x => x.importante),
+    avisos: () => avisosAbiertos().filter(x => !x.mia).length, // Isidora 14-12: sus propias notas no le marcan aviso
+    importantes: () => avisosAbiertos().filter(x => x.importante && !x.mia),
     nueva: abrirNueva,
     tienda: () => (R ? Promise.resolve() : cargar()).then(() => { if (R) abrirTienda(); }),
     cierre: abrirCierre, // vista previa (?demo=caja) le pasa su propio post
