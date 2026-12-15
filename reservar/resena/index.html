@@ -45,7 +45,8 @@ textarea:focus{outline:none;border-color:#61A1C8}
   var API = '/api/reservas', q = new URLSearchParams(location.search), ref = q.get('r') || '', k = q.get('k') || '';
   var e = Math.max(0, Math.min(5, parseInt(q.get('e'), 10) || 0)), info = null, listo = false, c = document.getElementById('c');
   var esc = function(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(m){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]; }); };
-  function post(b){ b.accion = 'resena'; b.ref = ref; b.k = k; return fetch(API, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(b)}).then(function(r){ return r.json(); }).then(function(d){ if(!d.ok) throw new Error(d.error || 'Algo falló'); return d; }); }
+  var demo = q.get('demo') === '1'; if (demo && !q.get('e')) e = 3;
+  function post(b){ if (demo) return Promise.resolve({ ok: true, nombre: 'Camila', google: '' }); b.accion = 'resena'; b.ref = ref; b.k = k; return fetch(API, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(b)}).then(function(r){ return r.json(); }).then(function(d){ if(!d.ok) throw new Error(d.error || 'Algo falló'); return d; }); }
   var logo = '<img class="rs-logo" src="/img/storm-logo.png" alt="Storm">';
   var estrellas = function(){ var h = '<div class="rs-st">'; for (var i = 1; i <= 5; i++) h += '<button data-e="' + i + '" class="' + (i <= e ? 'on' : '') + '" aria-label="' + i + ' estrellas">&#9733;</button>'; return h + '</div>'; };
   var google = function(t, cls){ return info.google ? '<a class="rs-b' + (cls || '') + '" href="' + esc(info.google) + '" target="_blank" rel="noopener">' + t + '</a>' : ''; };
