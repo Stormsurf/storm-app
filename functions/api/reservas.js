@@ -1712,7 +1712,10 @@ async function dudasAccion(env, q, d) {
   if (ms.length && modo === 'cliente') ms[0].content = 'Mensaje del cliente:\n' + ms[0].content.replace(/^Mensaje del cliente:\n/, '');
   let respuesta;
   try { respuesta = await responder(env.ANTHROPIC_API_KEY, modo, ms, t, modo === 'cliente' ? herramientasResponder(env) : null); }
-  catch (x) { console.error(x); throw err('No pude responder ahora. Intenta de nuevo en un momento.'); }
+  catch (x) { console.error(x);
+    // Isidora 14-12: tope de ~$25.000 al mes en la consola de Anthropic; al llegar, avisa claro en vez de un error raro
+    if (/limit|credit|balance|billing/i.test(String(x && x.message))) throw err('Responder llegó al límite de este mes. Vuelve a funcionar el próximo mes, o Isidora puede subir el límite.');
+    throw err('No pude responder ahora. Intenta de nuevo en un momento.'); }
   // Queda guardado lo que se pregunta: así Isidora sabe qué falta en el manual
   try {
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS dudas (ms INTEGER NOT NULL, email TEXT NOT NULL DEFAULT '', pregunta TEXT NOT NULL, respuesta TEXT NOT NULL, sin_respuesta INTEGER NOT NULL DEFAULT 0, modo TEXT NOT NULL DEFAULT 'duda')").run();

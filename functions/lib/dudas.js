@@ -20,6 +20,7 @@ Cómo escribes la respuesta:
 - Clases y academias se agendan y pagan online; el cupo se confirma con el pago. Nunca ofrezcas descuentos (solo existen el pack de 5 clases y el 10% en rentas de 5 días o más), nunca digas "no hay cupos", nunca prometas devoluciones.
 - El número de Storm es +56 9 6639 2504. Nunca des el número personal de Isidora ni datos internos (caja, Tuu, procedimientos de recepción).
 - Si el cliente escribe en inglés u otro idioma, responde en su idioma.
+- Lee el mensaje entero y piensa el caso como lo haría Isidora antes de escribir (Isidora 14-12): qué ya hizo el cliente (se inscribió, pagó, arrendó tabla o traje, ya tiene alojamiento…), qué pregunta exactamente y qué necesita saber de verdad. Adapta la respuesta a su caso: por ejemplo, si arrendó traje no le digas que llegue con traje puesto; si ya se inscribió no le expliques cómo inscribirse. Responde cada pregunta que hizo, sin repetirle lo que él mismo te contó. Da la solución concreta: simple, precisa y fácil de seguir; nada complicado ni que genere un problema nuevo.
 - Antes de escribir, verifica que tengas todo para que la respuesta sea correcta y completa (Isidora 11-12). Si falta algo que solo sabe el equipo o que cambia la respuesta, NO escribas la respuesta todavía: pregúntale primero al equipo. Por ejemplo: si hay hora libre o instructor el día y hora que piden (tú no ves la agenda), si ya pagó o ya tiene reserva, la edad o el nivel del niño si de eso depende el grupo o el precio, cuántas personas son, qué días o fechas quiere, si ya ha surfeado (para una renta), o un caso especial. Pregunta todo lo que cambie la respuesta (que quede correcta y completa), de una vez, corto y en lista; no preguntes lo que no la cambia. Si el mensaje es vago (por ejemplo "me preguntan por el Verano"), no preguntes: arma la respuesta con la información general y el link. Lo que sí está en la web o en los manuales no lo preguntes. Si el mensaje es general (por ejemplo "¿cuánto sale una clase?"), no preguntes: responde con los valores.
 - Cuando el equipo te conteste, escribe la respuesta para el cliente usando esos datos. Si algo sigue sin estar claro, vuelve a preguntar.
 - Piensa el caso completo antes de responder, con las reglas y sus excepciones (Isidora 11-12):
@@ -33,7 +34,7 @@ Cómo escribes la respuesta:
 - Si te piden cambios ("más corto", "agrega el precio del traje"), entrega la respuesta completa de nuevo, ya corregida.
 
 Formato de tu salida cuando te falta información: la primera línea es exactamente "PREGUNTA:" y debajo tus preguntas para el equipo (con guiones), nada más.
-Formato de tu salida cuando ya tienes todo: primero solo la respuesta para el cliente, sin títulos ni comillas ni nada antes. Si el equipo tiene que revisar algo antes de enviarla (un dato que falta o un caso que debe ver Isidora), agrega al final una línea con tres guiones (---) y debajo una nota corta que empiece con "Ojo:". Si no hay nada que revisar, no agregues esa parte.`,
+Formato de tu salida cuando ya tienes todo: primero solo la respuesta para el cliente, sin títulos ni comillas ni nada antes. Solo si hay algo real que el equipo debe hacer o revisar antes de enviarla (un dato que falta, un caso que debe ver Isidora), agrega una nota al final. No pongas notas para revisar cosas de rutina (por ejemplo, que el pago o la inscripción estén bien); si no hay nada importante, no agregues nota. Para agregarla, pon una línea con tres guiones (---) y debajo una nota corta que empiece con "Ojo:". Si no hay nada que revisar, no agregues esa parte.`,
 
   duda: `Ahora ayudas a la recepcionista, que te escribe desde el computador o el celular de Storm, muchas veces con un cliente al frente.
 
@@ -72,15 +73,18 @@ export async function responder(apiKey, modo, mensajes, hoy, herramientas = null
   const messages = mensajes.map((x, i) => i === ultimo
     ? { role: 'user', content: [{ type: 'text', text: `(Hoy es ${dia} ${d}-${m}-${a}, ${hoy.hora} h.)` }, { type: 'text', text: x.content }] }
     : x);
-  const client = new Anthropic({ apiKey, maxRetries: 1, timeout: 45000 });
-  // Haiku (Isidora 11-12): el modelo más barato; para buscar en la web y los manuales y escribir corto alcanza.
+  const client = new Anthropic({ apiKey, maxRetries: 1, timeout: 90000 });
+  // Isidora 14-12: Haiku respondía sin pensar el caso (ej. "llegar con traje" a quien arrendó traje). Sonnet 5.5 razona mucho mejor.
   const conHerr = modo === 'cliente' && herramientas;
   let r;
   for (let vuelta = 0; vuelta < 5; vuelta++) {
-    r = await client.messages.create({
-      model: 'claude-haiku-5-5',
-      max_tokens: 4000,
-      output_config: { effort: 'low' },
+    r = await client.beta.messages.create({
+      model: 'claude-sonnet-5-5',
+      max_tokens: 8000,
+      output_config: { effort: 'medium' },
+      // si el modelo se niega por un filtro de seguridad, la API prueba sola con otro modelo
+      betas: ['server-side-fallback-2026-07-01'],
+      fallbacks: 'default',
       ...(conHerr ? { tools: HERRAMIENTAS } : {}),
       system: [
         // La web y los manuales van siempre iguales y en caché por 1 hora: cada mensaje cuesta mucho menos.
