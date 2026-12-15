@@ -13,7 +13,7 @@
  *   TAREA_CLAVE   Clave para la revisión automática
  *   ANTHROPIC_API_KEY  Clave de Claude para el chat Dudas de la recepción
  */
-import { reintentarBoletas, boletasMes } from './pagar.js';
+import { reintentarBoletas, boletasMes, foliosExentos } from './pagar.js';
 import { responder, NO_ESTA } from '../lib/dudas.js';
 
 const TZ = 'America/Santiago';
@@ -3042,6 +3042,19 @@ export async function onRequest(context) {
       await pruebaCorreo(env).catch(e => console.error(e));
       const rv = await revisionAutomatica(env, context);
       rv.boletas = await reintentarBoletas(env).catch(() => 0);
+      // Isidora 15-12: cuando quedan 20 folios de boleta exenta o menos, le llega un aviso (una vez al día) para pedir más en Haulmer.
+      const fx = await foliosExentos(env).catch(() => null);
+      if (fx != null && fx <= 20) {
+        const hoy = ahoraChile().fecha, ya = await env.DB.prepare("SELECT valor FROM ajustes WHERE clave = 'aviso_folios'").first().catch(() => null);
+        if (!ya || ya.valor !== hoy) {
+          await env.DB.prepare("INSERT OR REPLACE INTO ajustes (clave, valor) VALUES ('aviso_folios', ?)").bind(hoy).run();
+          const texto = 'Quedan ' + fx + ' folios de boleta exenta. Pide más en Haulmer: Documentos Electrónicos > Timbrar Folios.';
+          await rnTablas(env.DB);
+          await env.DB.prepare("INSERT INTO notas (id, creada_ms, por, tipo, texto, importante, para, por_email) VALUES (?, ?, 'Storm', 'aviso', ?, 1, 'isidora', '')").bind(nuevoId('N', ahoraChile()), Date.now(), texto).run();
+          await enviarPush(env, ((await ajustes(env.DB)).admins || []).map(norm), 'Quedan pocos folios ⚠️', texto, '', PANEL.replace(/agenda\/$/, 'storm/') + '?area=notas').catch(e => console.error(e));
+        }
+        rv.folios = fx;
+      }
       return json(rv);
     }
     if (request.method === 'GET') return json({ ok: true, servicio: 'Storm Escuela · reservas' });
