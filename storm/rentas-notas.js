@@ -731,7 +731,7 @@
     const cerrar = () => { if (v.paso !== 'listo' && escrito() && !confirm('¿Descartar esta inscripción? No se ha guardado.')) return; w.remove(); };
     const fed = n => n.nivel === 'Federados';
     const inp = (id, val, ph, extra) => `<input class='rn-in' data-f='${id}' value='${esc(val)}' placeholder='${esc(ph)}'${extra || ''}>`;
-    const payload = () => ({ alumnos: v.ninos.map(n => ({ nombre: n.nombre, nac: n.nac, nivel: n.nivel, modo: n.modo, semanas: fed(n) ? n.semanas.filter(s => ['s1', 's2', 's3', 's4'].includes(s)) : n.semanas, meses: fed(n) ? n.meses.filter(m => m === 'm1') : n.meses, tabla: !fed(n) && n.tabla, traje: !fed(n) && n.traje, salud: n.salud })),
+    const payload = () => ({ alumnos: v.ninos.map(n => ({ nombre: n.nombre, nac: n.nac, nivel: n.nivel, modo: n.modo, semanas: fed(n) ? n.semanas.filter(s => ['s1', 's2', 's3', 's4'].includes(s)) : n.semanas, meses: fed(n) ? n.meses.filter(m => m === 'm1') : n.meses, tabla: !fed(n) && n.nivel !== 'Kids' && n.tabla, traje: !fed(n) && n.traje, salud: n.salud })),
       apoderado: { nombre: v.ap.nombre, rut: v.ap.rut, telefono: v.ap.telefono, emergenciaNombre: v.ap.emergenciaNombre, emergenciaTel: v.ap.emergenciaTel }, correo: v.ap.correo.trim(), codigo: v.codigo.trim() });
     function ninoH(n, i) {
       const sem = fed(n) ? VER_SEM.slice(0, 4) : VER_SEM, mes = fed(n) ? VER_MES.slice(0, 1) : VER_MES;
@@ -742,7 +742,7 @@
         <label class='rv-l'>¿Cuánto viene?</label><div class='rn-ch dos'><button class='${n.modo === 'semana' ? 'on' : ''}' data-modo='${i}|semana'>Por semana</button><button class='${n.modo === 'mes' ? 'on' : ''}' data-modo='${i}|mes'>Mes completo</button></div>
         ${n.modo === 'semana' ? `<div class='rv-sem' style='margin-top:8px'>${sem.map(([k, t], j) => `<button class='${n.semanas.includes(k) ? 'on' : ''}' data-sem='${i}|${k}'>Semana ${j + 1}<small>${t}</small></button>`).join('')}</div>`
           : `<div class='rn-ch dos' style='margin-top:8px'>${mes.map(([k, t]) => `<button class='${n.meses.includes(k) ? 'on' : ''}' data-mes='${i}|${k}'>${t}</button>`).join('')}</div>`}
-        ${fed(n) ? `<p style='font-size:1.2rem;color:#8a8986;margin:6px 2px 0'>Federados: solo enero.</p>` : `<label class='rv-l'>Arrienda (opcional)</label><div class='rn-ch'><button class='${n.tabla ? 'on' : ''}' data-arr='${i}|tabla'>Tabla</button><button class='${n.traje ? 'on' : ''}' data-arr='${i}|traje'>Traje</button></div>`}
+        ${fed(n) ? `<p style='font-size:1.2rem;color:#8a8986;margin:6px 2px 0'>Federados: solo enero.</p>` : `<label class='rv-l'>Arrienda (opcional)</label><div class='rn-ch'>${n.nivel === 'Kids' ? '' : `<button class='${n.tabla ? 'on' : ''}' data-arr='${i}|tabla'>Tabla</button>`}<button class='${n.traje ? 'on' : ''}' data-arr='${i}|traje'>Traje</button></div>`}
         ${inp('n' + i + '.salud', n.salud, 'Salud o alergias (opcional)', " autocomplete='off'")}</div>`;
     }
     function datos(err) {
