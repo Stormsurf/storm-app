@@ -583,7 +583,7 @@ body:has(.mc-hero--login) .ap-top{display:none}
       const dia = (plan === 'Básico' || plan === 'Medio') ? (dl.includes('domingo') ? 'Domingo' : dl.includes('jueves') ? 'Jueves' : '') : '';
       const al = {nombre: a.alumno, plan, dia, yoga: partes.some(x => sinTilde(x) === 'yoga')};
       if(a.beca && a.beca.plan === plan) al.beca = a.beca.valor;
-      const ex = (pend || []).filter(e => e.alumno.toLowerCase() === String(a.alumno).toLowerCase());
+      const ex = (pend || []).filter(e => e && String(e.alumno || '').toLowerCase() === String(a.alumno).toLowerCase());
       if(ex.length) al.extras = ex.map(e => ({fecha: e.fecha, clase: e.clase, monto: e.monto}));
       alumnos.push(al);
     });
@@ -1254,10 +1254,27 @@ body:has(.mc-hero--login) .ap-top{display:none}
     app.querySelectorAll('[data-advoy]').forEach(b => b.onclick = () => accion(b, {accion:'adultos-voy', fecha:b.dataset.advoy, si: b.dataset.si === '1'}, '…'));
     app.querySelectorAll('[data-adpay]').forEach(b => b.onclick = () => accion(b, {accion:'adultos-pagar', plan:b.dataset.adpay}, 'Abriendo el pago…'));
   }
+  // Muestra la vista elegida; si falla, prueba las otras academias y, si ninguna se puede, deja un aviso con "Reintentar"
+  // (nunca la tarjeta vacía). aviso=false: no dibuja el aviso (lo usa lo guardado, que luego se pide de nuevo).
+  let fallo = null;
+  function mostrarSeguro(aviso){
+    const otras = ['anual', 'verano', 'adultos'].filter(v => v !== vista && ({anual: hayAnual, verano: hayVerano, adultos: hayAdultos})[v]());
+    for(const v of [vista].concat(otras)){
+      try{ vista = v; mostrar(); fallo = null; return true; }
+      catch(x){ fallo = x; console.error('Mi clase no se pudo mostrar (' + v + ')', x); }
+    }
+    if(aviso){
+      document.querySelectorAll('body > .mc-nav').forEach(n => n.remove());
+      app.innerHTML = `<div class='mc-card'><p style='margin:0 0 12px'>No pudimos mostrar tus clases. Toca para intentar de nuevo.</p><button class='mc-go mc-go--sm' data-reintentar>Reintentar</button><p class='mc-note' style='text-align:left;margin:12px 0 0;font-size:11px;opacity:.6'>${esc(String(fallo && fallo.message || fallo).slice(0, 140))}</p></div>`;
+      app.querySelector('[data-reintentar]').onclick = () => { try{ localStorage.removeItem(KEY+'-datos'); }catch(_){} D = null; load(); };
+    }
+    return false;
+  }
   async function load(){
+    fallo = null;
     if(!auth) return login();
     Object.keys(CALP).forEach(k => delete CALP[k]); mesesCal().nombres.forEach(calMes); // el calendario se pide junto con las clases
-    const viejo = q.get('pago') ? null : leerDatos();
+    let viejo = q.get('pago') ? null : leerDatos();
     const elegirVista = () => {
       let pref = ''; try{ pref = localStorage.getItem(VISTA) || ''; }catch(_){}
       if(DEMO && q.get('vista')) pref = q.get('vista'); // vista previa: ?demo=1&vista=verano abre en Verano
@@ -1268,8 +1285,10 @@ body:has(.mc-hero--login) .ap-top{display:none}
       else vista = vs.includes(vista) ? vista : vs.includes(pref) ? pref : vs.includes('verano') && m < 2 ? 'verano' : vs[0];
       if(q.get('pago')) vista = q.get('acad') === 'adultos' && hayAdultos() ? 'adultos' : hayAnual() ? 'anual' : vista;
     };
-    if(viejo){ D = viejo; elegirVista(); mostrar(); }
-    else app.innerHTML = `<div class='mc-skel'></div><div class='mc-skel'></div>`;
+    // Lo guardado de la última visita se muestra al tiro; si no se puede mostrar (datos viejos con otra forma), se borra
+    // y se piden los nuevos. Antes un error aquí dejaba Mi clase en la tarjeta vacía para siempre (Isidora 14-12).
+    if(viejo){ D = viejo; elegirVista(); if(!mostrarSeguro(false)){ D = null; viejo = null; try{ localStorage.removeItem(KEY+'-datos'); }catch(_){} } }
+    if(!viejo) app.innerHTML = `<div class='mc-skel'></div><div class='mc-skel'></div>`;
     ultimaCarga = Date.now();
     // Cada academia se muestra apenas llega (no se espera a la más lenta).
     const hay = d => !!(d && ((d.anual && d.anual.alumnos && d.anual.alumnos.length) || (d.verano && d.verano.hijos && d.verano.hijos.length) || d.adultos));
@@ -1279,7 +1298,7 @@ body:has(.mc-hero--login) .ap-top{display:none}
       if(!hay(actual)) return;
       if(D && JSON.stringify(D) === JSON.stringify(actual)) return;
       const a = document.activeElement; if(D && a && app.contains(a) && /INPUT|TEXTAREA|SELECT/.test(a.tagName) && a.value) return;
-      D = JSON.parse(JSON.stringify(actual)); elegirVista(); mostrar();
+      D = JSON.parse(JSON.stringify(actual)); elegirVista(); mostrarSeguro(true);
     };
     try{
       const ver = (API_VERANO ? post(Object.assign({accion:'mi-verano'}, auth), API_VERANO).catch(() => null) : Promise.resolve(null))
@@ -1292,8 +1311,8 @@ body:has(.mc-hero--login) .ap-top{display:none}
       if(!a && !(v && v.hijos && v.hijos.length) && !(ad && ad.alumno)){ if(viejo) return; throw new Error('No pudimos cargar tus clases. Intenta de nuevo en un rato.'); }
       uso('entro');
       const nuevo = {anual: a || {alumnos:[]}, verano: v, adultos: ad && ad.alumno ? ad : null};
-      guardarDatos(nuevo);
       Object.assign(actual, nuevo); pintar();
+      if(!fallo) guardarDatos(nuevo); // solo se guarda lo que se pudo mostrar
     }
     catch(x){
       if(/sesión|expir/i.test(x.message)){ borrar(); const e = auth.email; auth = null; return login(e, 'Por seguridad, vuelve a entrar.'); }
