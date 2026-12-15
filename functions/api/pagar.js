@@ -96,15 +96,19 @@ async function datosBoleta(env, ref, o, c) {
       const x = await fetch(env.VERANO_API || VERANO, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accion: 'orden', ref }), redirect: 'follow', signal: AbortSignal.timeout(6000) });
       const g = await x.json();
       info.nombre = g.apoderado || ''; info.correo = g.correo || info.correo;
+      // Isidora 15-12: sin líneas aparte de tabla y traje (van dentro del precio); por niño: "Enero (1 mes)" o "N semanas".
+      const grupos = {};
       (g.lineas || []).forEach(l => {
-        info.lineas.push({ n: 'Academia de Verano 2027', d: [l.alumno, l.nivel, l.modalidad === 'Mes completo' ? 'Mes completo ' + l.periodo : l.periodo].filter(Boolean).join(' · ') + (l.descuento ? ' (dcto. ' + clpB(l.descuento) + ')' : ''), m: Number(l.monto) || 0 });
-        if (Number(l.arriendo) > 0) info.lineas.push({ n: l.tabla && l.traje ? 'Tabla y traje' : l.tabla ? 'Tabla' : 'Traje', d: l.alumno + ' · ' + l.periodo, m: Number(l.arriendo) });
+        const mes = l.modalidad === 'Mes completo', k = l.alumno + '|' + (mes ? l.periodo : 'semanas');
+        const x = grupos[k] || (grupos[k] = { alumno: l.alumno, nivel: l.nivel, mes, periodo: l.periodo, n: 0, m: 0 });
+        x.n++; x.m += (Number(l.monto) || 0) + (Number(l.arriendo) || 0);
       });
+      info.lineas = Object.values(grupos).map(x => ({ n: 'Academia de Verano 2027', d: [x.alumno, x.nivel, x.mes ? x.periodo + ' (1 mes)' : x.n + (x.n === 1 ? ' semana' : ' semanas')].filter(Boolean).join(' · '), m: x.m }));
     }
   } catch (e) { console.error('datosBoleta', ref, e); }
   return info;
 }
-const clpB = n => '$' + Math.round(Number(n)).toLocaleString('es-CL');
+
 const claveBoleta = pago => String(pago).replace(/^webpay:/, '');
 /** Llama a Haulmer y emite la boleta exenta. Devuelve { folio, pdf } o { error }. dev = ambiente de pruebas de OpenFactura. */
 async function hmBoleta(env, b, dev) {
@@ -418,8 +422,8 @@ export async function onRequest(context) {
   if (request.method === 'GET' && url.searchParams.get('hmprueba') && /\.storm-app\.pages\.dev$/.test(url.hostname)) {
     const dev = { RUTEmisor: '76795561-8', RznSocEmisor: 'HAULMER SPA', GiroEmisor: 'VENTA AL POR MENOR EN EMPRESAS DE VENTA A DISTANCIA VÍA INTERNET', DirOrigen: 'ARTURO PRAT 527 CURICO', CmnaOrigen: 'Curicó' };
     const ej = { medio: 'Webpay crédito', nombre: 'Carolina Pérez', correo: 'carolina@ejemplo.cl', lineas: [
-      { n: 'Academia de Verano 2027', d: 'Martina · Iniciante · Mes completo Enero', m: 450000 }, { n: 'Tabla y traje', d: 'Martina · Enero', m: 75000 },
-      { n: 'Academia de Verano 2027', d: 'Tomás · Kids · Semana 2 (11 al 15 ene)', m: 140000 }] };
+      { n: 'Academia de Verano 2027', d: 'Martina · Iniciante · Enero (1 mes)', m: 525000 },
+      { n: 'Academia de Verano 2027', d: 'Tomás · Kids · 1 semana', m: 140000 }] };
     const r = await hmBoleta(env, { pago: 'PRUEBA' + Date.now(), ref: 'AV-261215-120000-123', fecha: hoyChile(), monto: 665000, detalle: 'Academia de Verano de surf', info: JSON.stringify(ej) }, dev);
     if (r.pdf && url.searchParams.get('pdf')) return new Response(Uint8Array.from(atob(r.pdf), c => c.charCodeAt(0)), { headers: { 'Content-Type': 'application/pdf' } });
     return json({ folio: r.folio, pdf: !!r.pdf, error: r.error });
