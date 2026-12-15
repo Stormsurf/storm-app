@@ -361,6 +361,13 @@ export async function onRequest(context) {
     if (r.pdf && url.searchParams.get('pdf')) return new Response(Uint8Array.from(atob(r.pdf), c => c.charCodeAt(0)), { headers: { 'Content-Type': 'application/pdf' } });
     return json({ folio: r.folio, pdf: !!r.pdf, error: r.error });
   }
+  // Vista previa: revisa (solo lectura, no emite nada) qué documentos tiene habilitados Storm en Haulmer. /api/pagar?hmestado=1
+  if (request.method === 'GET' && url.searchParams.get('hmestado') && /\.storm-app\.pages\.dev$/.test(url.hostname)) {
+    if (!env.HAULMER_KEY) return json({ ok: false, error: 'Falta HAULMER_KEY' });
+    const out = {};
+    for (const r of ['/v2/dte/organization', '/v2/dte/organization/document']) { try { const x = await fetch(HM_API + r, { headers: { apikey: env.HAULMER_KEY } }); out[r] = x.status + ' ' + (await x.text()).slice(0, 1500); } catch (e) { out[r] = String(e); } }
+    return json(out);
+  }
   if (request.method === 'GET' && url.searchParams.get('boleta') && env.DB) {
     await boletaTabla(env.DB);
     const b = await env.DB.prepare("SELECT * FROM boletas WHERE pago = ? AND estado = 'emitida'").bind('webpay:' + url.searchParams.get('boleta')).first();
