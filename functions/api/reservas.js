@@ -66,7 +66,7 @@ const AJUSTES_BASE = {
   horasLink: 24,         // reservas anotadas a mano con link de pago: horas que se guarda el horario        // se juntan las clases en el mismo instructor hasta 2 seguidas
   lugar: 'Playa de Matanzas',
   pack: { clases: 5, descuento: 10, meses: 1 }, // pack (meses: se usa dentro de 1 mes desde que se paga, Isidora 21-11) de clases particulares (Isidora 16-11): 5 clases con 10% de descuento, sin vencimiento por ahora
-  intermedio: { precios: { 1: 50000, 2: 85000, 3: 100000 }, max: 3, instructores: ['Diego', 'Francisco'] }, // clase para alumnos intermedios (Isidora 25-11): tabla propia, máximo 3 personas, solo con estos instructores
+  intermedio: { precios: { 1: 50000, 2: 85000, 3: 100000 }, pagos: { 1: 20000, 2: 30000, 3: 35000 }, max: 3, instructores: ['Diego', 'Francisco'] }, // clase para alumnos intermedios (Isidora 25-11): tabla propia, máximo 3 personas, solo con estos instructores
   admins: ['isidoravergara@gmail.com', 'contacto@stormsurf.cl']
 };
 const INSTRUCTORES_BASE = ['Diego', 'Iñaki', 'Francisco', 'Emerson'];
@@ -132,7 +132,7 @@ async function ajustes(db) {
   const { results } = await db.prepare('SELECT clave, valor FROM ajustes').all();
   const a = JSON.parse(JSON.stringify(AJUSTES_BASE));
   results.forEach(r => { try { a[r.clave] = JSON.parse(r.valor); } catch (_) {} });
-  a.intermedio = Object.assign({}, AJUSTES_BASE.intermedio, a.intermedio, { precios: Object.assign({}, AJUSTES_BASE.intermedio.precios, (a.intermedio || {}).precios) });
+  a.intermedio = Object.assign({}, AJUSTES_BASE.intermedio, a.intermedio, { precios: Object.assign({}, AJUSTES_BASE.intermedio.precios, (a.intermedio || {}).precios), pagos: Object.assign({}, AJUSTES_BASE.intermedio.pagos, (a.intermedio || {}).pagos) });
   a.maxWeb = Math.min(Number(a.maxWeb) || MAX_WEB, MAX_WEB); // hasta 8 por la web (2 instructores), aunque Ajustes diga otra cosa
   a.horarios = [...new Set((a.horarios || []).map(normHora).filter(Boolean))].sort();
   return a;
@@ -191,7 +191,7 @@ function cotizar(a, personas, menores, ninos, nivel) {
   const extra = pp ? Math.max(0, grupos.length - Math.ceil(personas / MAX_GRUPO)) : 0; // instructores de más que piden los niños: se cobra porPersona por cada uno
   grupos.forEach(g => {
     g.precio = inter ? Number(a.intermedio.precios[g.personas]) || 0 : pp ? g.personas * pp : Number(a.precios[g.personas]) || 0; // intermedio: tabla propia (1 = $50.000; Isidora 25-11)
-    g.pago = Number(g.personas <= 5 ? a.pagos[g.personas] : a.pagos.grupo) || Number(a.pagos.grupo) || 0;
+    g.pago = (inter && Number(a.intermedio.pagos[g.personas])) || Number(g.personas <= 5 ? a.pagos[g.personas] : a.pagos.grupo) || Number(a.pagos.grupo) || 0; // intermedio: pago propio (Isidora 17-12)
     precio += g.precio; pago += g.pago;
   });
   if (extra) { grupos[grupos.length - 1].precio += extra * pp; precio += extra * pp; }
@@ -429,12 +429,14 @@ async function tarifas(db) {
 }
 /** Cuánto gana cada instructor en esta clase. Cada uno toma un grupo (pareja de niños o el resto); los extras se pagan como grupo.
  *  Si Isidora escribió el pago a mano, es el pago de CADA instructor. */
-function repartirPago(a, tar, personas, menores, ninos, ins, pagoManual) {
+function repartirPago(a, tar, personas, menores, ninos, ins, pagoManual, nivel) {
   const out = {};
   if (pagoManual != null) { ins.forEach(n => out[n] = pagoManual); out._manual = 1; return out; } // escrito a mano: es lo que gana CADA instructor
-  const c = cotizar(a, personas, menores, ninos);
+  const c = cotizar(a, personas, menores, ninos, nivel);
   ins.forEach((n, k) => {
     const g = c.grupos[k], clave = g && g.personas <= 5 ? g.personas : 'grupo', t = tar[n] || {};
+    // Clase Intermedio (Isidora 17-12): se paga con su propia tabla (Ajustes > Precios), igual para Diego y Francisco
+    if (c.nivel === 'intermedio' && g && Number(a.intermedio.pagos[g.personas])) { out[n] = Number(a.intermedio.pagos[g.personas]); return; }
     out[n] = Number(t[clave]) || Number(a.pagos[clave]) || Number(t.grupo) || Number(a.pagos.grupo) || 0;
   });
   return out;
@@ -455,7 +457,7 @@ function pagosDe(r, conAy = true) {
 
 /** Guarda la reserva y ocupa los bloques en un solo paso: si alguien tomó el horario un segundo antes, falla entera. */
 async function guardarReserva(db, a, r, hastaMs) {
-  r.pagos = repartirPago(a, await tarifas(db), r.personas, r.menores, r.ninos || 0, r.instructores, r.pagoManual == null ? null : r.pagoManual);
+  r.pagos = repartirPago(a, await tarifas(db), r.personas, r.menores, r.ninos || 0, r.instructores, r.pagoManual == null ? null : r.pagoManual, r.nivel);
   r.pago_instructor = sumaPagos(r.pagos);
   const st = [db.prepare(`INSERT INTO reservas (ref, creada, creada_ms, estado, fecha, hora, personas, menores, ninos, instructores, nombre, telefono, correo, comentario, total, pago_instructor, medio, orden_mp, nota, clave, pagos, duracion, nivel)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(r.ref, r.creada, r.creada_ms, r.estado, r.fecha, r.hora, r.personas, r.menores, r.ninos || 0, JSON.stringify(r.instructores),
@@ -1084,7 +1086,7 @@ async function panel(env, q) {
     reservas: reservas.map(r => Object.assign(filaPanel(r, todo), { fichas: fichasPor[r.ref] || [], linkFicha: linkFicha(r) })), link: PAGINA,
     vacaciones: (await vacacionesLista(db, hoy)).filter(v => todo || v.instructor === q.yo) };
   if (admin) {
-    out.ajustes = { precios: a.precios, pagos: a.pagos, horarios: a.horarios, minHoras: a.minHoras, maxSeguidas: a.maxSeguidas, horaTarde: a.horaTarde, cierreNoche: a.cierreNoche, mismoDia: a.mismoDia, escuela: a.escuela, diasAdelante: a.diasAdelante, maxWeb: a.maxWeb, porPersona: a.porPersona, lugar: a.lugar, admins: a.admins, recepcion: a.recepcion || [], pack: a.pack };
+    out.ajustes = { precios: a.precios, pagos: a.pagos, intermedio: a.intermedio, horarios: a.horarios, minHoras: a.minHoras, maxSeguidas: a.maxSeguidas, horaTarde: a.horaTarde, cierreNoche: a.cierreNoche, mismoDia: a.mismoDia, escuela: a.escuela, diasAdelante: a.diasAdelante, maxWeb: a.maxWeb, porPersona: a.porPersona, lugar: a.lugar, admins: a.admins, recepcion: a.recepcion || [], pack: a.pack };
     const mes = hoy.slice(0, 7);
     const m = await db.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(total),0) AS total, COALESCE(SUM(pago_instructor),0) AS pago FROM reservas WHERE substr(fecha,1,7) = ? AND estado = 'pagada'").bind(mes).first();
     m.total += await packsVendidos(db, mes); // los packs cuentan el mes en que se pagan (sus clases van en $0)
@@ -2265,7 +2267,7 @@ async function editar(env, q, d, ctx) {
   ins.forEach(i => bloquesDe(hora, durDe(a, r)).forEach(b => st.push(db.prepare('INSERT INTO bloques (instructor, fecha, hora, ref, hasta) VALUES (?, ?, ?, ?, ?)').bind(i, fecha, b, r.ref, fijo))));
   const estadoNuevo = r.estado === 'revisar' && /instructor/.test(r.nota) ? 'pagada' : r.estado;
   let viejo = null; try { viejo = JSON.parse(r.pagos || 'null'); } catch (_) {}
-  const pagos = repartirPago(a, await tarifas(db), r.personas, r.menores, r.ninos || 0, ins, manualDe(viejo));
+  const pagos = repartirPago(a, await tarifas(db), r.personas, r.menores, r.ninos || 0, ins, manualDe(viejo), r.nivel);
   const ay = Object.assign({}, (viejo || {})._ayudantes || {}); ins.forEach(i => delete ay[i]); // si el ayudante pasa a instructor, queda solo como instructor
   if (Object.keys(ay).length) pagos._ayudantes = ay;
   Object.keys(ay).forEach(i => bloquesDe(hora, durDe(a, r)).forEach(b => st.push(db.prepare('INSERT INTO bloques (instructor, fecha, hora, ref, hasta) VALUES (?, ?, ?, ?, ?)').bind(i, fecha, b, r.ref, fijo))));
@@ -2304,7 +2306,7 @@ async function datos(env, q, d) {
   let viejo = null; try { viejo = JSON.parse(r.pagos || 'null'); } catch (_) {}
   // pago: si lo escribió ahora, ese; si lo había escrito antes, se mantiene; si no, la tabla
   const pagoManual = d.pagoInstructor !== undefined ? (d.pagoInstructor === '' ? null : num(d.pagoInstructor)) : (manualDe(viejo));
-  const pagos = repartirPago(a, await tarifas(db), personas, menores, r.ninos || 0, ins, pagoManual);
+  const pagos = repartirPago(a, await tarifas(db), personas, menores, r.ninos || 0, ins, pagoManual, r.nivel);
   if (viejo && viejo._ayudantes && Object.keys(viejo._ayudantes).length) pagos._ayudantes = viejo._ayudantes;
   // Esperando pago y anotan cómo pagó (POS, transferencia, efectivo, factura): queda pagada al tiro y con el horario fijo.
   // Clase ya pagada y sube el total (sumaron personas): la diferencia queda por cobrar aparte, sin tocar el pago original.
@@ -2529,6 +2531,7 @@ async function guardarAjustes(env, q, d) {
   const db = env.DB, a = await ajustes(db), st = [], n = v => Math.round(Number(String(v).replace(/\D/g, '')) || 0);
   if (d.precios) { const p = {}; for (let i = 1; i <= 5; i++) p[i] = n(d.precios[i]) || a.precios[i]; st.push(['precios', p]); }
   if (d.pagos) { const p = {}; for (let i = 1; i <= 5; i++) p[i] = n(d.pagos[i]) || 0; p.grupo = n(d.pagos.grupo) || 0; st.push(['pagos', p]); }
+  if (d.intermedio && typeof d.intermedio === 'object') { const pr = {}, pa = {}; for (let i = 1; i <= maxInter(a); i++) { pr[i] = n((d.intermedio.precios || {})[i]) || a.intermedio.precios[i]; pa[i] = n((d.intermedio.pagos || {})[i]) || a.intermedio.pagos[i]; } st.push(['intermedio', Object.assign({}, a.intermedio, { precios: pr, pagos: pa })]); }
   if (d.porPersona != null && n(d.porPersona)) st.push(['porPersona', n(d.porPersona)]);
   if (d.horarios) { const h = [...new Set(d.horarios.map(normHora).filter(Boolean))].sort(); if (!h.length) throw err('Deja al menos un horario.'); st.push(['horarios', h]); }
   ['minHoras', 'diasAdelante', 'maxWeb', 'maxSeguidas'].forEach(k => { if (d[k] != null && d[k] !== '') st.push([k, Math.max(0, Number(d[k]) || 0)]); });

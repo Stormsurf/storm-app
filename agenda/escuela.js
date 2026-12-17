@@ -514,6 +514,7 @@
   // ---------- packs de clases (5 clases con 10% de descuento, se pagan una vez) ----------
   const PK = () => Object.assign({ clases: 5, descuento: 10, meses: 1 }, (E.ajustes || {}).pack || {});
   // Días que se reserva hasta minHoras antes, sin cierre de la noche (Isidora 5-12: sábados y domingos; en el Verano, todos los días)
+  const IN = () => Object.assign({ precios: {}, pagos: {}, max: 3, instructores: ['Diego', 'Francisco'] }, (E.ajustes || {}).intermedio || {});
   const MD = () => Object.assign({ dias: [] }, (E.ajustes || {}).mismoDia || {});
   const ESC = () => Object.assign({ minHoras: 1, seVa: '16:30' }, (E.ajustes || {}).escuela || {});
   const SEVA = ['12:00', '13:30', '15:00', '16:30', '18:00', '19:30']; // a qué hora se va (= cuando termina una clase)
@@ -1108,6 +1109,8 @@
         <tr><td><b>5 a 8</b></td><td><input data-pp value='${a.porPersona || 25000}' inputmode='numeric'><small>por persona</small></td><td><small>2 instructores, cada uno según su grupo</small></td></tr>
         <tr><td colspan='2'>Grupo grande o empresa</td><td><input data-pa='grupo' value='${a.pagos.grupo || ''}' inputmode='numeric'></td></tr></table>
         ${nota('Máximo 4 alumnos por instructor (Armada). De 5 a 8 se cobra por persona y la app pone 2 instructores (5 = 3+2, 8 = 4+4); cada uno recibe lo de su grupo. Si por los niños hace falta un instructor más, se suma el precio por persona por cada uno. Con niños menores de 8: máximo 2 por instructor (3 niños solos pueden ir con 1) y se reparten entre todos los instructores.')}
+        <h3 style='margin-top:18px'>Clase Intermedio</h3><p class='pn-sub'>Solo con ${esc(IN().instructores.join(' y '))}, máximo ${IN().max} personas. Cada instructor recibe este monto por clase.</p>
+        <table class='es-tab'><tr><th>Personas</th><th>Cliente paga</th><th>Instructor recibe</th></tr>${Array.from({ length: IN().max }, (_, k) => k + 1).map(n => `<tr><td><b>${n}</b></td><td><input data-ipr='${n}' value='${IN().precios[n] || ''}' inputmode='numeric'></td><td><input data-ipa='${n}' value='${IN().pagos[n] || ''}' inputmode='numeric'></td></tr>`).join('')}</table>
         <h3 style='margin-top:18px'>Pack de clases</h3><p class='pn-sub'>Se vende desde la página del cliente o al anotar una clase. El instructor recibe lo mismo de siempre por cada clase.</p>
         <div class='es-f'><label>Clases del pack<input data-pk='clases' inputmode='numeric' value='${PK().clases}'></label><label>Descuento (%)<input data-pk='descuento' inputmode='numeric' value='${PK().descuento}'></label><label>Se usa en… (meses)<input data-pk='meses' inputmode='numeric' value='${PK().meses}'></label></div>
         ${nota('Con 1 persona el pack queda en ' + clp(precioPack(1)) + ' (' + PK().clases + ' clases de ' + clp(a.precios[1]) + ' menos ' + PK().descuento + '%).')}
@@ -1407,7 +1410,8 @@
       const t = b.dataset.aj;
       if (t === 'precios') {
         const precios = {}, pagos = {}, pack = {}; $$('[data-pr]').forEach(i => precios[i.dataset.pr] = i.value); $$('[data-pa]').forEach(i => pagos[i.dataset.pa] = i.value); $$('[data-pk]').forEach(i => pack[i.dataset.pk] = i.value);
-        if (await accion({ accion: 'ajustes', precios, pagos, pack, porPersona: ($('[data-pp]') || {}).value }, b)) { msg = 'Precios guardados. La página para reservar ya muestra los nuevos.'; pintar(); }
+        const intermedio = { precios: {}, pagos: {} }; $$('[data-ipr]').forEach(i => intermedio.precios[i.dataset.ipr] = i.value); $$('[data-ipa]').forEach(i => intermedio.pagos[i.dataset.ipa] = i.value);
+        if (await accion({ accion: 'ajustes', precios, pagos, pack, intermedio, porPersona: ($('[data-pp]') || {}).value }, b)) { msg = 'Precios guardados. La página para reservar ya muestra los nuevos.'; pintar(); }
       }
       if (t === 'reglas' && await accion({ accion: 'ajustes', horarios: $('#es-hor').value.split(/[,\s]+/).filter(Boolean), minHoras: $('#es-min').value, maxSeguidas: $('#es-seg').value, diasAdelante: $('#es-dias').value, horaTarde: $('#es-mismo').checked ? $('#es-tarde').value : '23:59', cierreNoche: $('#es-noche').value, mismoDia: Object.assign({ dias: MD().dias }, $('#es-mdt').checked ? { desde: $('#es-mdd').value, hasta: $('#es-mdh').value } : {}), escuela: { minHoras: $('#es-escmin').value, seVa: $('#es-escva').value }, lugar: $('#es-lugar').value }, b)) { msg = 'Horarios y reglas guardados.'; pintar(); }
       if (t === 'resenas' && await accion({ accion: 'ajustes', linkResena: $('#es-glink').value.trim() }, b)) { msg = 'Link guardado.'; pintar(); }
