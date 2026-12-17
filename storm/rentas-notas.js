@@ -109,6 +109,17 @@
   .rn-n{background:#fff;border:1px solid var(--line);border-left:5px solid #0f6e74;border-radius:16px;padding:14px;margin-top:8px}
   .rn-n.imp{border-left-color:#c0503a;background:#fffaf8}.rn-n.lista{opacity:.6;border-left-color:#c9c6c0}
   .rn-n.info{border-left-color:#61A1C8}
+  .rn-tabs button{white-space:nowrap;padding:10px 8px}
+  .rn-tabs em.gris{background:rgba(15,110,116,.14);color:#0f6e74}.rn-tabs button.on em.gris{background:rgba(255,255,255,.25);color:#fff}
+  .rn-tabs svg{width:15px;height:15px;vertical-align:-2px;margin-right:5px}
+  .rn-mio{display:flex;align-items:flex-start;gap:12px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 10px 12px 12px;margin-top:8px}
+  .rn-mio .rn-ck{flex:none;width:28px;height:28px;border-radius:50%;border:2px solid #0f6e74;background:#fff;cursor:pointer;display:grid;place-items:center;padding:0;margin-top:1px}
+  .rn-mio .rn-ck svg{width:16px;height:16px;color:#fff;opacity:0}
+  .rn-mio.hecho .rn-ck{background:#0f6e74}.rn-mio.hecho .rn-ck svg{opacity:1}
+  .rn-mio div{flex:1;min-width:0}.rn-mio p{margin:3px 0 0;font-size:1.55rem;line-height:1.45;white-space:pre-wrap;word-break:break-word}
+  .rn-mio small{display:block;margin-top:4px;font-size:1.15rem;color:#8a8986}
+  .rn-mio.hecho p{text-decoration:line-through;color:#8a8986}
+  .rn-mio .rn-bx{flex:none;border:0;background:none;color:#b3b0aa;font-size:1.6rem;line-height:1;padding:6px 6px;cursor:pointer;border-radius:8px}.rn-mio .rn-bx:hover{color:#a6402c;background:#fbf1ee}
   .rn-n p{margin:0;font-size:1.55rem;line-height:1.45;white-space:pre-wrap;word-break:break-word}
   .rn-n.lista p{text-decoration:line-through}
   .rn-n small{display:block;margin-top:8px;font-size:1.2rem;color:#8a8986}
@@ -731,7 +742,7 @@
     const cerrar = () => { if (v.paso !== 'listo' && escrito() && !confirm('¿Descartar esta inscripción? No se ha guardado.')) return; w.remove(); };
     const fed = n => n.nivel === 'Federados';
     const inp = (id, val, ph, extra) => `<input class='rn-in' data-f='${id}' value='${esc(val)}' placeholder='${esc(ph)}'${extra || ''}>`;
-    const payload = () => ({ alumnos: v.ninos.map(n => ({ nombre: n.nombre, nac: n.nac, nivel: n.nivel, modo: n.modo, semanas: fed(n) ? n.semanas.filter(s => ['s1', 's2', 's3', 's4'].includes(s)) : n.semanas, meses: fed(n) ? n.meses.filter(m => m === 'm1') : n.meses, tabla: !fed(n) && n.tabla, traje: !fed(n) && n.traje, salud: n.salud })),
+    const payload = () => ({ alumnos: v.ninos.map(n => ({ nombre: n.nombre, nac: n.nac, nivel: n.nivel, modo: n.modo, semanas: fed(n) ? n.semanas.filter(s => ['s1', 's2', 's3', 's4'].includes(s)) : n.semanas, meses: fed(n) ? n.meses.filter(m => m === 'm1') : n.meses, tabla: !fed(n) && n.nivel !== 'Kids' && n.tabla, traje: !fed(n) && n.traje, salud: n.salud })),
       apoderado: { nombre: v.ap.nombre, rut: v.ap.rut, telefono: v.ap.telefono, emergenciaNombre: v.ap.emergenciaNombre, emergenciaTel: v.ap.emergenciaTel }, correo: v.ap.correo.trim(), codigo: v.codigo.trim() });
     function ninoH(n, i) {
       const sem = fed(n) ? VER_SEM.slice(0, 4) : VER_SEM, mes = fed(n) ? VER_MES.slice(0, 1) : VER_MES;
@@ -742,7 +753,7 @@
         <label class='rv-l'>¿Cuánto viene?</label><div class='rn-ch dos'><button class='${n.modo === 'semana' ? 'on' : ''}' data-modo='${i}|semana'>Por semana</button><button class='${n.modo === 'mes' ? 'on' : ''}' data-modo='${i}|mes'>Mes completo</button></div>
         ${n.modo === 'semana' ? `<div class='rv-sem' style='margin-top:8px'>${sem.map(([k, t], j) => `<button class='${n.semanas.includes(k) ? 'on' : ''}' data-sem='${i}|${k}'>Semana ${j + 1}<small>${t}</small></button>`).join('')}</div>`
           : `<div class='rn-ch dos' style='margin-top:8px'>${mes.map(([k, t]) => `<button class='${n.meses.includes(k) ? 'on' : ''}' data-mes='${i}|${k}'>${t}</button>`).join('')}</div>`}
-        ${fed(n) ? `<p style='font-size:1.2rem;color:#8a8986;margin:6px 2px 0'>Federados: solo enero.</p>` : `<label class='rv-l'>Arrienda (opcional)</label><div class='rn-ch'><button class='${n.tabla ? 'on' : ''}' data-arr='${i}|tabla'>Tabla</button><button class='${n.traje ? 'on' : ''}' data-arr='${i}|traje'>Traje</button></div>`}
+        ${fed(n) ? `<p style='font-size:1.2rem;color:#8a8986;margin:6px 2px 0'>Federados: solo enero.</p>` : `<label class='rv-l'>Arrienda (opcional)</label><div class='rn-ch'>${n.nivel === 'Kids' ? '' : `<button class='${n.tabla ? 'on' : ''}' data-arr='${i}|tabla'>Tabla</button>`}<button class='${n.traje ? 'on' : ''}' data-arr='${i}|traje'>Traje</button></div>`}
         ${inp('n' + i + '.salud', n.salud, 'Salud o alergias (opcional)', " autocomplete='off'")}</div>`;
     }
     function datos(err) {
@@ -982,24 +993,41 @@
         ${x.lista ? '' : `<button class='rn-lk' data-no='importante' data-imp='${x.importante ? '' : '1'}' data-id='${esc(x.id)}'>${x.importante ? 'Quitar importante' : 'Marcar importante'}</button>`}
         <button class='rn-lk rojo' data-no='borrar' data-id='${esc(x.id)}'>Borrar</button></div></div>`;
   }
-  let impNueva = false, paraNueva = '';
+  // Isidora (17-12): "Pendientes míos" reemplaza "Para saber" en su vista. Solo ella los ve; tocar el círculo = hecho.
+  const mios = () => N ? N.notas.filter(x => x.tipo === 'mio') : [];
+  const mioHTML = x => `<div class='rn-mio${x.lista ? ' hecho' : ''}'><button class='rn-ck' data-mck='${esc(x.id)}' aria-label='${x.lista ? 'Volver a pendiente' : 'Marcar hecho'}'>${ICO.ok}</button><div><p>${esc(x.texto)}</p><small>${x.lista ? 'Hecho ' + (x.listaFecha === hoy() ? 'hoy' : fechaC(x.listaFecha)) : cuando(x)}</small></div><button class='rn-bx' data-mbx='${esc(x.id)}' aria-label='Borrar'>✕</button></div>`;
+  let impNueva = false, paraNueva = '', tabElegida = false;
   // Isidora (3-12): la recepción elige a quién avisa. "Isidora" = solo la ve Isidora (y quien la escribió), no la otra recepcionista.
   const PARA_T = { equipo: 'La ven las recepcionistas e Isidora.', isidora: 'Solo la ve Isidora. La otra recepcionista no la ve.' };
   function pintarNotas() {
     if (!elN) return;
     if (!N) { elN.innerHTML = `<div class='rn'><div class='pn-skel'></div><div class='pn-skel'></div></div>`; return; }
+    // Isidora (17-12): para ella los pendientes van primero y Notas abre ahí (salvo que llegue por el aviso de una nota nueva).
+    if (N.admin && (tabN === 'info' || !tabElegida)) { tabN = /[?&]area=notas/.test(location.search) && !tabElegida ? 'aviso' : 'mio'; tabElegida = true; }
+    if (!N.admin && tabN === 'mio') tabN = 'aviso';
     const ab = avisosAbiertos(), ls = N.notas.filter(x => x.tipo === 'aviso' && x.lista), inf = N.notas.filter(x => x.tipo === 'info');
+    const mp = mios().filter(x => !x.lista), mh = mios().filter(x => x.lista).sort((a, b) => b.ms - a.ms);
+    const tabAv = `<button class='${tabN === 'aviso' ? 'on' : ''}' data-tab='aviso'>Avisos${ab.length ? `<em>${ab.length}</em>` : ''}</button>`;
+    const tab2 = N.admin ? `<button class='${tabN === 'mio' ? 'on' : ''}' data-tab='mio'>${ICO.candado}Pendientes míos${mp.length ? `<em class='gris'>${mp.length}</em>` : ''}</button>` : `<button class='${tabN === 'info' ? 'on' : ''}' data-tab='info'>Para saber</button>`;
+    const PH = { aviso: 'Escribe un aviso… (ej: mañana llega el proveedor de cera a las 11)', info: 'Información que todos deben saber… (ej: clave del wifi, dónde están las llaves, precios de renta)', mio: 'Algo que tienes que hacer… Solo lo ves tú.' };
     const prev = elN.querySelector('#rn-txt'), borrador = prev ? prev.value : '', elegir = tabN === 'aviso' && !N.admin;
-    let h = `<div class='rn'><div class='rn-tabs'><button class='${tabN === 'aviso' ? 'on' : ''}' data-tab='aviso'>Avisos${ab.length ? `<em>${ab.length}</em>` : ''}</button><button class='${tabN === 'info' ? 'on' : ''}' data-tab='info'>Para saber</button></div>
-      <div class='rn-new'><textarea id='rn-txt' class='rn-in' placeholder='${tabN === 'aviso' ? 'Escribe un aviso… (ej: mañana llega el proveedor de cera a las 11)' : 'Información que todos deben saber… (ej: clave del wifi, dónde están las llaves, precios de renta)'}'>${esc(borrador)}</textarea>
+    let h = `<div class='rn'><div class='rn-tabs'>${N.admin ? tab2 + tabAv : tabAv + tab2}</div>
+      <div class='rn-new'><textarea id='rn-txt' class='rn-in' placeholder='${PH[tabN]}'>${esc(borrador)}</textarea>
         ${elegir ? `<div class='rn-para'><button class='${paraNueva === 'equipo' ? 'on' : ''}' data-para='equipo'>Avisar a recepcionistas</button><button class='${paraNueva === 'isidora' ? 'on' : ''}' data-para='isidora'>Avisar a Isidora</button></div><p class='rn-pq'>${paraNueva ? PARA_T[paraNueva] : ''}</p>` : ''}
         <div class='rn-row'>${tabN === 'aviso' ? `<button class='rn-imp${impNueva ? ' on' : ''}' data-impn>${ICO.alerta}Importante</button>` : ''}<button class='rn-go' data-nanotar>Anotar</button></div></div>`;
     if (tabN === 'aviso') {
       h += `<p class='rn-h'>Por hacer o saber</p>` + (ab.length ? ab.map(notaHTML).join('') : `<div class='rn-vacio'>No hay avisos pendientes. 👌</div>`);
       if (ls.length) h += `<button class='rn-lk' data-verls style='margin-top:12px'>${verListas ? 'Esconder los listos' : 'Ver los listos (' + ls.length + ')'}</button>` + (verListas ? ls.map(notaHTML).join('') : '');
+    } else if (tabN === 'mio') {
+      h += `<p class='rn-h'>Pendientes</p>` + (mp.length ? mp.map(mioHTML).join('') : `<div class='rn-vacio'>No tienes pendientes. 👌</div>`);
+      if (mh.length) h += `<button class='rn-lk' data-verls style='margin-top:12px'>${verListas ? 'Esconder los hechos' : 'Ver los hechos (' + mh.length + ')'}</button>` + (verListas ? mh.map(mioHTML).join('') : '');
     } else h += `<p class='rn-h'>Para saber</p>` + (inf.length ? inf.map(notaHTML).join('') : `<div class='rn-vacio'>Aquí va lo que hay que saber siempre: horarios, claves, cómo se hace cada cosa.</div>`);
     elN.innerHTML = h + `</div>`;
-    elN.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { tabN = b.dataset.tab; pintarNotas(); });
+    elN.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { tabN = b.dataset.tab; verListas = false; pintarNotas(); });
+    // Pendientes míos: marcar hecho y borrar al instante (se guarda por detrás).
+    const alTiro = async (body, cambiar) => { cambiar(); pintarNotas(); try { N = await post(Object.assign({ accion: 'notas' }, body)); guardarCache(); } catch (x) { alert(x.message); cargar(); } pintarNotas(); alCambiar(); };
+    elN.querySelectorAll('[data-mck]').forEach(b => b.onclick = () => { const x = N.notas.find(n => n.id === b.dataset.mck); if (!x) return; alTiro({ op: x.lista ? 'reabrir' : 'lista', id: x.id }, () => { x.lista = !x.lista; x.listaFecha = hoy(); }); });
+    elN.querySelectorAll('[data-mbx]').forEach(b => b.onclick = () => { if (!confirm('¿Borrar este pendiente?')) return; const id = b.dataset.mbx; alTiro({ op: 'borrar', id }, () => { N.notas = N.notas.filter(n => n.id !== id); }); });
     const im = elN.querySelector('[data-impn]'); if (im) im.onclick = () => { impNueva = !impNueva; im.classList.toggle('on', impNueva); };
     const vl = elN.querySelector('[data-verls]'); if (vl) vl.onclick = () => { verListas = !verListas; pintarNotas(); };
     const pq = elN.querySelector('.rn-pq');

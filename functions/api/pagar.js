@@ -50,64 +50,128 @@ async function compTabla(db) {
   await db.prepare("CREATE TABLE IF NOT EXISTS comprobantes (clave TEXT PRIMARY KEY, orden TEXT NOT NULL, ref TEXT NOT NULL, monto INTEGER NOT NULL DEFAULT 0, archivo TEXT NOT NULL DEFAULT '', tipo TEXT NOT NULL DEFAULT '', datos TEXT NOT NULL DEFAULT '', creada_ms INTEGER NOT NULL)").run();
 }
 // Boleta exenta (Isidora 24-11): desde el 1-12 el SII de Storm queda en "Siempre emito boleta". Cada pago con Webpay
-// (clases y Academia, todo exento) lleva su boleta exenta electrónica (tipo 41), que emite SimpleFactura (secreto SIMPLEFACTURA_TOKEN).
-// Se guarda en D1 (tabla boletas, una por pago). Si SimpleFactura falla, la revisión automática (cada 5 min) la reintenta.
+// (clases y Academia, todo exento) lleva su boleta exenta electrónica (tipo 41), emitida por Haulmer/OpenFactura
+// (la misma cuenta de Tuu, sin costo extra; secreto HAULMER_KEY). Se guarda en D1 (tabla boletas, una por pago, con su PDF).
+// Si Haulmer falla (o aún no habilita la emisión), la revisión automática la reintenta: cada 5 min las primeras 10 veces y
+// después una vez por hora, hasta que salga. La familia la descarga en su comprobante; el equipo la ve en Finanzas del Panel.
 const BOLETA_DESDE = '2026-12-01';
-const SF_API = 'https://api.simplefactura.cl';
+const HM_API = 'https://api.haulmer.com', HM_DEV = 'https://dev-api.haulmer.com';
+const HM_DEV_KEY = '928e15a2d14d4a6292345f04960f4bd3'; // llave pública de pruebas de la documentación de OpenFactura (emisor Haulmer)
 const EMISOR = { RUTEmisor: '77957792-9', RznSocEmisor: 'Storm SpA', GiroEmisor: 'Otros tipos de enseñanza n.c.p.', DirOrigen: 'Cam Las Brisas LT B Las Brisas', CmnaOrigen: 'Navidad' };
 const NOMBRE_REF = ref => /^AA-/.test(ref) ? 'Academia Anual de surf' : /^AD-/.test(ref) ? 'Academia Adultos de surf' : /^AV-/.test(ref) ? 'Academia de Verano de surf' : 'Clase de surf';
 async function boletaTabla(db) {
   await db.prepare("CREATE TABLE IF NOT EXISTS boletas (pago TEXT PRIMARY KEY, ref TEXT NOT NULL, monto INTEGER NOT NULL, detalle TEXT NOT NULL DEFAULT '', fecha TEXT NOT NULL, estado TEXT NOT NULL DEFAULT 'pendiente', folio INTEGER, error TEXT NOT NULL DEFAULT '', intentos INTEGER NOT NULL DEFAULT 0, creada_ms INTEGER NOT NULL)").run();
+  await db.prepare("ALTER TABLE boletas ADD COLUMN pdf TEXT NOT NULL DEFAULT ''").run().catch(() => {});
+  await db.prepare("ALTER TABLE boletas ADD COLUMN info TEXT NOT NULL DEFAULT ''").run().catch(() => {});
 }
-/** Llama a SimpleFactura y emite la boleta exenta. Devuelve { folio } o { error }. */
-async function sfBoleta(env, b) {
-  const doc = { Documento: { Encabezado: {
-      IdDoc: { TipoDTE: 41, FchEmis: b.fecha, FchVenc: b.fecha, IndServicio: 3 },
-      Emisor: EMISOR,
-      Receptor: { RUTRecep: '66666666-6', RznSocRecep: 'Cliente', DirRecep: 'Navidad', CmnaRecep: 'Navidad' },
-      Totales: { MntExe: b.monto, MntTotal: b.monto } },
-    Detalle: [{ NroLinDet: 1, NmbItem: b.detalle.slice(0, 80), QtyItem: 1, PrcItem: b.monto, MontoItem: b.monto, IndExe: 1 }] },
-    Observaciones: b.ref };
+// Isidora 15-12: la boleta trae el detalle de lo que se pagó (como una boleta de tienda): nombre y correo de quien paga,
+// una línea por cosa (curso, mes o semana, alumno, tabla y traje, fecha de la clase) y el medio de pago con la referencia.
+const DIAS = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+const diaClase = f => { const [a, m, d] = String(f).split('-').map(Number); return DIAS[new Date(Date.UTC(a, m - 1, d)).getUTCDay()] + ' ' + String(d).padStart(2, '0') + '/' + String(m).padStart(2, '0'); };
+const pers = n => n + (Number(n) === 1 ? ' persona' : ' personas');
+/** Arma el detalle de la boleta con lo que Storm sabe del pago. Si algo no calza con el monto pagado, queda una sola línea. */
+async function datosBoleta(env, ref, o, c) {
+  const info = { medio: c && ['VD', 'VP'].includes(c.payment_type_code) ? 'Webpay débito' : 'Webpay crédito', nombre: '', correo: String((o && o.payer && o.payer.email) || ''), lineas: [] };
+  const items = (o && o.items) || [];
   try {
-    const x = await fetch((env.SF_API || SF_API) + '/invoiceV2/' + encodeURIComponent(env.SF_SUCURSAL || 'Casa Matriz'), { method: 'POST', headers: { Authorization: 'Bearer ' + env.SIMPLEFACTURA_TOKEN, 'Content-Type': 'application/json' }, body: JSON.stringify(doc) });
+    if (/^(AA|AD)-/.test(ref)) {
+      info.lineas = items.map(i => ({ n: /^AA-/.test(ref) ? 'Academia Anual de surf' : 'Academia de Adultos de surf', d: String(i.title || '').replace(/^Academia de Adultos · /, ''), m: Math.round(Number(i.unit_price) * (Number(i.quantity) || 1)) }));
+    } else if (/^ES-/.test(ref) && env.DB) {
+      const r = await env.DB.prepare('SELECT * FROM reservas WHERE ref = ?').bind(ref).first();
+      if (r) {
+        info.nombre = r.nombre || ''; info.correo = r.correo || info.correo;
+        info.lineas = [r.pack ? { n: 'Pack de clases de surf', d: String((items[0] || {}).title || '').replace(/ Storm/, ''), m: Number(r.total) }
+          : { n: 'Clase de surf', d: diaClase(r.fecha) + ' · ' + r.hora + ' · ' + pers(r.personas) + (r.nivel ? ' · ' + r.nivel : ''), m: Number(r.total) }];
+      }
+    } else if (/^LK-/.test(ref) && env.DB) {
+      const L = await env.DB.prepare('SELECT nombre, partes FROM links WHERE ref = ?').bind(ref).first();
+      if (L) {
+        info.nombre = L.nombre || '';
+        const ps = JSON.parse(L.partes || '[]');
+        info.lineas = ps.map(x => ({ n: x.tipo === 'clase' ? 'Clase de surf' : String(x.detalle || 'Storm').split(' · ')[0], d: String(x.cliente || x.detalle || '').replace(/^Clase de surf · /, ''), m: Number(x.monto) || 0 }));
+        const id = (ps.find(x => /^ES-/.test(x.id || '')) || {}).id;
+        if (id && !info.correo) { const r = await env.DB.prepare('SELECT correo FROM reservas WHERE ref = ?').bind(id).first(); info.correo = (r && r.correo) || ''; }
+      }
+    } else if (/^AV-/.test(ref)) {
+      const x = await fetch(env.VERANO_API || VERANO, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accion: 'orden', ref }), redirect: 'follow', signal: AbortSignal.timeout(6000) });
+      const g = await x.json();
+      info.nombre = g.apoderado || ''; info.correo = g.correo || info.correo;
+      // Isidora 15-12: sin líneas aparte de tabla y traje (van dentro del precio); por niño: "Enero (1 mes)" o "N semanas".
+      const grupos = {};
+      (g.lineas || []).forEach(l => {
+        const mes = l.modalidad === 'Mes completo', k = l.alumno + '|' + (mes ? l.periodo : 'semanas');
+        const x = grupos[k] || (grupos[k] = { alumno: l.alumno, nivel: l.nivel, mes, periodo: l.periodo, n: 0, m: 0 });
+        x.n++; x.m += (Number(l.monto) || 0) + (Number(l.arriendo) || 0);
+      });
+      info.lineas = Object.values(grupos).map(x => ({ n: 'Academia de Verano 2027', d: [x.alumno, x.nivel, x.mes ? x.periodo + ' (1 mes)' : x.n + (x.n === 1 ? ' semana' : ' semanas')].filter(Boolean).join(' · '), m: x.m }));
+    }
+  } catch (e) { console.error('datosBoleta', ref, e); }
+  return info;
+}
+
+const claveBoleta = pago => String(pago).replace(/^webpay:/, '');
+/** Llama a Haulmer y emite la boleta exenta. Devuelve { folio, pdf } o { error }. dev = ambiente de pruebas de OpenFactura. */
+async function hmBoleta(env, b, dev) {
+  let info = {}; try { info = JSON.parse(b.info || '{}') || {}; } catch (_) {}
+  let lineas = (info.lineas || []).filter(l => l && l.n && Number(l.m) > 0);
+  if (!lineas.length || lineas.reduce((t, l) => t + Number(l.m), 0) !== Number(b.monto))
+    lineas = [{ n: b.detalle || NOMBRE_REF(b.ref), d: (info.lineas || []).map(l => l.d).filter(Boolean).join(' + ').slice(0, 1000), m: Number(b.monto) }];
+  const body = { dte: { Encabezado: {
+      IdDoc: { TipoDTE: 41, Folio: 0, FchEmis: b.fecha, IndServicio: 3 },
+      Emisor: dev ? Object.assign({}, EMISOR, dev) : EMISOR,
+      Receptor: Object.assign({ RUTRecep: '66666666-6' }, info.nombre ? { RznSocRecep: String(info.nombre).slice(0, 100) } : {}, info.correo ? { Contacto: String(info.correo).slice(0, 80) } : {}),
+      Totales: { MntExe: b.monto, MntTotal: b.monto } },
+    Detalle: lineas.map((l, i) => Object.assign({ NroLinDet: i + 1, NmbItem: String(l.n).slice(0, 80) }, l.d ? { DscItem: String(l.d).slice(0, 1000) } : {}, { QtyItem: 1, PrcItem: l.m, MontoItem: l.m })),
+    Referencia: [{ NroLinRef: 1, RazonRef: (info.medio || 'Webpay') + ' · ' + String(b.ref || '').slice(0, 40) }] },
+    response: ['FOLIO', 'PDF'] };
+  try {
+    const x = await fetch((dev ? HM_DEV : HM_API) + '/v2/dte/document', { method: 'POST', headers: { apikey: dev ? HM_DEV_KEY : env.HAULMER_KEY, 'Idempotency-Key': claveBoleta(b.pago).slice(0, 60), 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     const t = await x.text(); let r = {}; try { r = JSON.parse(t); } catch (_) {}
-    const folio = r && r.data && Number(r.data.folio);
-    return x.status === 200 && folio ? { folio } : { error: ('HTTP ' + x.status + ' ' + t).slice(0, 800) };
+    const folio = Number(r.FOLIO);
+    return x.status < 300 && folio ? { folio, pdf: r.PDF || '' } : { error: ('HTTP ' + x.status + ' ' + t).slice(0, 800) };
   } catch (e) { return { error: String(e && e.message || e).slice(0, 500) }; }
 }
+async function guardarIntento(db, pago, r) {
+  await db.prepare('UPDATE boletas SET estado = ?, folio = ?, pdf = ?, error = ?, intentos = intentos + 1 WHERE pago = ?').bind(r.folio ? 'emitida' : 'error', r.folio || null, r.pdf || '', r.error || '', pago).run();
+}
 /** Emite (una sola vez por pago) la boleta exenta de un pago Webpay. pago = 'webpay:<token>'. */
-export async function emitirBoleta(env, pago, ref, monto, fecha) {
-  if (!env.DB || !env.SIMPLEFACTURA_TOKEN || !(env.BOLETA_PRUEBA ? /^(AA|AD|AV|ES|LK|PRUEBA)-/ : /^(AA|AD|AV|ES|LK)-/).test(String(ref || '')) || (fecha < BOLETA_DESDE && !env.BOLETA_PRUEBA)) return null;
+export async function emitirBoleta(env, pago, ref, monto, fecha, conInfo) {
+  if (!env.DB || !env.HAULMER_KEY || env.VISTA_PREVIA || !/^(AA|AD|AV|ES|LK)-/.test(String(ref || '')) || fecha < BOLETA_DESDE) return null;
   await boletaTabla(env.DB);
-  await env.DB.prepare('INSERT OR IGNORE INTO boletas (pago, ref, monto, detalle, fecha, creada_ms) VALUES (?, ?, ?, ?, ?, ?)').bind(pago, ref, Math.round(Number(monto)), NOMBRE_REF(ref), fecha, Date.now()).run();
+  await env.DB.prepare('INSERT OR IGNORE INTO boletas (pago, ref, monto, detalle, fecha, creada_ms, info) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(pago, ref, Math.round(Number(monto)), NOMBRE_REF(ref), fecha, Date.now(), '').run();
+  // Primero queda anotada (si algo se corta, la revisión automática la emite igual); después se le pone el detalle.
+  if (conInfo) { const info = await conInfo().catch(() => null); if (info) await env.DB.prepare("UPDATE boletas SET info = ? WHERE pago = ? AND estado != 'emitida'").bind(JSON.stringify(info), pago).run(); }
   const b = await env.DB.prepare("SELECT * FROM boletas WHERE pago = ? AND estado != 'emitida'").bind(pago).first();
   if (!b) return null;
-  const r = await sfBoleta(env, b);
-  await env.DB.prepare('UPDATE boletas SET estado = ?, folio = ?, error = ?, intentos = intentos + 1 WHERE pago = ?').bind(r.folio ? 'emitida' : 'error', r.folio || null, r.error || '', pago).run();
+  const r = await hmBoleta(env, b);
+  await guardarIntento(env.DB, pago, r);
   return r;
 }
-const sfAmbiente = env => env.SF_AMBIENTE === '1' ? 1 : 0; // 0 = pruebas (certificación), 1 = oficial (producción)
-/** PDF de una boleta (lo ve la familia en su comprobante y el equipo en el Panel). */
-async function boletaPdf(env, folio) {
-  const x = await fetch((env.SF_API || SF_API) + '/dte/pdf', { method: 'POST', headers: { Authorization: 'Bearer ' + env.SIMPLEFACTURA_TOKEN, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ credenciales: { rutEmisor: EMISOR.RUTEmisor, nombreSucursal: env.SF_SUCURSAL || 'Casa Matriz' }, dteReferenciadoExterno: { folio: Number(folio), codigoTipoDte: 41, ambiente: sfAmbiente(env) } }) });
-  return x.status === 200 ? x.arrayBuffer() : null;
+/** Reintenta las boletas que fallaron (lo llama la revisión automática cada 5 min). */
+export async function reintentarBoletas(env) {
+  if (!env.DB || !env.HAULMER_KEY) return 0;
+  await boletaTabla(env.DB);
+  const cadaHora = new Date().getUTCMinutes() < 5;
+  const l = (await env.DB.prepare("SELECT * FROM boletas WHERE estado != 'emitida' AND (intentos < 10 OR ?) ORDER BY creada_ms LIMIT 20").bind(cadaHora ? 1 : 0).all()).results;
+  for (const b of l) await guardarIntento(env.DB, b.pago, await hmBoleta(env, b));
+  return l.length;
+}
+/** Isidora 15-12: folios de boleta exenta que quedan en Haulmer (se revisa una vez por hora). null si no se pudo ver. */
+export async function foliosExentos(env) {
+  if (!env.HAULMER_KEY || env.VISTA_PREVIA || new Date().getUTCMinutes() >= 5) return null;
+  try {
+    const x = await fetch(HM_API + '/v2/dte/organization/document', { headers: { apikey: env.HAULMER_KEY } });
+    const r = await x.json(), d = ((r && r.documentos) || []).find(z => Number(z.dte) === 41);
+    return d ? Number(d.disponibles) : null;
+  } catch (_) { return null; }
 }
 /** Boletas del mes para el Panel (Finanzas). */
 export async function boletasMes(env, mes) {
   if (!env.DB) return null;
   await boletaTabla(env.DB);
-  const l = (await env.DB.prepare('SELECT * FROM boletas WHERE substr(fecha, 1, 7) = ? ORDER BY creada_ms DESC').bind(mes).all()).results;
+  const l = (await env.DB.prepare('SELECT pago, ref, monto, detalle, fecha, estado, folio FROM boletas WHERE substr(fecha, 1, 7) = ? ORDER BY creada_ms DESC').bind(mes).all()).results;
   return { emitidas: l.filter(b => b.estado === 'emitida').length, total: l.filter(b => b.estado === 'emitida').reduce((t, b) => t + b.monto, 0),
-    lista: l.map(b => ({ fecha: b.fecha, ref: b.ref, monto: b.monto, detalle: b.detalle, folio: b.folio, estado: b.estado, link: b.estado === 'emitida' ? '/api/pagar?boleta=' + encodeURIComponent(String(b.pago).replace(/^webpay:/, '')) : '' })) };
-}
-/** Reintenta las boletas que fallaron (lo llama la revisión automática cada 5 min; máx. 10 intentos). */
-export async function reintentarBoletas(env) {
-  if (!env.DB || !env.SIMPLEFACTURA_TOKEN) return 0;
-  await boletaTabla(env.DB);
-  const l = (await env.DB.prepare("SELECT * FROM boletas WHERE estado != 'emitida' AND intentos < 10 ORDER BY creada_ms LIMIT 5").all()).results;
-  for (const b of l) { const r = await sfBoleta(env, b); await env.DB.prepare('UPDATE boletas SET estado = ?, folio = ?, error = ?, intentos = intentos + 1 WHERE pago = ?').bind(r.folio ? 'emitida' : 'error', r.folio || null, r.error || '', b.pago).run(); }
-  return l.length;
+    lista: l.map(b => ({ fecha: b.fecha, ref: b.ref, monto: b.monto, detalle: b.detalle, folio: b.folio, estado: b.estado, link: b.estado === 'emitida' ? '/api/pagar?boleta=' + encodeURIComponent(claveBoleta(b.pago)) : '' })) };
 }
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } });
 const fallo = m => json({ ok: false, error: m });
@@ -304,8 +368,8 @@ export async function onRequest(context) {
   const { request } = context;
   const url = new URL(request.url);
   // Vista previa (*.storm-app.pages.dev) sin llaves de Transbank: Webpay en modo prueba (datos públicos de prueba, no cobra de verdad)
-  // Vista previa también: boletas en el ambiente de pruebas de SimpleFactura, sin esperar el 1-12
-  const env = /\.storm-app\.pages\.dev$/.test(url.hostname) ? Object.assign({}, context.env, context.env.WEBPAY_CODIGO ? {} : { WEBPAY_PRUEBA: '1' }, { BOLETA_PRUEBA: '1', SF_AMBIENTE: '0' }) : context.env;
+  // Vista previa: las boletas NO se emiten con pagos de prueba (la base de datos es la misma que la real). Se prueba con ?hmprueba=1 (ambiente de pruebas de Haulmer).
+  const env = /\.storm-app\.pages\.dev$/.test(url.hostname) ? Object.assign({}, context.env, context.env.WEBPAY_CODIGO ? {} : { WEBPAY_PRUEBA: '1' }, { VISTA_PREVIA: '1' }) : context.env;
   if (!env.MP_TOKEN) return fallo('El pago en línea no está activo en este momento. Intenta de nuevo más tarde.');
 
   const origen = /(^|\.)storm-app\.pages\.dev$/.test(url.hostname) ? url.origin : 'https://app.stormsurf.cl';
@@ -330,7 +394,9 @@ export async function onRequest(context) {
     if (!ok) { console.log('webpay no aprobado', c && c.status, c && c.response_code); return /\.storm-app\.pages\.dev$/.test(url.hostname) ? Response.redirect(origen + '/pagar/?o=' + encodeURIComponent(oid) + '&flow=error&tk=' + encodeURIComponent(tok), 303) : vuelve('error'); }
     if (!p50 && AV_REF.test(ref) && env.DB) await env.DB.prepare("UPDATE verano_ordenes SET estado = 'Pagado' WHERE ref = ?").bind(ref).run().catch(() => {});
     if (!p50) await avisarExterno(env, ref, 'webpay:' + tok, c.amount, origen, tok, ['VD', 'VP'].includes(c.payment_type_code) ? 'debito' : 'credito');
-    const bo = p50 ? null : await Promise.race([emitirBoleta(env, 'webpay:' + tok, ref, c.amount, hoyChile()).catch(() => null), new Promise(r => setTimeout(() => r(null), 8000))]);
+    const pb = p50 ? null : emitirBoleta(env, 'webpay:' + tok, ref, c.amount, hoyChile(), () => datosBoleta(env, ref, o, c)).catch(() => null);
+    if (pb && context.waitUntil) context.waitUntil(pb); // si tarda más de 8 s, termina igual después de mostrar el comprobante
+    const bo = pb ? await Promise.race([pb, new Promise(r => setTimeout(() => r(null), 8000))]) : null;
     // Comprobante (lo pide Transbank): se muestra en /pagar y desde ahí sigue a la página de siempre
     const cp = new URLSearchParams({ o: oid, comprobante: '1', oc: c.buy_order || '', m: String(Math.round(Number(c.amount))), ac: c.authorization_code || '', d: (c.card_detail || {}).card_number || '',
       f: c.transaction_date || '', t: c.payment_type_code || '', n: String(c.installments_number || 0) });
@@ -352,20 +418,28 @@ export async function onRequest(context) {
     return Response.redirect(origen + '/pagar/?o=' + encodeURIComponent(oid) + '&flow=' + (pend ? 'pendiente' : 'error'), 303);
   }
 
-  // Vista previa: prueba de boleta exenta en SimpleFactura (ambiente de pruebas). /api/pagar?sfprueba=1
-  if (request.method === 'GET' && url.searchParams.get('sfprueba') && /\.storm-app\.pages\.dev$/.test(url.hostname)) {
-    if (!env.SIMPLEFACTURA_TOKEN) return json({ ok: false, error: 'Falta SIMPLEFACTURA_TOKEN' });
-    const h = { Authorization: 'Bearer ' + env.SIMPLEFACTURA_TOKEN, 'Content-Type': 'application/json' }, out = {};
-    for (const amb of [0, 1]) { try { const x = await fetch(SF_API + '/folios/consultar', { method: 'POST', headers: h, body: JSON.stringify({ credenciales: { rutEmisor: EMISOR.RUTEmisor, nombreSucursal: 'Casa Matriz' }, ambiente: amb }) }); out['folios' + amb] = x.status + ' ' + (await x.text()).slice(0, 800); } catch (e) { out['folios' + amb] = String(e); } }
-    if (url.searchParams.get('pdf')) { const pdf = await boletaPdf(env, url.searchParams.get('pdf')); return pdf ? new Response(pdf, { headers: { 'Content-Type': 'application/pdf' } }) : json({ ok: false, error: 'sin PDF' }); }
-    if (url.searchParams.get('emitir')) { const k = 'PRUEBA' + Date.now(); out.boleta = await emitirBoleta(env, 'webpay:' + k, 'PRUEBA-' + k, Number(url.searchParams.get('monto')) || 1000, hoyChile()); out.recibo = '/pagar/?comprobante=1&o=&oc=O' + k + '&m=' + (Number(url.searchParams.get('monto')) || 1000) + '&ac=123456&d=6623&t=VD&bo=' + ((out.boleta && out.boleta.folio) || '') + '&bk=' + k; }
+  // Vista previa: prueba de la boleta exenta en el ambiente de PRUEBAS de OpenFactura (llave pública, emisor Haulmer; no va al SII de Storm)
+  if (request.method === 'GET' && url.searchParams.get('hmprueba') && /\.storm-app\.pages\.dev$/.test(url.hostname)) {
+    const dev = { RUTEmisor: '76795561-8', RznSocEmisor: 'HAULMER SPA', GiroEmisor: 'VENTA AL POR MENOR EN EMPRESAS DE VENTA A DISTANCIA VÍA INTERNET', DirOrigen: 'ARTURO PRAT 527 CURICO', CmnaOrigen: 'Curicó' };
+    const ej = { medio: 'Webpay crédito', nombre: 'Carolina Pérez', correo: 'carolina@ejemplo.cl', lineas: [
+      { n: 'Academia de Verano 2027', d: 'Martina · Iniciante · Enero (1 mes)', m: 525000 },
+      { n: 'Academia de Verano 2027', d: 'Tomás · Kids · 1 semana', m: 140000 }] };
+    const r = await hmBoleta(env, { pago: 'PRUEBA' + Date.now(), ref: 'AV-261215-120000-123', fecha: hoyChile(), monto: 665000, detalle: 'Academia de Verano de surf', info: JSON.stringify(ej) }, dev);
+    if (r.pdf && url.searchParams.get('pdf')) return new Response(Uint8Array.from(atob(r.pdf), c => c.charCodeAt(0)), { headers: { 'Content-Type': 'application/pdf' } });
+    return json({ folio: r.folio, pdf: !!r.pdf, error: r.error });
+  }
+  // Vista previa: revisa (solo lectura, no emite nada) qué documentos tiene habilitados Storm en Haulmer. /api/pagar?hmestado=1
+  if (request.method === 'GET' && url.searchParams.get('hmestado') && /\.storm-app\.pages\.dev$/.test(url.hostname)) {
+    if (!env.HAULMER_KEY) return json({ ok: false, error: 'Falta HAULMER_KEY' });
+    const out = {};
+    for (const r of ['/v2/dte/organization', '/v2/dte/organization/document']) { try { const x = await fetch(HM_API + r, { headers: { apikey: env.HAULMER_KEY } }); out[r] = x.status + ' ' + (await x.text()).slice(0, 1500); } catch (e) { out[r] = String(e); } }
     return json(out);
   }
   if (request.method === 'GET' && url.searchParams.get('boleta') && env.DB) {
     await boletaTabla(env.DB);
     const b = await env.DB.prepare("SELECT * FROM boletas WHERE pago = ? AND estado = 'emitida'").bind('webpay:' + url.searchParams.get('boleta')).first();
-    const pdf = b && await boletaPdf(env, b.folio).catch(() => null);
-    if (!pdf) return html('<h1>Boleta no disponible</h1><p>Intenta de nuevo en unos minutos.</p>');
+    if (!b || !b.pdf) return html('<h1>Boleta no disponible</h1><p>Intenta de nuevo en unos minutos.</p>');
+    const pdf = Uint8Array.from(atob(b.pdf), c => c.charCodeAt(0));
     return new Response(pdf, { headers: { 'Content-Type': 'application/pdf', 'Content-Disposition': 'inline; filename="Boleta Storm ' + b.folio + '.pdf"', 'Cache-Control': 'private, no-store' } });
   }
   if (request.method === 'GET' && url.searchParams.get('comprobante') && env.DB) {
