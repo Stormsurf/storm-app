@@ -2176,7 +2176,7 @@ async function cierreAccion(env, q, d) {
     await anotar(db, q, 'caja retiro ' + id + ' queda ' + queda);
   }
   // Una sola vuelta para los 7 días (antes se calculaba el día y después de nuevo los 7 días, una consulta tras otra).
-  const [ps, ts] = await Promise.all([cobrosPanel(db, desdeC, t.fecha), tuuTarjetaDias(db, desdeC, t.fecha)]);
+  const det = {}, [ps, ts] = await Promise.all([cobrosPanel(db, desdeC, t.fecha), tuuTarjetaDias(db, desdeC, t.fecha, det)]);
   const p = ps[fecha] || { tarjeta: 0, efectivo: 0, transferencia: 0 }, tuu = ts[fecha] || 0;
   let caja = await cajaEsperada(db, fecha, false);
   if (d.op === 'cerrar') {
@@ -2195,7 +2195,9 @@ async function cierreAccion(env, q, d) {
   const cs = await cierresDe(db, desdeC, t.fecha), c = cs[fecha] || null;
   const dias = []; for (let f = t.fecha; f >= desdeC; f = sumarDias(f, -1)) { const x = ps[f] || {}; dias.push({ fecha: f, cerrado: !!cs[f], mov: !!((x.tarjeta || 0) + (x.efectivo || 0) + (x.transferencia || 0) + (ts[f] || 0)) }); }
   // si el día ya se cerró, se muestra lo que debía haber cuando se cerró (lo de después cuenta para el día siguiente)
-  return { ok: true, fecha, hoy: t.fecha, tarjeta: p.tarjeta, efectivo: p.efectivo, transferencia: p.transferencia, tuu, cierre: c, dias, caja, isidora: await esIsidora(env, q), areas: AREAS_CAJA };
+  // Isidora (17-12): si no calza, ver qué se anotó con POS y qué pasó por la máquina, cosa por cosa.
+  const anotado = (p.pos || []).map(x => ({ que: x.que, monto: x.monto })), maquina = det[fecha] || [];
+  return { ok: true, fecha, hoy: t.fecha, tarjeta: p.tarjeta, efectivo: p.efectivo, transferencia: p.transferencia, tuu, anotado, maquina, cierre: c, dias, caja, isidora: await esIsidora(env, q), areas: AREAS_CAJA };
 }
 
 // ---------- Inscribir en Verano desde la recepción (Isidora 2-12) ----------
