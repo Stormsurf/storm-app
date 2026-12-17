@@ -709,6 +709,32 @@
     pintarSueldosV();
   }
 
+  // Vista previa sin código (?demo=1&vista=plata): gastos grandes aparte de la ganancia del mes. Datos de ejemplo, no guarda nada.
+  function demoPlata(el){
+    app = el; AREA_ABIERTAS.add('a:Casa');
+    const L = (d, m) => ({detalle: d, monto: m});
+    FIN = {ok:true, demo:true, mes:'diciembre 2026', modo:'resultado', meses:['noviembre 2026','diciembre 2026'], fijos:[{detalle:'Arriendo', monto:900000, pagado:'2026-12-05'}, {detalle:'Luz y agua', monto:85000, pagado:''}], movs:[
+        {fila:9, fecha:'2026-12-07', tipo:'Gasto', area:'Casa', detalle:'Trajes nuevos (crecimiento)', monto:1133344, mes:'diciembre 2026', corr:'diciembre 2026'},
+        {fila:8, fecha:'2026-12-06', tipo:'Gasto', area:'Casa', detalle:'Tabla de Isidora rota', monto:400000, mes:'diciembre 2026', corr:'diciembre 2026'}],
+      areas:[
+        {area:'Escuela', ingresos:4411000, gastos:1980000, lineas:{ingresos:[L('Clases Panel Storm', 4411000)], gastos:[L('Pago instructores', 1850000), L('Comisión Webpay y Flow (online)', 130000)]}},
+        {area:'Rentas', ingresos:1250000, gastos:30000, lineas:{ingresos:[L('Rentas Panel y Tuu', 1250000)], gastos:[L('Comisión Tuu', 30000)]}},
+        {area:'Anual', ingresos:1450000, gastos:1100000, lineas:{ingresos:[L('Mensualidades', 1450000)], gastos:[L('Sueldos instructores', 1060000), L('Comisión Mercado Pago y Webpay', 40000)]}},
+        {area:'Surfshop', ingresos:180000, gastos:4000, lineas:{ingresos:[L('Tienda Panel y Tuu', 180000)], gastos:[L('Comisión Tuu', 4000)]}},
+        {area:'Casa', ingresos:0, gastos:2518344, lineas:{ingresos:[], gastos:[L('Gastos fijos', 985000), {detalle:'Caja chica', monto:1533344, items:[L('Trajes nuevos (crecimiento)', 1133344), L('Tabla de Isidora rota', 400000)]}]}}]};
+    FIN.ingresos = FIN.areas.reduce((t, a) => t + a.ingresos, 0); FIN.gastos = FIN.areas.reduce((t, a) => t + a.gastos, 0); FIN.balance = FIN.ingresos - FIN.gastos; // como lo manda la planilla de antes
+    ANIO = {ok:true, inicio:{fecha:'2026-11-30', banco:2930585, mp:0, total:2930585, mes:'noviembre 2026'}, fijosMes:985000, porPagar:600000, ahorroTotal:0, ahorroPct:0.1,
+      grandes:[{fila:2, detalle:'Trajes nuevos', monto:1133344, mes:'diciembre 2026', pagado:true}, {fila:3, detalle:'Certificación instructores', monto:600000, mes:'marzo 2027', pagado:false}],
+      meses:[{mes:'noviembre 2026', ingresos:0, gastos:0, balance:0, grande:0, cuenta:false, saldo:2930585, aporte:0, conFondo:0, ahorrado:0},
+        {mes:'diciembre 2026', ingresos:7291000, gastos:3632000, balance:3659000, grande:1133344, cuenta:true, saldo:2930585 + 3659000 - 1133344, aporte:0, conFondo:3659000, ahorrado:0}]};
+    ANIO.saldo = ANIO.meses[1].saldo; ANIO.libre = ANIO.saldo - ANIO.porPagar; ANIO.colchon = Math.round(ANIO.saldo / ANIO.fijosMes * 10) / 10;
+    VCAJA = {meses:[], deja:0}; ADEL = [];
+    el.innerHTML = `<div class='pn-vdemo'><p>Vista previa · no se guarda nada. Ejemplo de diciembre con los trajes como gasto grande.</p></div>
+      <h2 class='pn-fh2'>Plata · General</h2><div class='pn-fpane' data-pane='finanzas'></div><h2 class='pn-fh2'>Mi año</h2><div class='pn-fpane' data-pane='anio'></div>`;
+    pintarFinanzas(); pintarAnio0(el.querySelector("[data-pane='anio']"));
+    el.querySelectorAll("[data-pane='finanzas'] input, [data-pane='finanzas'] .pn-ntgo, [data-pane='anio'] .pn-ntgo").forEach(x => x.disabled = true);
+  }
+
   // ---------- Finanzas Storm (solo administradores) ----------
   const AREAS = ['Verano','Anual','Adultos','Escuela','Rentas','Surfshop','Casa'];
   // Isidora (12-12): gastos del Verano ordenados por sección. Primero el atajo con que se anotó ("Comida: …"), si no por palabras.
@@ -893,8 +919,25 @@
     });
     const ya = el.querySelector('[data-tuuya]'); if(ya) ya.onclick = () => { ya.textContent = 'Actualizando…'; cargarTuu(mes, true); };
   }
+  // Isidora (17-12): un gasto grande pagado no es gasto del mes: sale de la plata general de Storm. La ganancia del mes va sin él,
+  // y aparte se ven los gastos grandes pagados ese mes y cómo queda con ellos. (Programa Anual v60 lo manda separado;
+  // si la planilla todavía manda el de antes, aquí se saca de Casa Storm.)
+  const esGrandeMov = m => m && m.area === 'Casa' && !/^ingreso/i.test(m.tipo) && /\(crecimiento\)\s*$/i.test(String(m.detalle));
+  const sinCrec = t => String(t).replace(/\s*\(crecimiento\)\s*$/i, '');
+  function finGrandes(f){
+    if(f.grandes && f.grandes.items) return f;
+    const items = []; (f.areas || []).filter(a => a.area === 'Casa').forEach(a => (a.lineas && a.lineas.gastos || []).forEach(l => {
+      if(!l.items) return; const gr = l.items.filter(y => /\(crecimiento\)\s*$/i.test(String(y.detalle))); if(!gr.length) return;
+      const t = gr.reduce((s, y) => s + y.monto, 0); l.items = l.items.filter(y => !gr.includes(y)); l.monto -= t; a.gastos -= t; f.gastos -= t;
+      gr.forEach(y => items.push({detalle: sinCrec(y.detalle), monto: y.monto})); }));
+    (f.areas || []).forEach(a => { if(a.lineas) a.lineas.gastos = a.lineas.gastos.filter(l => l.monto || !l.items); });
+    const total = items.reduce((s, y) => s + y.monto, 0);
+    f.balance = (f.ingresos || 0) - (f.gastos || 0); f.grandes = {total, items}; f.conGrandes = f.balance - total;
+    return f;
+  }
   function pintarFinanzas(){
     const pane = app.querySelector("[data-pane='finanzas']"); if(!pane || !FIN) return;
+    finGrandes(FIN); FIN.conGrandes = FIN.balance - FIN.grandes.total;
     const f = FIN, max = Math.max(1, ...f.areas.map(a => Math.max(a.ingresos, a.gastos)));
     let h = `<div class='pn-card pn-fadd'><h3>Anotar</h3>
       <div class='pn-fsw'><button data-ftipo='gasto' class='${fTipo==='gasto'?'on':''}'>Gasto</button><button data-ftipo='ingreso' class='${fTipo==='ingreso'?'on':''}'>Ingreso</button></div>
@@ -911,8 +954,9 @@
     <div class='pn-stats'>
       <div class='pn-stat'><small>Ingresos ${esc(mesCorto(f.mes))}</small><b>${clp(f.ingresos)}</b></div>
       <div class='pn-stat'><small>Gastos ${esc(mesCorto(f.mes))}</small><b>${clp(f.gastos)}</b></div>
-      <div class='pn-stat pn-stat--main${f.balance<0?' pn-fneg':''}'><small>Balance del mes</small><b>${f.balance<0?'−':''}${clp(Math.abs(f.balance))}</b><em>ingresos − gastos</em></div>
+      <div class='pn-stat pn-stat--main${f.balance<0?' pn-fneg':''}'><small>Ganancia del mes</small><b>${f.balance<0?'−':''}${clp(Math.abs(f.balance))}</b><em>${f.grandes.total ? 'sin gastos grandes' : 'ingresos − gastos'}</em></div>
     </div>
+    ${f.grandes.total ? `<p class='pn-sub pn-fgr'>Aparte: gastos grandes pagados este mes −${clp(f.grandes.total)} (${f.grandes.items.map(x => esc(sinCrec(x.detalle))).join(', ')}). No se restan de la ganancia del mes: salen de la plata de Storm y se ven en Mi año.</p>` : ''}
     ${(() => {
       const L = x => { const k = x.vsec && x.items && x.items.length ? x.vsec : '', ab = k && VER_ABIERTAS.has(k);
         return `<div${k ? ` class='pn-vsec${ab?' on':''}' data-vsec='${esc(k)}' role='button' tabindex='0' aria-expanded='${ab}'` : ''}><span>${k ? `<i class='pn-vflecha'>›</i>` : ''}${esc(String(x.detalle).replace(/(\d+,\d)\d+%/, '$1%'))}</span><b>${x.txt ? esc(x.txt) : (x.neg?'−':'')+clp(x.monto)}</b></div>` + ((!k || ab) && x.items && x.items.length ? x.items.map(y => `<div class='pn-fsub2'><span>${esc(y.detalle)}</span><b>−${clp(y.monto)}</b>${y.fila ? `<button data-vdel='${y.fila}' aria-label='Borrar'>×</button>` : ''}</div>`).join('') : ''); };
@@ -938,7 +982,7 @@
     <h2 class='pn-fh2'>Gastos que vas sumando</h2>
     ${(() => { const fila = m => `<div><span>${esc(m.detalle)}${m.corr && m.corr!==m.mes ? ' · '+esc(cap(m.corr)) : ''} · ${esc(corta(m.fecha))}</span><b class='${/^ingreso/i.test(m.tipo)?'pn-fin':''}'>${/^ingreso/i.test(m.tipo)?'+':'−'}${clp(m.monto)}</b>${m.enviando ? `<i class='pn-spin' title='Guardando'></i>` : m.fila ? `<button data-fdel='${m.fila}' aria-label='Borrar'>×</button>` : ''}</div>`;
       const grupo = (titulo, lista, vacio) => { const g = lista.reduce((t,m)=>t+(/^ingreso/i.test(m.tipo)?0:m.monto),0), i = lista.reduce((t,m)=>t+(/^ingreso/i.test(m.tipo)?m.monto:0),0); const k = 'g:' + titulo; return `<div class='pn-card'>${abreH(k, titulo, g||!i ? '−' + clp(g) : '+'+clp(i))}${!AREA_ABIERTAS.has(k) ? '' : lista.length ? `<div class='pn-gmov'>${lista.map(fila).join('')}</div>` : `<p class='pn-empty'>${vacio}</p>`}</div>`; };
-      const casa = f.movs.filter(m => m.area === 'Casa'), ver = f.movs.filter(m => m.area === 'Verano'), otros = f.movs.filter(m => m.area !== 'Casa' && m.area !== 'Verano');
+      const casa = f.movs.filter(m => m.area === 'Casa' && !esGrandeMov(m)), ver = f.movs.filter(m => m.area === 'Verano'), otros = f.movs.filter(m => m.area !== 'Casa' && m.area !== 'Verano');
       return grupo('Casa Storm', casa, 'Aún no sumas gastos de Casa Storm este mes.') + `<div class='pn-card pn-ffij'>${abreH('fijos', 'Gastos fijos', f.fijos.filter(x=>x.pagado).length + ' de ' + f.fijos.length + ' pagados')}
       ${!AREA_ABIERTAS.has('fijos') ? '' : f.fijos.map(x => `<button class='pn-fij${x.pagado?' on':''}' data-fij='${esc(x.detalle)}'><i>${x.pagado?'✓':''}</i><span><b>${esc(x.detalle)}</b><small>${x.pagado?'Pagado el '+esc(corta(x.pagado)):'Por pagar'}</small></span><em>${clp(x.monto)}</em></button>`).join('') + `
       <p class='pn-sub' style='margin-top:8px'>Tócalo cuando lo pagues. Quedan por pagar ${clp(f.fijos.filter(x=>!x.pagado).reduce((t,x)=>t+x.monto,0))}. Los montos se cambian en la pestaña Fijos de la planilla.</p>`}</div>`
@@ -1087,7 +1131,7 @@
       <input inputmode='numeric' placeholder='Banco, ej: 2195000' id='pn-abanco'>
       <div class='pn-acts'><span></span><button class='pn-ntgo' id='pn-ago'>Guardar saldo</button></div></div>`;
     const grandes = `<div class='pn-card pn-fadd'><h3>Gastos grandes que vienen<span class='pn-count'>${clp(a.porPagar||0)}</span></h3>
-      <p class='pn-sub'>Trajes, certificaciones, operación renta… Anótalos antes, así sabes cuánto tienes libre. Tócalo cuando lo pagues y se anota solo como gasto.</p>
+      <p class='pn-sub'>Trajes, certificaciones, operación renta… Anótalos antes, así sabes cuánto tienes libre. Tócalo cuando lo pagues: sale de la plata de Storm, no de la ganancia del mes.</p>
       ${(a.grandes||[]).length ? (a.grandes||[]).map(g => `<div class='pn-grrow'><button class='pn-fij${g.pagado?' on':''}' data-gr='${g.fila}'><i>${g.pagado?'✓':''}</i><span><b>${esc(g.detalle)}</b><small>${esc(cap(g.mes))}${g.pagado?' · pagado':''}</small></span><em>${clp(g.monto)}</em></button>${g.fila ? `<button class='pn-grdel' data-grdel='${g.fila}' aria-label='Borrar'>×</button>` : ''}</div>`).join('') : ''}
       <input placeholder='¿Qué es? ej: trajes nuevos' id='pn-grdet'>
       <input inputmode='numeric' placeholder='Monto, ej: 900000' id='pn-grmonto'>
@@ -1107,10 +1151,20 @@
         <div><span>Storm según la app (sin adelantos)</span><b>${neg(a.saldo)}</b></div></div>
       <p class='pn-sub' style='margin-top:8px'>Partiste con ${clp(a.inicio.total)} el ${esc(corta(a.inicio.fecha))}.</p></div>` : ''}
     ${cajaH()}
+    ${(() => { // Isidora (17-12): los gastos grandes no son del mes, son de la plata que Storm ha ganado. Aquí se ven todos juntos.
+      const pg = (a.grandes || []).filter(g => g.pagado), ms = (a.meses || []).filter(m => m.cuenta), gan = ms.reduce((t, m) => t + m.balance, 0), gr = ms.reduce((t, m) => t + (m.grande || 0), 0);
+      if(!pg.length && !gr) return '';
+      const desde = ms.length ? cap(ms[0].mes).split(' ')[0].toLowerCase() : '';
+      return `<div class='pn-card'><h3>Gastos grandes<span class='pn-count'>−${clp(gr || pg.reduce((t, g) => t + g.monto, 0))}</span></h3>
+      <p class='pn-sub'>Equipo y otras inversiones (tablas, trajes…). No se restan del mes en que se pagan: salen de lo que Storm ha ganado.</p>
+      <div class='pn-gmov' style='margin-top:6px'>${pg.map(g => `<div><span>${esc(g.detalle)}<br><small>${esc(cap(g.mes))}</small></span><b>−${clp(g.monto)}</b></div>`).join('')}</div>
+      ${ms.length ? `<div class='pn-gmov' style='margin-top:10px'><div><span>Storm ganó ${desde === cap(ms[ms.length-1].mes).split(' ')[0].toLowerCase() ? 'en ' + desde : 'desde ' + desde}</span><b class='${gan<0?'':'pn-fin'}'>${neg(gan)}</b></div><div><span>Gastos grandes</span><b>−${clp(gr)}</b></div></div>
+      <div class='pn-ftot${gan - gr<0?' neg':''}'><b>Queda</b><b>${neg(gan - gr)}</b></div>` : ''}</div>`; })()}
     ${a.ganancia && +a.ganancia.anio >= 2027 ? `<div class='pn-card'><h3>Ganancia real ${esc(a.ganancia.anio)}<span class='pn-count'>${a.ganancia.meses} ${a.ganancia.meses===1?'mes':'meses'}</span></h3>
       <div class='pn-fah' style='font-size:1.6em;margin:4px 0 2px'><b class='${a.ganancia.total<0?'neg':''}'>${neg(a.ganancia.total)}</b></div>
       <p class='pn-sub'>Todo lo que entró (${clp(a.ganancia.ingresos)}) menos todo lo que salió (${clp(a.ganancia.gastos)}): comisiones, instructores, fijos y retiro de socios.</p>
-      <div class='pn-gmov' style='margin-top:8px'>${a.ganancia.areas.map(x => `<div><span>${esc(x.area)}</span><b class='${x.balance<0?'':'pn-fin'}'>${x.balance<0?'−':'+'}${clp(Math.abs(x.balance))}</b></div>`).join('')}</div></div>` : ''}
+      <div class='pn-gmov' style='margin-top:8px'>${a.ganancia.areas.map(x => `<div><span>${esc(x.area)}</span><b class='${x.balance<0?'':'pn-fin'}'>${x.balance<0?'−':'+'}${clp(Math.abs(x.balance))}</b></div>`).join('')}
+        ${a.ganancia.grandes ? `<div><span>Gastos grandes (aparte)</span><b>−${clp(a.ganancia.grandes)}</b></div><div><span><b>Con gastos grandes</b></span><b class='${a.ganancia.conGrandes<0?'':'pn-fin'}'>${neg(a.ganancia.conGrandes)}</b></div>` : ''}</div></div>` : ''}
     ${a.fondo && a.fondo.aporte ? `<div class='pn-card'><h3>Fondo de Verano</h3>
       <p class='pn-sub'>${a.fondo.desdeFebrero ? 'Lo que quedó al cerrar el verano' : 'Lo que hay hoy'} (${clp(a.fondo.base)}) se reparte en ${a.fondo.meses} ${a.fondo.meses===1?'mes':'meses'} hasta diciembre: cada mes recibe <b>${clp(a.fondo.aporte)}</b>. Si el mes queda en verde, vas bien aunque sea invierno. Si queda en rojo, ese mes gastaste más de lo que te tocaba.</p></div>` : ''}
     ${a.utilidades && a.utilidades.listo ? (() => { const u = a.utilidades; return `<div class='pn-card'><h3>Utilidades del verano</h3>
@@ -1127,7 +1181,7 @@
     <div class='pn-card'><h3>Mes a mes</h3>
       ${a.meses.map(m => `<div class='pn-farea'><div class='pn-fah'><b>${esc(cap(m.mes))}</b><span class='${val(m)<0?'neg':''}'>${neg(val(m))}</span></div>
         <div class='pn-fbar'><i class='${val(m)<0?'out':'in'}' style='width:${Math.abs(val(m))/max*100}%'></i></div>
-        <small>entró ${clp(m.ingresos)}${m.aporte?' + fondo de verano '+clp(m.aporte):''} · salió ${clp(m.gastos)} · ${m.cuenta ? 'en la cuenta ' + neg(m.saldo) : 'ya está dentro del saldo de partida'}</small></div>`).join('')}
+        <small>entró ${clp(m.ingresos)}${m.aporte?' + fondo de verano '+clp(m.aporte):''} · salió ${clp(m.gastos)}${m.grande ? ' · gasto grande aparte −' + clp(m.grande) : ''} · ${m.cuenta ? 'en la cuenta ' + neg(m.saldo) : 'ya está dentro del saldo de partida'}</small></div>`).join('')}
       ${a.fondo ? `<p class='pn-sub' style='margin-top:8px'>Enero y febrero no reciben fondo: son los meses que lo llenan.</p>` : ''}</div>
     ${(() => { // fin de mes (desde el 25) el mes que termina; los primeros 7 días, el mes que pasó
       const dia = new Date().getDate(), u = dia >= 25 ? a.meses[a.meses.length-1] : dia <= 7 ? a.meses[a.meses.length-2] : null;
@@ -1170,7 +1224,7 @@
     pane.querySelectorAll('[data-gr]').forEach(b => b.onclick = () => {
       const g = (ANIO.grandes || []).find(x => x.fila === +b.dataset.gr); if(!g || !g.fila) return;
       // Isidora (30-11): marcarlo pagado lo suma como gasto del mes: se confirma antes (un toque sin querer sumaba $1.398.315).
-      if(!g.pagado && !confirm('¿Ya pagaste ' + g.detalle + ' (' + clp(g.monto) + ')? Se suma como gasto de este mes.')) return;
+      if(!g.pagado && !confirm('¿Ya pagaste ' + g.detalle + ' (' + clp(g.monto) + ')? Sale de la plata de Storm, no de la ganancia del mes.')) return;
       anioFondo({grande:'pagar', fila: g.fila, detalle: g.detalle, monto: g.monto, pagado: !g.pagado}, 'el gasto grande'); ANIO = conCola(ANIO); pintarAnio(); // estado final (no "cambiar"): si se reintenta, no se suma dos veces
     });
     // Isidora (12-12): × para borrar un gasto grande anotado por error (toca × y luego ¿Borrar?). Si ya estaba pagado, su gasto del mes queda en Plata.
@@ -2087,6 +2141,7 @@
       },
       montar(el, a){ app = el; auth = a; load(); },
       demoAvisos: el => demoAvisos(el),
+      demoPlata: el => demoPlata(el), // vista previa sin código: gastos grandes aparte
       demoSueldos: el => demoSueldos(el), // vista previa sin código: sueldos de Verano // vista previa sin código: avisos con fotos (Verano)
       ir(x){ acad = x; try{ sessionStorage.setItem(KEY + '-acad', x); }catch(_){} if(app && app.querySelector('.pn-sw')) mostrarAcad(); },
       tab(t){ tab = t; const b = app && app.querySelector(`.pn-tab[data-tab='${t}']`); if(b) b.click(); },
