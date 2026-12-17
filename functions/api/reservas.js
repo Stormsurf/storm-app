@@ -733,10 +733,50 @@ const quienClase = r => r.nombre + ' · ' + r.personas + ' persona' + (r.persona
 async function pushNueva(env, r, a, aAdmins) {
   const ins = parseLista(r.instructores), dur = durDe(a, r);
   const cuando = diaCorto(r.fecha) + ' · ' + r.hora + ' a ' + deMin(aMin(r.hora) + dur);
-  const p = [enviarPush(env, await correosDe(env.DB, ins), 'Nueva clase particular 🏄', cuando + '\n' + quienClase(r) + (ins.length > 1 ? ' · con ' + ins.join(' y ') : ''), r.ref)];
+  const p = [encolarAviso(env.DB, r).catch(e => console.error(e))]; // al instructor le llega 10 min después (Isidora 17-12)
   if (aAdmins) p.push(enviarPush(env, a.admins, 'Nueva reserva 🏄 ' + clp(r.total), cuando + '\n' + quienClase(r) + ' · ' + ins.join(' y '), r.ref));
   p.push(correoNueva(env, r, a, aAdmins).catch(e => console.error(e)));
   await Promise.all(p);
+}
+// Isidora (17-12): si cambia el instructor justo después de que agendan, al primero no le debe llegar nada. El aviso al instructor
+// (push + correo) espera 10 minutos y sale con el instructor que tenga la clase en ese momento. Si la clase empieza en menos de 1 hora, sale al tiro.
+const AVISO_ESPERA_MIN = 10;
+async function avisoTabla(db) { await db.prepare('CREATE TABLE IF NOT EXISTS aviso_instructor (ref TEXT PRIMARY KEY, listo_ms INTEGER NOT NULL)').run(); }
+async function encolarAviso(db, r) {
+  await avisoTabla(db);
+  const pronto = msDeClase(r) - Date.now() < 60 * 60000;
+  await db.prepare('INSERT OR IGNORE INTO aviso_instructor (ref, listo_ms) VALUES (?, ?)').bind(r.ref, pronto ? 0 : Date.now() + AVISO_ESPERA_MIN * 60000).run();
+}
+/** true = el aviso al instructor de esa clase todavía no sale (se lo quita de la espera si 'quitar'). */
+async function avisoEsperando(db, ref, quitar) {
+  await avisoTabla(db);
+  const x = await db.prepare('SELECT ref FROM aviso_instructor WHERE ref = ?').bind(ref).first();
+  if (x && quitar) await db.prepare('DELETE FROM aviso_instructor WHERE ref = ?').bind(ref).run();
+  return !!x;
+}
+// Hora de la clase en ms (Chile, UTC-3 en verano; un error de 1 h no importa aquí).
+const msDeClase = r => Date.parse(r.fecha + 'T' + normHora(r.hora) + ':00-03:00') || 0;
+async function avisosPendientes(env, a) {
+  const db = env.DB; await avisoTabla(db);
+  const { results } = await db.prepare('SELECT ref FROM aviso_instructor WHERE listo_ms <= ?').bind(Date.now()).all();
+  let n = 0;
+  for (const x of results) {
+    // se borra primero: nunca sale dos veces aunque dos revisiones se crucen
+    const del = await db.prepare('DELETE FROM aviso_instructor WHERE ref = ?').bind(x.ref).run();
+    if (del.meta && del.meta.changes === 0) continue;
+    const r = await db.prepare('SELECT * FROM reservas WHERE ref = ?').bind(x.ref).first();
+    if (!r || ['cancelada', 'vencida'].includes(r.estado)) continue;
+    try { await avisarInstructores(env, r, a); n++; } catch (e) { console.error(e); }
+  }
+  return n;
+}
+async function avisarInstructores(env, r, a) {
+  const ins = parseLista(r.instructores), dur = durDe(a, r);
+  const cuando = diaCorto(r.fecha) + ' · ' + r.hora + ' a ' + deMin(aMin(r.hora) + dur), cuandoC = fechaLarga(r.fecha) + ', ' + r.hora + ' hrs';
+  const lista = (await env.DB.prepare('SELECT nombre, correo FROM instructores').all()).results.filter(i => ins.includes(i.nombre) && i.correo);
+  await Promise.all([enviarPush(env, lista.map(i => i.correo), 'Nueva clase particular 🏄', cuando + '\n' + quienClase(r) + (ins.length > 1 ? ' · con ' + ins.join(' y ') : ''), r.ref)].concat(
+    lista.map(i => enviarCorreo(env, { to: i.correo, subject: 'Nueva clase particular · ' + cuandoC,
+      body: 'Hola ' + i.nombre + ',\n\nTienes una clase particular:\n' + cuandoC + '\n' + r.personas + ' persona(s)' + edades(r) + '\nCliente: ' + r.nombre + ' · ' + r.telefono + (r.comentario ? '\nComentario: ' + r.comentario : '') + '\n\nLa ves en Agenda Storm: ' + PANEL + '\n\nEquipo Storm' }))));
 }
 /** Correo corto a Isidora por CADA clase nueva (web, pack, varias, a mano), porque la notificación de la app se pasa (Isidora 6-12). */
 async function pagoTexto(env, r) {
@@ -896,9 +936,7 @@ async function avisarReserva(env, r, a, soloCliente) {
   const p = [enIngles(r) ? enviarCorreo(env, { to: r.correo, subject: 'Your surf lesson is booked! · ' + dateLong(r.fecha) + ', ' + r.hora, html,
     body: 'Lesson booked!\n\n' + dateLong(r.fecha) + ', ' + r.hora + '\n' + r.personas + ' people · ' + a.lugar + (r.packInfo ? '\nPack: lesson ' + r.packInfo.n + ' of ' + r.packInfo.clases + (r.packInfo.quedan ? '. Book the next ones here: ' + r.packInfo.link + '&l=en' : '') : '\nTotal paid: ' + clp(r.total) + ' CLP') + (r.fichasListas ? '' : '\n\nBefore the lesson, fill in the form for each participant: ' + linkFicha(r)) + '\n\n📍 Location: ' + MAPA + '\n\n🏄 What to bring:\n' + BRING.map(t => '✅ ' + t).join('\n') + '\n\nWe provide all the equipment you need 💙\nBooking ' + r.ref }) : enviarCorreo(env, { to: r.correo, subject: '¡Tu clase de surf está reservada! · ' + cuando, html,
     body: '¡Clase reservada!\n\n' + cuando + '\n' + r.personas + ' persona(s) · ' + a.lugar + (r.packInfo ? '\nPack: clase ' + r.packInfo.n + ' de ' + r.packInfo.clases + (r.packInfo.quedan ? '. Agenda las próximas aquí: ' + r.packInfo.link : '') : '\nTotal pagado: ' + clp(r.total)) + (r.fichasListas ? '' : '\n\nAntes de la clase, llena la ficha de cada participante: ' + linkFicha(r)) + '\n\n📍 Nuestra ubicación: ' + MAPA + '\n\n🏄 ¿Qué debes traer?\n' + TRAER.map(t => '✅ ' + t).join('\n') + '\n\nNosotros te entregamos todo el equipamiento necesario 💙\nReferencia ' + r.ref })];
-  const lista = soloCliente ? { results: [] } : await env.DB.prepare('SELECT nombre, correo FROM instructores').all();
-  lista.results.filter(i => ins.includes(i.nombre) && i.correo).forEach(i => p.push(enviarCorreo(env, { to: i.correo, subject: 'Nueva clase particular · ' + cuando,
-    body: 'Hola ' + i.nombre + ',\n\nTienes una clase particular:\n' + cuando + '\n' + r.personas + ' persona(s)' + edades(r) + '\nCliente: ' + r.nombre + ' · ' + r.telefono + (r.comentario ? '\nComentario: ' + r.comentario : '') + '\n\nLa ves en Agenda Storm: ' + PANEL + '\n\nEquipo Storm' })));
+  if (!soloCliente) p.push(encolarAviso(env.DB, r)); // el correo al instructor sale 10 min después, junto con el push (avisarInstructores)
   await Promise.all(p);
 }
 async function recordatorios(env, a) {
@@ -1017,7 +1055,8 @@ async function revisionAutomatica(env, ctx) {
   const rec = await recordatorios(env, a);
   let resenas = 0; try { resenas = await pedirResenas(env, a); } catch (x) { console.error(x); }
   let resumen = 0; try { resumen = await pushResumen(env, a); } catch (x) { console.error(x); }
-  return { ok: true, revisadas: results.length, pagadas, recordatorios: rec, resenas, anual, resumen };
+  let avisos = 0; try { avisos = await avisosPendientes(env, a); } catch (x) { console.error(x); }
+  return { ok: true, revisadas: results.length, pagadas, recordatorios: rec, resenas, anual, resumen, avisos };
 }
 
 // ---------- Panel ----------
@@ -2293,12 +2332,14 @@ async function editar(env, q, d, ctx) {
   try { await db.batch(st); }
   catch (x) { if (/UNIQUE|constraint/i.test(String(x.message))) throw err(Object.keys(ay).length ? 'Ese instructor o el ayudante ya tiene otra clase a esa hora.' : 'Ese instructor ya tiene otra clase a esa hora.'); throw x; }
   await anotar(db, q, 'editar ' + r.ref + ' → ' + fecha + ' ' + hora + ' ' + ins.join(', '));
-  if (r.estado === 'pagada' || r.estado === 'revisar') {
+  if ((r.estado === 'pagada' || r.estado === 'revisar') && !(await avisoEsperando(db, r.ref))) { // si su aviso aún espera, sale después con los datos nuevos
     const antes = parseLista(r.instructores), nuevos = ins.filter(i => !antes.includes(i)), salen = antes.filter(i => !ins.includes(i));
     const cuando = diaCorto(fecha) + ' · ' + hora, movida = fecha !== r.fecha || hora !== r.hora;
     tarea(ctx, (async () => {
       if (nuevos.length) await enviarPush(env, await correosDe(db, nuevos), 'Te asignaron una clase 🏄', cuando + '\n' + quienClase(r), r.ref);
-      if (salen.length) await enviarPush(env, await correosDe(db, salen), 'Ya no tienes esta clase', diaCorto(r.fecha) + ' · ' + r.hora + '\n' + quienClase(r));
+      if (salen.length) { const cs = await correosDe(db, salen), txt = diaCorto(r.fecha) + ' · ' + r.hora + '\n' + quienClase(r);
+        await Promise.all([enviarPush(env, cs, 'Ya no tienes esta clase', txt)].concat(cs.map(c => enviarCorreo(env, { to: c, subject: 'Ya no tienes esta clase · ' + diaCorto(r.fecha) + ', ' + r.hora,
+          body: 'Hola,\n\nEsta clase particular ya no es tuya (la tomó otro instructor):\n' + txt + '\n\nEquipo Storm' })))); }
       const siguen = ins.filter(i => antes.includes(i));
       if (movida && siguen.length) await enviarPush(env, await correosDe(db, siguen), 'Clase cambiada de hora', 'Ahora: ' + cuando + '\n' + quienClase(r), r.ref);
     })());
@@ -2403,7 +2444,7 @@ async function cancelar(env, q, d, ctx) {
   const r = await db.prepare('SELECT * FROM reservas WHERE ref = ?').bind(ref).first();
   await db.batch([db.prepare('DELETE FROM bloques WHERE ref = ?').bind(ref), db.prepare("UPDATE reservas SET estado = 'cancelada', nota = TRIM(nota || ' ' || ?) WHERE ref = ?").bind(String(d.motivo || 'Cancelada en Agenda Storm'), ref)]);
   await anotar(db, q, 'cancelar ' + ref);
-  if (r && (r.estado === 'pagada' || r.estado === 'revisar') && r.fecha >= ahoraChile().fecha) tarea(ctx, (async () => enviarPush(env, await correosDe(db, parseLista(r.instructores)), 'Clase cancelada', diaCorto(r.fecha) + ' · ' + r.hora + '\n' + quienClase(r)))());
+  if (r && (r.estado === 'pagada' || r.estado === 'revisar') && r.fecha >= ahoraChile().fecha && !(await avisoEsperando(db, ref, true))) tarea(ctx, (async () => enviarPush(env, await correosDe(db, parseLista(r.instructores)), 'Clase cancelada', diaCorto(r.fecha) + ' · ' + r.hora + '\n' + quienClase(r)))());
   return panel(env, q);
 }
 async function disponible(env, q, d) {
