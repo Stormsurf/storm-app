@@ -277,7 +277,9 @@ main .pn{max-width:1440px}
   let ultimo = (() => { try{ return JSON.parse(sessionStorage.getItem('storm-ultimo') || 'null') || {}; }catch(_){ return {}; } })();
   // Verano: los instructores lo ven desde el 15 de diciembre (cuando termina la Anual) hasta fin de febrero
   const veranoVisible = () => { if(esAdmin() || esRecep()) return true; const d = new Date(), m = d.getMonth(); return m === 0 || m === 1 || (m === 11 && d.getDate() >= 15); };
-  if(!ultimo.academias) ultimo.academias = [0, 1].includes(new Date().getMonth()) ? 'verano' : 'anual';
+  // Isidora (17-12): la Academia Anual se esconde en el Panel desde el 17 de diciembre hasta fin de febrero (vuelve sola el 1 de marzo). Los datos no se tocan.
+  const anualVisible = () => { const d = new Date(), m = d.getMonth(); return !(m === 0 || m === 1 || (m === 11 && d.getDate() >= 17)); };
+  if(!ultimo.academias || (ultimo.academias === 'anual' && !anualVisible())) ultimo.academias = anualVisible() && ![0, 1].includes(new Date().getMonth()) ? 'anual' : 'verano';
   if(!ultimo.plata) ultimo.plata = 'finanzas';
 
   async function post(body){
@@ -343,7 +345,7 @@ main .pn{max-width:1440px}
       ${b('hoy', 'Hoy', I.hoy)}
       ${b('particulares', adm ? 'Clases' : 'Mis clases', I.particulares)}
       ${soloPart() ? '' : `${b('academias', 'Academias', I.anual, ' data-solo-cel')}
-      ${ac}Academias</div>${b('anual', 'Academia Anual', I.anual, ' data-solo-pc')}${veranoVisible() ? b('verano', 'Academia de Verano', I.verano, ' data-solo-pc') : ''}${adultosVisible() ? b('adultos', 'Academia de Adultos', I.adultos, ' data-solo-pc') : ''}`}
+      ${ac}Academias</div>${anualVisible() ? b('anual', 'Academia Anual', I.anual, ' data-solo-pc') : ''}${veranoVisible() ? b('verano', 'Academia de Verano', I.verano, ' data-solo-pc') : ''}${adultosVisible() ? b('adultos', 'Academia de Adultos', I.adultos, ' data-solo-pc') : ''}`}
       ${b('guia', 'Recursos', I.ficha, adm ? ' data-solo-pc' : '')}
       ${adm ? `${ac}Recepción</div>${b('rentas', 'Tienda', I.tienda)}<button class='sp-ni' data-area='notas' data-solo-pc>${I.nota}<span>Notas</span>${bAv}</button>${b('dudas', 'Responder', I.duda, ' data-solo-pc')}` : ''}
       ${adm ? b('plata', 'Plata', I.finanzas, ' data-solo-cel') : ''}
@@ -492,6 +494,7 @@ main .pn{max-width:1440px}
     if(!TIT[a] || (!esAdmin() && GRUPO[a] === 'plata')) a = 'hoy';
     if(a === 'verano' && !veranoVisible()) a = 'anual';
     if(a === 'adultos' && !adultosVisible()) a = 'anual';
+    if(a === 'anual' && !anualVisible()) a = veranoVisible() ? 'verano' : 'hoy';
     if(soloPart() && GRUPO[a] === 'academias') a = 'hoy';
     if((a === 'rentas' || a === 'notas' || a === 'dudas') && !esAdmin() && !esRecep()) a = 'hoy';
     if(esRecep() && !RECEP.includes(a)) a = 'particulares';
@@ -510,7 +513,7 @@ main .pn{max-width:1440px}
     const soloVer = esRecep(); // la recepción ve solo la Academia de Verano: sin selector Anual / Verano / Adultos
     seg.hidden = !g || soloVer; seg.dataset.g = g || '';
     if(g){
-      seg.innerHTML = SEG[g].filter(([k]) => (k !== 'verano' || veranoVisible()) && (k !== 'adultos' || adultosVisible())).map(([k, t]) => `<button class='${k === a ? 'on' : ''}' data-seg='${k}'>${t}</button>`).join('');
+      seg.innerHTML = SEG[g].filter(([k]) => (k !== 'anual' || anualVisible()) && (k !== 'verano' || veranoVisible()) && (k !== 'adultos' || adultosVisible())).map(([k, t]) => `<button class='${k === a ? 'on' : ''}' data-seg='${k}'>${t}</button>`).join('');
       seg.querySelectorAll('[data-seg]').forEach(b => b.onclick = () => { const [x, sub] = b.dataset.seg.split(':'); ir(x); if(sub) StormEscuela.ir(sub); });
     }
     if(a === 'hoy') pintarHoy();
@@ -597,16 +600,16 @@ main .pn{max-width:1440px}
     const espera = part.filter(r => r.fecha >= hoyF && (r.estado === 'pendiente' || r.medio === 'Por pagar' || falta(r)));
     // clases que ya pasaron y siguen sin pagar (para cobrarlas)
     const atras = adm ? part.filter(r => r.fecha < hoyF && (r.estado === 'pendiente' || (r.estado === 'pagada' && (r.medio === 'Por pagar' || falta(r))))).sort((a, b) => (a.fecha + a.hora) < (b.fecha + b.hora) ? -1 : 1) : [];
-    const acadHoy = P ? (P.clases || []).filter(c => c.cuando === 'Hoy') : [];
+    const acadHoy = P && anualVisible() ? (P.clases || []).filter(c => c.cuando === 'Hoy') : [];
     const aduHoy = aduDe(hoyF || (ADU && ADU.hoy) || '');
     const faltan = P && P.actual ? P.actual.faltan.reduce((t, f) => t + f.alumnos.length, 0) : 0;
     const avisos = P && P.sinGrupo ? P.sinGrupo.length + (P.revisar || []).length : 0;
     const tile = (cls, ico, n, t, s, go) => `<button class='sp-tile ${cls}' data-go='${go}'><i>${ico}</i><b>${n}</b><span>${t}</span>${s ? `<small>${s}</small>` : ''}</button>`;
     let h = `<div class='sp-tiles'>
       ${tile('', I.hoy, partHoy.length + acadHoy.filter(c => !c.cancelada).length + aduHoy.filter(c => !c.cancelada).length, 'clases hoy', partHoy.length ? partHoy.length + ' particular' + (partHoy.length === 1 ? '' : 'es') : '', 'hoy-lista')}
-      ${adm ? tile(faltan ? 'warn' : 'ok', I.pago, faltan, 'faltan por pagar', 'Academia Anual', 'anual:pagos') : ''}
+      ${adm && anualVisible() ? tile(faltan ? 'warn' : 'ok', I.pago, faltan, 'faltan por pagar', 'Academia Anual', 'anual:pagos') : ''}
       ${adm ? tile(espera.length + atras.length ? 'warn' : 'ok', I.pago, espera.length + atras.length, 'particulares sin pagar', atras.length ? atras.length + (atras.length === 1 ? ' ya pasó' : ' ya pasaron') : '', atras.length ? 'sin-pagar' : 'particulares:reservas') : ''}
-      ${adm && avisos ? tile('warn', I.grupo, avisos, 'avisos de la Anual', 'alumnos sin grupo o pagos', 'anual:avisos') : ''}
+      ${adm && avisos && anualVisible() ? tile('warn', I.grupo, avisos, 'avisos de la Anual', 'alumnos sin grupo o pagos', 'anual:avisos') : ''}
       ${equipo && StormRN.listo() ? tile(StormRN.tarde() ? 'warn' : '', I.renta, StormRN.afuera(), StormRN.afuera() === 1 ? 'renta afuera' : 'rentas afuera', StormRN.tarde() ? StormRN.tarde() + ' no ha vuelto de otro día' : 'tablas y trajes', 'rentas') : ''}
       ${(() => { const d0 = new Date(), fm = new Date(d0.getFullYear(), d0.getMonth() + 1, 0).getDate() - d0.getDate() < 3; return adm && (fm || [5, 6, 0].includes(d0.getDay())) ? tile('', I.pago, '$', fm ? 'revisar sueldos del mes' : 'revisar sueldos de la semana', 'instructores', fm ? 'sueldos' : 'particulares:pagos') : ''; })()}
     </div>`;
@@ -633,7 +636,7 @@ main .pn{max-width:1440px}
     }
     // lo que viene mañana
     const man = E ? part.filter(r => r.fecha === sumar(hoyF, 1)) : [];
-    const acadMan = P ? (P.clases || []).filter(c => c.cuando === 'Mañana') : [];
+    const acadMan = P && anualVisible() ? (P.clases || []).filter(c => c.cuando === 'Mañana') : [];
     const aduMan = hoyF ? aduDe(sumar(hoyF, 1)) : [];
     if(man.length || acadMan.length || aduMan.length){
       h += `<p class='sp-h3'>Mañana</p>` + man.map(r => `<button class='sp-line' data-go='particulares:dia'><span class='h'>${esc(r.hora)}</span><span><b>${esc(r.nombre)}</b><small>${r.personas} persona${r.personas === 1 ? '' : 's'} · ${r.instructores.map(esc).join(' y ')}</small></span><span class='tag'>Particular</span></button>`).join('')
@@ -659,7 +662,7 @@ main .pn{max-width:1440px}
   function personas(){
     const out = [], ya = {};
     const add = (n, tipo, sub, go, tel) => { const k = norm(n) + '|' + tipo; if(!n || ya[k]) return; ya[k] = 1; out.push({ n, tipo, sub, go, tel }); };
-    const E = StormEscuela.datos(), P = StormPanel.datos();
+    const E = StormEscuela.datos(), P = anualVisible() ? StormPanel.datos() : null;
     if(E) E.reservas.slice().reverse().forEach(r => add(r.nombre, 'Particular', (r.fecha >= E.hoy ? 'Próxima clase ' : 'Última clase ') + r.fecha.split('-').reverse().slice(0, 2).join('/') + ' ' + r.hora, 'particulares:reservas', r.telefono));
     if(P){
       (P.clases || []).forEach(c => (c.alumnos || []).forEach(a => add(a.nombre, 'Anual', a.grupo || '', 'anual:alumnos')));
@@ -707,7 +710,7 @@ main .pn{max-width:1440px}
   // ---------- ficha de una persona: todo lo de ella en un lugar ----------
   const clpS = n => '$' + Math.round(n || 0).toLocaleString('es-CL');
   function ficha(x){
-    const E = StormEscuela.datos(), P = StormPanel.datos(), n = norm(x.n), adm = esAdmin();
+    const E = StormEscuela.datos(), P = anualVisible() ? StormPanel.datos() : null, n = norm(x.n), adm = esAdmin();
     const mismas = E ? E.reservas.filter(r => norm(r.nombre) === n || (x.tel && wa(r.telefono) === wa(x.tel))) : [];
     const anual = [];
     if(P){
