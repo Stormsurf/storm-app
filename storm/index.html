@@ -231,7 +231,7 @@ main .pn{max-width:1440px}
 </section>
 <script src="/panel/panel.js?v=57"></script>
 <script src="/renta/hoja.js?v=7"></script>
-<script src="/storm/rentas-notas.js?v=32"></script>
+<script src="/storm/rentas-notas.js?v=33"></script>
 <script src="/storm/dudas.js?v=4"></script>
 <script src="/storm/checklist.js?v=5"></script>
 <script>
@@ -387,6 +387,8 @@ main .pn{max-width:1440px}
     if(DEMO && (/[?&]vista=avisos/.test(location.search) || (sessionStorage.getItem('storm-demo-vista') === 'avisos' && !/[?&]vista=/.test(location.search)))){ sessionStorage.setItem('storm-demo', '1'); sessionStorage.setItem('storm-demo-vista', 'avisos'); root.innerHTML = `<div class='sp-panel' style='max-width:680px;margin:0 auto;padding:18px 14px 40px'><div class='sp-pn'></div></div>`; window.StormPanel.demoAvisos(root.querySelector('.sp-pn')); return; }
     // Vista previa de los sueldos del Verano (Isidora 14-12): ?demo=1&vista=sueldos. Datos de ejemplo, no guarda nada.
     if(DEMO && (/[?&]vista=sueldos/.test(location.search) || (sessionStorage.getItem('storm-demo-vista') === 'sueldos' && !/[?&]vista=/.test(location.search)))){ sessionStorage.setItem('storm-demo', '1'); sessionStorage.setItem('storm-demo-vista', 'sueldos'); root.innerHTML = `<div class='sp-panel' style='max-width:680px;margin:0 auto;padding:18px 14px 40px'><h1 style='font-size:2.2rem;margin:0 0 10px'>Sueldos · Academia de Verano</h1><div class='sp-pn'></div></div>`; window.StormPanel.demoSueldos(root.querySelector('.sp-pn')); return; }
+    // Vista previa de responder una nota (Isidora 17-12): ?demo=1&vista=notas. Datos de ejemplo, no guarda nada.
+    if(DEMO && /[?&]vista=notas/.test(location.search)){ sessionStorage.setItem('storm-demo', '1'); root.innerHTML = `<div style='max-width:620px;margin:0 auto;padding:18px 14px 40px'><h1 style='font-size:2.2rem;margin:0 0 10px'>Notas · vista previa</h1><div data-a='notas'></div></div>`; StormRN.demoNotas(root.querySelector('[data-a="notas"]')); return; }
     if(DEMO && /[?&]vista=/.test(location.search)) sessionStorage.removeItem('storm-demo-vista');
     if(DEMO){ sessionStorage.setItem('storm-demo', '1'); root.innerHTML = `<div style='max-width:760px;margin:0 auto;padding:18px 14px 40px'><div data-a='dudas'></div></div>`; StormDudas.montar(root.querySelector('[data-a="dudas"]'), {email:'vista-previa', demo:'1'}); StormDudas.abrir(); return; }
     if(!auth) return login();
