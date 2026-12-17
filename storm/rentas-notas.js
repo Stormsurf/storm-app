@@ -949,6 +949,19 @@
         <input id='rn-rn' class='rn-in' maxlength='200' placeholder='Nota (opcional) ej: depósito en el banco'>
         <p style='font-size:1.2rem;color:#8a8986;margin:8px 2px 0'>La caja sigue desde ese monto. Las recepcionistas reciben el aviso en Notas.</p>
         <div class='rn-acc'><button class='rn-lk' data-cjv>Volver</button><button class='rn-vol' data-cjr>Guardar</button></div><p class='rn-err' id='rn-cjerr'></p></div>` : '';
+    // Isidora (17-12): cuando no calza, se ve cosa por cosa lo anotado con POS y lo que pasó por la máquina. Lo que calza se junta solo.
+    const posDet = ok => {
+      const an = (c.anotado || []).map(x => Object.assign({}, x)), mq = (c.maquina || []).map(x => Object.assign({}, x));
+      if (!an.length && !mq.length) return '';
+      mq.forEach(m => { const a = an.find(x => !x.par && x.monto === m.monto); if (a) { a.par = m.par = 1; } });
+      mq.filter(m => !m.par).forEach(m => { const l = an.filter(x => !x.par); for (let i = 0; i < l.length && !m.par; i++) for (let j = i + 1; j < l.length; j++) if (l[i].monto + l[j].monto === m.monto) { l[i].par = l[j].par = m.par = 1; break; } });
+      const sA = an.filter(x => !x.par), sM = mq.filter(x => !x.par), nOk = an.length - sA.length;
+      const fila = (t, sub, m) => `<div><span>${t}${sub ? `<small>${sub}</small>` : ''}</span><b>${clp(m)}</b></div>`;
+      const h = (sA.length ? `<p style='font-size:1.25rem;font-weight:700;margin:10px 2px 0'>Anotado con POS que no está en la máquina</p><div class='rn-ci rn-cjl'>${sA.map(x => fila(esc(x.que), '¿Se cobró con POS? Si pagó online, en efectivo o por transferencia, cámbialo en la app.', x.monto)).join('')}</div>` : '')
+        + (sM.length ? `<p style='font-size:1.25rem;font-weight:700;margin:10px 2px 0'>Pasó por la máquina y no está anotado con POS</p><div class='rn-ci rn-cjl'>${sM.map(x => fila(esc(x.que), (x.hora ? esc(x.hora) + ' · ' : '') + 'Anótalo en la app con POS.', x.monto)).join('')}</div>` : '')
+        + (nOk ? `<details style='margin-top:8px'><summary style='font-size:1.25rem;color:#6d6c68;cursor:pointer'>✓ ${nOk === 1 ? '1 cosa calza' : nOk + ' cosas calzan'} con la máquina</summary><div class='rn-ci rn-cjl'>${an.filter(x => x.par).map(x => fila(esc(x.que), '', x.monto)).join('')}</div></details>` : '');
+      return ok ? (nOk ? `<details style='margin-top:8px'><summary style='font-size:1.25rem;color:#6d6c68;cursor:pointer'>Ver qué se anotó con POS</summary><div class='rn-ci rn-cjl'>${an.map(x => fila(esc(x.que), '', x.monto)).join('')}</div></details>` : '') : h;
+    };
     const pinta = () => {
       const tOk = c.tuu === c.tarjeta, ci = c.cierre, esHoy = c.fecha === c.hoy, ese = esHoy ? 'hoy' : 'ese día';
       if (contado == null && ci && ci.total) contado = ci.contado;
@@ -959,6 +972,7 @@
         <div class='rn-ci'><div><span>Anotado en el Panel</span><b>${clp(c.tarjeta)}</b></div><div><span>Máquina Tuu</span><b>${clp(c.tuu)}</b></div>
           <div><span>${tOk ? 'Calza' : c.tuu > c.tarjeta ? 'Falta anotar en el Panel' : 'Anotado de más (¿se cobró?)'}</span><b class='${tOk ? 'rn-ok' : 'rn-mal'}'>${tOk ? '✓' : clp(Math.abs(c.tuu - c.tarjeta))}</b></div></div>
         <p style='font-size:1.2rem;color:#8a8986;margin:6px 2px 0'>La máquina se lee cada 15 minutos: si recién cobraste, espera un poco.</p>
+        ${posDet(tOk)}
         <p class='rn-q'>Efectivo en la caja</p>
         ${cajaH()}
         ${modo ? formH() : `<div class='rn-cjb'><button class='rn-hj' data-cjm='gasto'>Sacar de la caja chica</button>${c.isidora && esHoy ? `<button class='rn-hj' data-cjm='retiro'>Retiro (solo Isidora)</button>` : ''}</div>`}
