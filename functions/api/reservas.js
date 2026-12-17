@@ -1624,7 +1624,8 @@ async function tiendaAccion(env, q, d) {
   return Object.assign({ ok: true, hoy: t.fecha, rentas: await rentasLista(env), nuevas, hoja: HOJA_RENTA, finanzas }, await tiendaLista(env, q));
 }
 // Un aviso "para Isidora" lo ven solo los administradores y la persona que lo escribió (no la otra recepcionista).
-const notaVisible = (x, q) => x.para !== 'isidora' || q.rol === 'admin' || (!!x.por_email && x.por_email === q.email);
+const notaVisible = (x, q) => x.para === 'mio' ? q.rol === 'admin' : (x.para !== 'isidora' || q.rol === 'admin' || (!!x.por_email && x.por_email === q.email));
+// Isidora (17-12): "Pendientes míos" = notas de ella para ella (tipo y para 'mio'). Solo las ven los administradores; sin avisos push.
 // mia: la escribió esta persona (no sale como nota nueva). La recepción comparte correo: lo que escribe una, la otra lo ve como nuevo.
 async function notasLista(env, q) {
   const desde = Date.now() - 30 * 86400000;
@@ -1638,6 +1639,11 @@ async function notasAccion(env, q, d, ctx) {
   const t = ahoraChile(), op = d.op || 'ver', yo = op === 'ver' ? '' : await quienNombre(env, q.email);
   if (op === 'nueva') {
     const texto = String(d.texto || '').trim().slice(0, 2000); if (texto.length < 2) throw err('Escribe la nota.');
+    if (d.tipo === 'mio') {
+      if (q.rol !== 'admin') throw err('Solo Isidora tiene pendientes propios.');
+      await db.prepare("INSERT INTO notas (id, creada_ms, por, tipo, texto, importante, para, por_email) VALUES (?, ?, ?, 'mio', ?, 0, 'mio', ?)").bind(nuevoId('N', t), Date.now(), yo, texto, q.email).run();
+      return { ok: true, hoy: t.fecha, admin: true, notas: await notasLista(env, q) };
+    }
     const tipo = d.tipo === 'info' ? 'info' : 'aviso';
     // La recepción elige a quién avisa (obligatorio); lo que escribe Isidora va a las recepcionistas. "Para saber" es para todos.
     const para = tipo === 'aviso' && q.rol !== 'admin' ? (d.para === 'isidora' ? 'isidora' : d.para === 'equipo' ? 'equipo' : '') : 'equipo';
