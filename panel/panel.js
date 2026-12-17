@@ -726,7 +726,7 @@
     ANIO = {ok:true, inicio:{fecha:'2026-11-30', banco:2930585, mp:0, total:2930585, mes:'noviembre 2026'}, fijosMes:985000, porPagar:600000, ahorroTotal:0, ahorroPct:0.1,
       grandes:[{fila:2, detalle:'Trajes nuevos', monto:1133344, mes:'diciembre 2026', pagado:true}, {fila:3, detalle:'Certificación instructores', monto:600000, mes:'marzo 2027', pagado:false}],
       meses:[{mes:'noviembre 2026', ingresos:0, gastos:0, balance:0, grande:0, cuenta:false, saldo:2930585, aporte:0, conFondo:0, ahorrado:0},
-        {mes:'diciembre 2026', ingresos:7291000, gastos:3632000, balance:3659000, grande:1133344, cuenta:true, saldo:2930585 + 3659000 - 1133344, aporte:0, conFondo:3659000, ahorrado:0}]};
+        {mes:'diciembre 2026', ingresos:7291000, gastos:4499000, balance:2792000, grande:1133344, cuenta:true, saldo:2930585 + 2792000 - 1133344, aporte:0, conFondo:2792000, ahorrado:0}]};
     ANIO.saldo = ANIO.meses[1].saldo; ANIO.libre = ANIO.saldo - ANIO.porPagar; ANIO.colchon = Math.round(ANIO.saldo / ANIO.fijosMes * 10) / 10;
     VCAJA = {meses:[], deja:0}; ADEL = [];
     el.innerHTML = `<div class='pn-vdemo'><p>Vista previa · no se guarda nada. Ejemplo de diciembre con los trajes como gasto grande.</p></div>
