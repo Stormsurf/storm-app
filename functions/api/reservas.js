@@ -1372,6 +1372,8 @@ async function rnTablas(db) {
   // Isidora (3-12): cada aviso va a "recepcionistas" (lo ve todo el equipo) o "isidora" (solo los administradores y quien lo escribió).
   try { await db.prepare("ALTER TABLE notas ADD COLUMN para TEXT NOT NULL DEFAULT 'equipo'").run(); } catch (_) {}
   try { await db.prepare("ALTER TABLE notas ADD COLUMN por_email TEXT NOT NULL DEFAULT ''").run(); } catch (_) {}
+  // Isidora (17-12): responder a un aviso sin hacer una nota nueva. Lista de { ms, por, email, texto }.
+  try { await db.prepare("ALTER TABLE notas ADD COLUMN respuestas TEXT NOT NULL DEFAULT '[]'").run(); } catch (_) {}
   const n = await db.prepare('SELECT COUNT(*) n FROM productos').first();
   if (!n.n) await db.batch(PRODUCTOS_BASE.map((x, i) => db.prepare('INSERT INTO productos (id, nombre, precio, orden) VALUES (?, ?, ?, ?)').bind('P' + (i + 1), x[0], x[1], i)));
 }
@@ -1629,11 +1631,13 @@ async function tiendaAccion(env, q, d) {
 const notaVisible = (x, q) => x.para === 'mio' ? q.rol === 'admin' : (x.para !== 'isidora' || q.rol === 'admin' || (!!x.por_email && x.por_email === q.email));
 // Isidora (17-12): "Pendientes míos" = notas de ella para ella (tipo y para 'mio'). Solo las ven los administradores; sin avisos push.
 // mia: la escribió esta persona (no sale como nota nueva). La recepción comparte correo: lo que escribe una, la otra lo ve como nuevo.
+const respuestasDe = x => { try { const v = JSON.parse(x.respuestas || '[]'); return Array.isArray(v) ? v : []; } catch (_) { return []; } };
 async function notasLista(env, q) {
   const desde = Date.now() - 30 * 86400000;
   const r = (await env.DB.prepare("SELECT * FROM notas WHERE estado = 'activa' AND (lista_ms = 0 OR lista_ms > ?) ORDER BY importante DESC, creada_ms DESC LIMIT 300").bind(desde).all()).results;
   const admins = q.rol === 'admin' ? ((await ajustes(env.DB)).admins || []).map(norm) : []; // Isidora 14-12: lo que escribe ella (con cualquiera de sus correos) no le sale como nota nueva
-  return r.filter(x => notaVisible(x, q)).map(x => ({ id: x.id, ms: x.creada_ms, mia: q.rol !== 'recepcion' && !!x.por_email && (x.por_email === q.email || (q.rol === 'admin' && admins.includes(x.por_email))), fecha: ahoraChile(x.creada_ms).fecha, hora: ahoraChile(x.creada_ms).hora, por: x.por, tipo: x.tipo, texto: x.texto, importante: !!x.importante, lista: !!x.lista_ms, listaPor: x.lista_por, listaFecha: x.lista_ms ? ahoraChile(x.lista_ms).fecha : '', paraIsidora: x.para === 'isidora' }));
+  const esMio = e => q.rol !== 'recepcion' && !!e && (e === q.email || (q.rol === 'admin' && admins.includes(e)));
+  return r.filter(x => notaVisible(x, q)).map(x => ({ id: x.id, ms: x.creada_ms, mia: esMio(x.por_email), respuestas: respuestasDe(x).map(y => ({ ms: y.ms, fecha: ahoraChile(y.ms).fecha, hora: ahoraChile(y.ms).hora, por: y.por, texto: y.texto, mia: esMio(y.email) })), fecha: ahoraChile(x.creada_ms).fecha, hora: ahoraChile(x.creada_ms).hora, por: x.por, tipo: x.tipo, texto: x.texto, importante: !!x.importante, lista: !!x.lista_ms, listaPor: x.lista_por, listaFecha: x.lista_ms ? ahoraChile(x.lista_ms).fecha : '', paraIsidora: x.para === 'isidora' }));
 }
 async function notasAccion(env, q, d, ctx) {
   if (!['admin', 'recepcion'].includes(q.rol)) throw err('Solo la recepción y los administradores ven las notas.');
@@ -1665,6 +1669,18 @@ async function notasAccion(env, q, d, ctx) {
     else if (op === 'importante') await db.prepare('UPDATE notas SET importante = ? WHERE id = ?').bind(d.importante ? 1 : 0, x.id).run();
     else if (op === 'editar') { const texto = String(d.texto || '').trim().slice(0, 2000); if (texto.length < 2) throw err('Escribe la nota.'); await db.prepare('UPDATE notas SET texto = ? WHERE id = ?').bind(texto, x.id).run(); }
     else if (op === 'borrar') await db.prepare("UPDATE notas SET estado = 'borrada' WHERE id = ?").bind(x.id).run();
+    else if (op === 'responder') {
+      // Isidora (17-12): la respuesta queda dentro del aviso. Si estaba listo, vuelve a abrirse para que se vea.
+      if (x.tipo !== 'aviso') throw err('Solo se responden los avisos.');
+      const texto = String(d.texto || '').trim().slice(0, 2000); if (texto.length < 1) throw err('Escribe la respuesta.');
+      const rs = respuestasDe(x).concat([{ ms: Date.now(), por: yo, email: q.email, texto }]).slice(-50);
+      await db.prepare("UPDATE notas SET respuestas = ?, lista_ms = 0, lista_por = '' WHERE id = ?").bind(JSON.stringify(rs), x.id).run();
+      // Aviso al tiro a la otra parte: si responde Isidora, a la recepción (o a quien la escribió si era "Solo Isidora"); si responde la recepción, a los administradores.
+      const a = await ajustes(db), aQuien = (q.rol === 'admin' ? (x.para === 'isidora' ? [x.por_email] : a.recepcion || []) : a.admins || []).map(norm).filter(e => e && e !== q.email);
+      const tit = 'Respuesta a tu nota 💬' + (yo ? ' · ' + yo : ''), cuerpo = texto.length > 160 ? texto.slice(0, 157) + '…' : texto;
+      const p = enviarPush(env, aQuien, tit, cuerpo, '', PANEL.replace(/agenda\/$/, 'storm/') + '?area=notas').catch(e => console.error(e));
+      if (ctx && ctx.waitUntil) ctx.waitUntil(p); else await p;
+    }
     else throw err('Acción desconocida');
     await anotar(db, q, 'nota ' + x.id + ' ' + op);
   }
@@ -2176,7 +2192,7 @@ async function cierreAccion(env, q, d) {
     await anotar(db, q, 'caja retiro ' + id + ' queda ' + queda);
   }
   // Una sola vuelta para los 7 días (antes se calculaba el día y después de nuevo los 7 días, una consulta tras otra).
-  const [ps, ts] = await Promise.all([cobrosPanel(db, desdeC, t.fecha), tuuTarjetaDias(db, desdeC, t.fecha)]);
+  const det = {}, [ps, ts] = await Promise.all([cobrosPanel(db, desdeC, t.fecha), tuuTarjetaDias(db, desdeC, t.fecha, det)]);
   const p = ps[fecha] || { tarjeta: 0, efectivo: 0, transferencia: 0 }, tuu = ts[fecha] || 0;
   let caja = await cajaEsperada(db, fecha, false);
   if (d.op === 'cerrar') {
@@ -2195,7 +2211,9 @@ async function cierreAccion(env, q, d) {
   const cs = await cierresDe(db, desdeC, t.fecha), c = cs[fecha] || null;
   const dias = []; for (let f = t.fecha; f >= desdeC; f = sumarDias(f, -1)) { const x = ps[f] || {}; dias.push({ fecha: f, cerrado: !!cs[f], mov: !!((x.tarjeta || 0) + (x.efectivo || 0) + (x.transferencia || 0) + (ts[f] || 0)) }); }
   // si el día ya se cerró, se muestra lo que debía haber cuando se cerró (lo de después cuenta para el día siguiente)
-  return { ok: true, fecha, hoy: t.fecha, tarjeta: p.tarjeta, efectivo: p.efectivo, transferencia: p.transferencia, tuu, cierre: c, dias, caja, isidora: await esIsidora(env, q), areas: AREAS_CAJA };
+  // Isidora (17-12): si no calza, ver qué se anotó con POS y qué pasó por la máquina, cosa por cosa.
+  const anotado = (p.pos || []).map(x => ({ que: x.que, monto: x.monto })), maquina = det[fecha] || [];
+  return { ok: true, fecha, hoy: t.fecha, tarjeta: p.tarjeta, efectivo: p.efectivo, transferencia: p.transferencia, tuu, anotado, maquina, cierre: c, dias, caja, isidora: await esIsidora(env, q), areas: AREAS_CAJA };
 }
 
 // ---------- Inscribir en Verano desde la recepción (Isidora 2-12) ----------

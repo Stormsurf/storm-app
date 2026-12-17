@@ -566,6 +566,7 @@
     if (modo === 'mover') return `<div class='es-caja es-ed'><div class='es-2'><label><span class='es-lb'>Nuevo día</span><input class='es-in' type='date' id='es-mf' value='${r.fecha}'></label>
         <label><span class='es-lb'>Nueva hora</span><select class='es-in' id='es-mh'>${horasMano().map(x => `<option value='${x}'${x === r.hora ? ' selected' : ''}>${x}</option>`).join('')}</select></label></div>
         <p class='es-edp'>Se mantiene el mismo instructor. Después avísale al cliente por WhatsApp.</p>${pie('mover', 'Mover clase')}</div>`;
+    // Isidora (17-12): una clase pagada online (Webpay) se editaba y quedaba como POS (la lista no tenía Webpay). Ahora su forma de pago se mantiene.
     if (modo === 'datos') {
       const dur = r.duracion || E.duracion, v = Object.values(r.pagos || {}), uno = v.length && v.every(x => x === v[0]) ? v[0] : '';
       return `<div class='es-caja es-ed es-datos'>
@@ -578,7 +579,7 @@
         ${r.pack ? `<p class='es-edp'>Esta clase se pagó con su pack. Si no va, cancélala y la clase vuelve al pack.</p>` : ''}${r.pack && !esGift(r.pack) ? `
         <label><span class='es-lb'>Cobro extra por personas sumadas</span><input class='es-in' name='total' inputmode='numeric' value='${r.total || 0}'></label>
         <p class='es-edp es-dif' hidden></p>` : ''}${r.pack ? '' : `
-        <div class='es-2'><label><span class='es-lb'>¿Cómo pagó?</span><select class='es-in' name='medio'>${MEDIOS.map(([x, t]) => `<option value='${x}'${x === r.medio ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
+        <div class='es-2'><label><span class='es-lb'>¿Cómo pagó?</span><select class='es-in' name='medio'>${(MEDIOS.some(m => m[0] === r.medio) || !r.medio ? MEDIOS : [[r.medio, /^(Webpay|Flow)/.test(r.medio) ? 'Online (' + r.medio + ')' : r.medio]].concat(MEDIOS)).map(([x, t]) => `<option value='${x}'${x === r.medio ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
           <label><span class='es-lb'>Total</span><input class='es-in' name='total' inputmode='numeric' value='${r.total || 0}'></label></div>
         <p class='es-edp es-dif' hidden></p>
         `}

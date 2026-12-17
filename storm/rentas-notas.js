@@ -127,6 +127,11 @@
   .rn-n .rn-acc{margin-top:10px;flex-wrap:wrap}
   .rn-n .rn-vol{flex:none;padding:10px 18px;font-size:1.4rem}
   .rn-ed{width:100%}
+  .rn-rs{margin-top:10px;border-left:2px solid #e4e1db;padding-left:12px}
+  .rn-r{margin-top:8px}.rn-r:first-child{margin-top:0}
+  .rn-r p{font-size:1.45rem}.rn-r small{margin-top:3px}
+  .rn-n.lista .rn-r p{text-decoration:none}
+  .rn-rf{margin-top:10px}.rn-rf textarea{margin-top:0;min-height:70px}
   /* tienda y cierre (23-11) */
   .rn-2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
   .rn-go.sec{background:#fff;color:#0f6e74;border:2px solid #0f6e74}
@@ -226,7 +231,9 @@
   `;
   let auth = null, R = null, N = null, cargando = null, alCambiar = () => {}, elR = null, elN = null, tabN = 'aviso', verListas = false, verDev = false, nueva = null, CL = [];
 
+  let demoPost = null; // vista previa (?demo=1&vista=notas): datos de ejemplo, no guarda nada
   async function post(body) {
+    if (demoPost) return demoPost(body);
     const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({}, auth, body)) });
     let d; try { d = await r.json(); } catch (_) { throw new Error('No se pudo conectar. Intenta de nuevo.'); }
     if (!d.ok) throw new Error(d.error || 'Error');
@@ -264,11 +271,14 @@
   const VKEY = 'storm-notas-vistas';
   const vistasLeer = () => { try { const v = JSON.parse(localStorage.getItem(VKEY) || 'null'); return v && v.email === auth.email ? v.ids : null; } catch (_) { return null; } };
   const vistasGuardar = ids => { try { localStorage.setItem(VKEY, JSON.stringify({ email: auth.email, ids: ids.slice(-400) })); } catch (_) {} };
-  const porVer = () => N ? N.notas.filter(x => !x.mia && !x.lista) : [];
+  // Isidora (17-12): una respuesta de otra persona también sale como nueva (cuenta por nota + número de respuestas).
+  const ultR = x => (x.respuestas || []).length ? x.respuestas[x.respuestas.length - 1] : null;
+  const vkey = x => (x.respuestas || []).length ? x.id + '#' + x.respuestas.length : x.id;
+  const porVer = () => N ? N.notas.filter(x => !x.lista && (ultR(x) ? !ultR(x).mia : !x.mia)) : [];
   const TIT0 = document.title;
   function marcarVistas() {
     if (!N || !auth) return;
-    const v = vistasLeer() || []; vistasGuardar(v.concat(porVer().map(x => x.id).filter(id => !v.includes(id))));
+    const v = vistasLeer() || []; vistasGuardar(v.concat(porVer().map(vkey).filter(id => !v.includes(id))));
     const b = document.querySelector('.rn-nueva'); if (b) b.remove(); document.title = TIT0;
   }
   const enNotas = () => !!(elN && !elN.hidden && elN.closest('[hidden]') === null && !document.hidden);
@@ -276,14 +286,14 @@
     if (!N || !auth) return;
     const v = vistasLeer(); if (!v) return marcarVistas();
     if (enNotas()) return marcarVistas();
-    const nuevas = porVer().filter(x => !v.includes(x.id)), viejo = document.querySelector('.rn-nueva');
+    const nuevas = porVer().filter(x => !v.includes(vkey(x))), viejo = document.querySelector('.rn-nueva');
     document.title = nuevas.length ? '(' + nuevas.length + ') ' + TIT0 : TIT0;
     if (!nuevas.length) { if (viejo) viejo.remove(); return; }
-    const x = nuevas[0], imp = nuevas.some(n => n.importante), firma = nuevas.map(n => n.id).join();
+    const x = nuevas[0], imp = nuevas.some(n => n.importante), firma = nuevas.map(vkey).join(), xr = ultR(x);
     if (viejo && viejo.dataset.f === firma) return;
     if (!viejo && navigator.vibrate) try { navigator.vibrate([120, 60, 120]); } catch (_) {}
     const w = viejo || document.createElement('div'); w.className = 'rn-nueva' + (imp ? ' imp' : ''); w.dataset.f = firma;
-    w.innerHTML = `<button class='rn-nv' data-ver><b>${imp ? ICO.alerta : '📌'} ${nuevas.length === 1 ? (imp ? 'Nota importante' : 'Nota nueva') : nuevas.length + ' notas nuevas'}${x.por ? ' · ' + esc(x.por) : ''}</b><span>${esc(x.texto.length > 140 ? x.texto.slice(0, 137) + '…' : x.texto)}</span></button><button class='rn-nx' aria-label='Cerrar'>✕</button>`;
+    w.innerHTML = `<button class='rn-nv' data-ver><b>${imp ? ICO.alerta : '📌'} ${nuevas.length === 1 ? (xr ? 'Respuesta a una nota' : imp ? 'Nota importante' : 'Nota nueva') : nuevas.length + ' notas nuevas'}${(xr ? xr.por : x.por) ? ' · ' + esc(xr ? xr.por : x.por) : ''}</b><span>${esc((t => t.length > 140 ? t.slice(0, 137) + '…' : t)(xr ? xr.texto : x.texto))}</span></button><button class='rn-nx' aria-label='Cerrar'>✕</button>`;
     w.querySelector('[data-ver]').onclick = () => { w.remove(); window.dispatchEvent(new CustomEvent('storm-ir', { detail: 'notas' })); };
     w.querySelector('.rn-nx').onclick = () => w.remove(); // se cierra, pero vuelve a salir si llega otra
     if (!viejo) document.body.appendChild(w);
@@ -939,6 +949,19 @@
         <input id='rn-rn' class='rn-in' maxlength='200' placeholder='Nota (opcional) ej: depósito en el banco'>
         <p style='font-size:1.2rem;color:#8a8986;margin:8px 2px 0'>La caja sigue desde ese monto. Las recepcionistas reciben el aviso en Notas.</p>
         <div class='rn-acc'><button class='rn-lk' data-cjv>Volver</button><button class='rn-vol' data-cjr>Guardar</button></div><p class='rn-err' id='rn-cjerr'></p></div>` : '';
+    // Isidora (17-12): cuando no calza, se ve cosa por cosa lo anotado con POS y lo que pasó por la máquina. Lo que calza se junta solo.
+    const posDet = ok => {
+      const an = (c.anotado || []).map(x => Object.assign({}, x)), mq = (c.maquina || []).map(x => Object.assign({}, x));
+      if (!an.length && !mq.length) return '';
+      mq.forEach(m => { const a = an.find(x => !x.par && x.monto === m.monto); if (a) { a.par = m.par = 1; } });
+      mq.filter(m => !m.par).forEach(m => { const l = an.filter(x => !x.par); for (let i = 0; i < l.length && !m.par; i++) for (let j = i + 1; j < l.length; j++) if (l[i].monto + l[j].monto === m.monto) { l[i].par = l[j].par = m.par = 1; break; } });
+      const sA = an.filter(x => !x.par), sM = mq.filter(x => !x.par), nOk = an.length - sA.length;
+      const fila = (t, sub, m) => `<div><span>${t}${sub ? `<small>${sub}</small>` : ''}</span><b>${clp(m)}</b></div>`;
+      const h = (sA.length ? `<p style='font-size:1.25rem;font-weight:700;margin:10px 2px 0'>Anotado con POS que no está en la máquina</p><div class='rn-ci rn-cjl'>${sA.map(x => fila(esc(x.que), '¿Se cobró con POS? Si pagó online, en efectivo o por transferencia, cámbialo en la app.', x.monto)).join('')}</div>` : '')
+        + (sM.length ? `<p style='font-size:1.25rem;font-weight:700;margin:10px 2px 0'>Pasó por la máquina y no está anotado con POS</p><div class='rn-ci rn-cjl'>${sM.map(x => fila(esc(x.que), (x.hora ? esc(x.hora) + ' · ' : '') + 'Anótalo en la app con POS.', x.monto)).join('')}</div>` : '')
+        + (nOk ? `<details style='margin-top:8px'><summary style='font-size:1.25rem;color:#6d6c68;cursor:pointer'>✓ ${nOk === 1 ? '1 cosa calza' : nOk + ' cosas calzan'} con la máquina</summary><div class='rn-ci rn-cjl'>${an.filter(x => x.par).map(x => fila(esc(x.que), '', x.monto)).join('')}</div></details>` : '');
+      return ok ? (nOk ? `<details style='margin-top:8px'><summary style='font-size:1.25rem;color:#6d6c68;cursor:pointer'>Ver qué se anotó con POS</summary><div class='rn-ci rn-cjl'>${an.map(x => fila(esc(x.que), '', x.monto)).join('')}</div></details>` : '') : h;
+    };
     const pinta = () => {
       const tOk = c.tuu === c.tarjeta, ci = c.cierre, esHoy = c.fecha === c.hoy, ese = esHoy ? 'hoy' : 'ese día';
       if (contado == null && ci && ci.total) contado = ci.contado;
@@ -949,6 +972,7 @@
         <div class='rn-ci'><div><span>Anotado en el Panel</span><b>${clp(c.tarjeta)}</b></div><div><span>Máquina Tuu</span><b>${clp(c.tuu)}</b></div>
           <div><span>${tOk ? 'Calza' : c.tuu > c.tarjeta ? 'Falta anotar en el Panel' : 'Anotado de más (¿se cobró?)'}</span><b class='${tOk ? 'rn-ok' : 'rn-mal'}'>${tOk ? '✓' : clp(Math.abs(c.tuu - c.tarjeta))}</b></div></div>
         <p style='font-size:1.2rem;color:#8a8986;margin:6px 2px 0'>La máquina se lee cada 15 minutos: si recién cobraste, espera un poco.</p>
+        ${posDet(tOk)}
         <p class='rn-q'>Efectivo en la caja</p>
         ${cajaH()}
         ${modo ? formH() : `<div class='rn-cjb'><button class='rn-hj' data-cjm='gasto'>Sacar de la caja chica</button>${c.isidora && esHoy ? `<button class='rn-hj' data-cjm='retiro'>Retiro (solo Isidora)</button>` : ''}</div>`}
@@ -989,7 +1013,9 @@
     return `<div class='rn-n${x.importante && !x.lista ? ' imp' : ''}${x.lista ? ' lista' : ''}${info ? ' info' : ''}' data-n='${esc(x.id)}'>
       ${x.importante && !x.lista ? `<span class='rn-it'>${ICO.alerta}Importante</span>` : ''}${x.paraIsidora ? `<span class='rn-pi'>${ICO.candado}Solo Isidora</span>` : ''}
       <p>${esc(x.texto)}</p><small>${esc(x.por || 'Storm')} · ${cuando(x)}${x.lista ? ' · lista' + (x.listaPor ? ' (' + esc(x.listaPor) + ')' : '') : ''}</small>
+      ${(x.respuestas || []).length ? `<div class='rn-rs'>${x.respuestas.map(r => `<div class='rn-r'><p>${esc(r.texto)}</p><small>${esc(r.por || 'Storm')} · ${cuando(r)}</small></div>`).join('')}</div>` : ''}
       <div class='rn-acc'>${info ? `<button class='rn-lk' data-ed='${esc(x.id)}'>Editar</button>` : x.lista ? `<button class='rn-lk' data-no='reabrir' data-id='${esc(x.id)}'>Volver a abrir</button>` : `<button class='rn-vol' data-no='lista' data-id='${esc(x.id)}'>${ICO.ok}Listo</button>`}
+        ${info ? '' : `<button class='rn-lk' data-resp='${esc(x.id)}'>Responder</button>`}
         ${x.lista ? '' : `<button class='rn-lk' data-no='importante' data-imp='${x.importante ? '' : '1'}' data-id='${esc(x.id)}'>${x.importante ? 'Quitar importante' : 'Marcar importante'}</button>`}
         <button class='rn-lk rojo' data-no='borrar' data-id='${esc(x.id)}'>Borrar</button></div></div>`;
   }
@@ -1046,6 +1072,16 @@
       if (b.dataset.no === 'borrar' && !confirm('¿Borrar esta nota?')) return;
       hacer('notas', { op: b.dataset.no, id: b.dataset.id, importante: !!b.dataset.imp }, b);
     });
+    // Isidora (17-12): responder dentro del mismo aviso, sin hacer una nota nueva.
+    elN.querySelectorAll('[data-resp]').forEach(b => b.onclick = () => {
+      const c = b.closest('.rn-n'), acc = c.querySelector('.rn-acc');
+      if (c.querySelector('.rn-rf')) return c.querySelector('.rn-rf textarea').focus();
+      acc.insertAdjacentHTML('beforebegin', `<div class='rn-rf'><textarea class='rn-in' placeholder='Escribe tu respuesta…'></textarea><div class='rn-acc'><button class='rn-vol' data-ro>Responder</button><button class='rn-lk' data-rc>Cancelar</button></div></div>`);
+      acc.style.display = 'none';
+      const f = c.querySelector('.rn-rf'), t = f.querySelector('textarea'); t.focus();
+      f.querySelector('[data-rc]').onclick = () => { f.remove(); acc.style.display = ''; };
+      f.querySelector('[data-ro]').onclick = e => { if (!t.value.trim()) return t.focus(); hacer('notas', { op: 'responder', id: b.dataset.resp, texto: t.value }, e.currentTarget); };
+    });
     elN.querySelectorAll('[data-ed]').forEach(b => b.onclick = () => {
       const x = N.notas.find(n => n.id === b.dataset.ed), c = b.closest('.rn-n');
       c.innerHTML = `<textarea class='rn-in rn-ed'>${esc(x.texto)}</textarea><div class='rn-acc'><button class='rn-vol' data-gd>Guardar</button><button class='rn-lk' data-cn>Cancelar</button></div>`;
@@ -1065,6 +1101,28 @@
     tienda: () => (R ? Promise.resolve() : cargar()).then(() => { if (R) abrirTienda(); }),
     cierre: abrirCierre, // vista previa (?demo=caja) le pasa su propio post
     css: () => { if (!document.getElementById('rn-css')) { const s = document.createElement('style'); s.id = 'rn-css'; s.textContent = CSS; document.head.appendChild(s); } },
-    vistas: marcarVistas, revisarNuevas
+    vistas: marcarVistas, revisarNuevas,
+    // Vista previa de responder una nota (Isidora 17-12): como Isidora, con avisos de ejemplo de la recepción.
+    demoNotas: el => {
+      const h = new Date(Date.now() - 3 * 3600e3), f = h.toISOString().slice(0, 10), hr = h.toISOString().slice(11, 16), ms = Date.now();
+      const notas = [
+        { id: 'N1', ms: ms - 3600e3, mia: false, fecha: f, hora: '10:05', por: 'Lili', tipo: 'aviso', texto: 'Se acabó la cera en la tienda. ¿Pido más al proveedor?', importante: false, lista: false, paraIsidora: true, respuestas: [] },
+        { id: 'N2', ms: ms - 7200e3, mia: false, fecha: f, hora: '09:40', por: 'Lili', tipo: 'aviso', texto: 'La familia Rojas preguntó si la clase de mañana se puede cambiar a las 11:00.', importante: true, lista: false, paraIsidora: false,
+          respuestas: [{ ms: ms - 5400e3, fecha: f, hora: '10:12', por: 'Isidora', texto: 'Sí, cámbiala a las 11:00 con Emerson.', mia: true }, { ms: ms - 4800e3, fecha: f, hora: '10:20', por: 'Lili', texto: 'Listo, ya la cambié y les avisé.', mia: false }] }
+      ];
+      const D = { ok: true, hoy: f, admin: true, notas };
+      demoPost = async b => {
+        await new Promise(r => setTimeout(r, 200));
+        const x = notas.find(n => n.id === b.id);
+        if (b.op === 'responder' && x) { x.respuestas.push({ ms: Date.now(), fecha: f, hora: hr, por: 'Isidora', texto: String(b.texto).trim(), mia: true }); x.lista = false; }
+        else if (b.op === 'lista' && x) { x.lista = true; x.listaPor = 'Isidora'; }
+        else if (b.op === 'reabrir' && x) x.lista = false;
+        else if (b.op === 'importante' && x) x.importante = !!b.importante;
+        else if (b.op === 'borrar' && x) notas.splice(notas.indexOf(x), 1);
+        else if (b.op === 'nueva') notas.unshift({ id: 'N' + Date.now(), ms: Date.now(), mia: true, fecha: f, hora: hr, por: 'Isidora', tipo: b.tipo, texto: String(b.texto).trim(), importante: !!b.importante, lista: false, paraIsidora: false, respuestas: [] });
+        return D;
+      };
+      auth = { email: 'vista-previa' }; elN = el; elR = null; N = D; tabN = 'aviso'; tabElegida = true; StormRN.css(); pintarNotas();
+    }
   };
 })();
