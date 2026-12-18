@@ -1158,7 +1158,7 @@
       return `<div class='pn-card'><h3>Gastos grandes<span class='pn-count'>−${clp(gr || pg.reduce((t, g) => t + g.monto, 0))}</span></h3>
       <p class='pn-sub'>Equipo y otras inversiones (tablas, trajes…). No se restan del mes en que se pagan: salen de lo que Storm ha ganado.</p>
       <div class='pn-gmov' style='margin-top:6px'>${pg.map(g => `<div><span>${esc(g.detalle)}<br><small>${esc(cap(g.mes))}</small></span><b>−${clp(g.monto)}</b></div>`).join('')}</div>
-      ${ms.length ? `<div class='pn-gmov' style='margin-top:10px'><div><span>Storm ganó ${desde === cap(ms[ms.length-1].mes).split(' ')[0].toLowerCase() ? 'en ' + desde : 'desde ' + desde}</span><b class='${gan<0?'':'pn-fin'}'>${neg(gan)}</b></div><div><span>Gastos grandes</span><b>−${clp(gr)}</b></div></div>
+      ${ms.length && ms.some(m => m.grande != null) ? `<div class='pn-gmov' style='margin-top:10px'><div><span>Storm ganó ${desde === cap(ms[ms.length-1].mes).split(' ')[0].toLowerCase() ? 'en ' + desde : 'desde ' + desde}</span><b class='${gan<0?'':'pn-fin'}'>${neg(gan)}</b></div><div><span>Gastos grandes</span><b>−${clp(gr)}</b></div></div>
       <div class='pn-ftot${gan - gr<0?' neg':''}'><b>Queda</b><b>${neg(gan - gr)}</b></div>` : ''}</div>`; })()}
     ${a.ganancia && +a.ganancia.anio >= 2027 ? `<div class='pn-card'><h3>Ganancia real ${esc(a.ganancia.anio)}<span class='pn-count'>${a.ganancia.meses} ${a.ganancia.meses===1?'mes':'meses'}</span></h3>
       <div class='pn-fah' style='font-size:1.6em;margin:4px 0 2px'><b class='${a.ganancia.total<0?'neg':''}'>${neg(a.ganancia.total)}</b></div>
