@@ -792,17 +792,30 @@
     if(!FIN && !mes){ FIN = cacheLeer('finanzas'); if(FIN){ fMes = FIN.mes; try{ pintarFinanzas(); }catch(x){ console.warn('finanzas guardadas', x); FIN = null; fMes = ''; } } }
     if(!FIN || (mes && mes !== FIN.mes)) pane.innerHTML = `${SK(1)}${SK(1)}`;
     let listo = false;
-    if(!mes) rapidaPrimero('finanzas', 'finanzas', () => listo, d => { if(escribiendo(pane)) return; FIN = d; fMes = d.mes; pintarFinanzas(); }, () => !!pane.querySelector('.pn-skc'));
-    try{ const d = await post(Object.assign({}, auth, {accion:'finanzas', mes: mes || fMes}), 45000); listo = true; if(fBorrando) return; const igual = FIN && JSON.stringify(FIN) === JSON.stringify(d); FIN = d; fMes = FIN.mes; if(!igual && !escribiendo(pane)) pintarFinanzas(); cacheGuardar('finanzas', d); }
+    const v0 = fVer; // Isidora (19-12): si se anota algo mientras esto carga, lo que llega viene sin lo anotado: no pisar la pantalla
+    if(!mes) rapidaPrimero('finanzas', 'finanzas', () => listo, d => { if(escribiendo(pane) || fVer !== v0) return; FIN = conPendientes(d); fMes = d.mes; pintarFinanzas(); }, () => !!pane.querySelector('.pn-skc'));
+    try{ let d = await post(Object.assign({}, auth, {accion:'finanzas', mes: mes || fMes}), 45000); listo = true; if(fBorrando || (fVer !== v0 && !mes)) return; d = conPendientes(d); const igual = FIN && JSON.stringify(FIN) === JSON.stringify(d); FIN = d; fMes = FIN.mes; if(!igual && !escribiendo(pane)) pintarFinanzas(); cacheGuardar('finanzas', d); }
     catch(x){ falloCarga(pane, 'las finanzas', () => cargarFinanzas(mes), x); }
   }
-  let fBorrados = [], fBorrando = 0;
+  let fBorrados = [], fBorrando = 0, fVer = 0;
+  const mesHoy = () => { const [y, m] = hoyChile().split('-'); return ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'][+m - 1] + ' ' + y; };
+  // Lo anotado que aún va camino a la planilla se muestra igual, aunque llegue una lectura que todavía no lo tiene.
+  function conPendientes(d){
+    if(!d || !Array.isArray(d.movs)) return d;
+    const pen = colaLeer().map(it => it.body).filter(b => b.accion === 'movimiento' && !b.borrar && !b.fijo && b.monto && b.mes === d.mes)
+      .filter(b => !d.movs.some(m => m.detalle === b.detalle && +m.monto === +b.monto && m.area === b.area && m.fecha === hoyChile()));
+    if(!pen.length) return d;
+    return Object.assign({}, d, {movs: pen.map(b => ({fecha: hoyChile(), tipo: b.tipo === 'ingreso' ? 'Ingreso' : 'Gasto', area: b.area, detalle: b.detalle, monto: +b.monto, mes: d.mes, corr: b.corresponde || '', enviando: true})).concat(d.movs)});
+  }
   // Anota un gasto o ingreso al tiro: se suma en pantalla y la planilla se escribe por detrás.
   function anotarFondo(b){
-    const body = Object.assign({}, auth, {accion:'movimiento', mes: fMes}, b), antes = FIN ? JSON.stringify(FIN) : null;
-    if(FIN){
+    // Isidora (19-12): se anota siempre en el mes de hoy, aunque estés mirando otro mes (antes quedaba en ese mes y no se veía).
+    const hoyMes = mesHoy(), body = Object.assign({}, auth, {accion:'movimiento', mes: hoyMes}, b), antes = FIN ? JSON.stringify(FIN) : null;
+    fVer++;
+    if(FIN && FIN.mes !== hoyMes){ fMes = hoyMes; cargarFinanzas(hoyMes); }
+    else if(FIN){
       const ing = b.tipo === 'ingreso', monto = +b.monto || 0;
-      const mov = {fecha: new Date().toISOString().slice(0, 10), tipo: ing ? 'Ingreso' : 'Gasto', area: b.area, detalle: b.detalle, monto, mes: FIN.mes, corr: b.corresponde || '', enviando: true};
+      const mov = {fecha: hoyChile(), tipo: ing ? 'Ingreso' : 'Gasto', area: b.area, detalle: b.detalle, monto, mes: FIN.mes, corr: b.corresponde || '', enviando: true};
       if(Array.isArray(FIN.movs)) FIN.movs = [mov].concat(FIN.movs);
       if(!b.corresponde){ // sumar al tiro en los totales del mes (si corresponde a otro mes, lo calcula la planilla)
         if(ing) FIN.ingresos = (FIN.ingresos || 0) + monto; else FIN.gastos = (FIN.gastos || 0) + monto;
@@ -811,7 +824,7 @@
       }
       if(app && app.querySelector("[data-pane='finanzas']")) try{ pintarFinanzas(); }catch(_){}
     }
-    return new Promise((res, rej) => enFondo(body, 'el ' + (b.tipo === 'ingreso' ? 'ingreso' : 'gasto'), d => { if(fBorrando){ res(d); return; } FIN = d; fMes = d.mes; cacheGuardar('finanzas', d); if(app && app.querySelector("[data-pane='finanzas']") && !escribiendo(app.querySelector("[data-pane='finanzas']"))) pintarFinanzas(); res(d); }, e => { if(antes && FIN && FIN.movs && FIN.movs.some(x => x.enviando)) FIN = JSON.parse(antes); if(app && app.querySelector("[data-pane='finanzas']")) try{ pintarFinanzas(); }catch(_){} rej(new Error(e)); }));
+    return new Promise((res, rej) => enFondo(body, 'el ' + (b.tipo === 'ingreso' ? 'ingreso' : 'gasto'), d => { fVer++; if(fBorrando){ res(d); return; } FIN = conPendientes(d); fMes = d.mes; cacheGuardar('finanzas', d); if(app && app.querySelector("[data-pane='finanzas']") && !escribiendo(app.querySelector("[data-pane='finanzas']"))) pintarFinanzas(); res(d); }, e => { if(antes && FIN && FIN.movs && FIN.movs.some(x => x.enviando)) FIN = JSON.parse(antes); if(app && app.querySelector("[data-pane='finanzas']")) try{ pintarFinanzas(); }catch(_){} rej(new Error(e)); }));
   }
 
   // ---------- Ventas de la máquina Tuu (recepción) ----------
