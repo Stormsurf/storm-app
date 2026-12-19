@@ -528,12 +528,24 @@
   const esGift = k => /^GC-/.test(String((k && typeof k === 'object' ? k.id : k) || ''));
   const packTxt = k => esGift(k) ? 'Gift card ' + k.id + (k.quedan > 0 ? '' : ' · usada') : (k.quedan === 1 ? 'Queda 1' : 'Quedan ' + k.quedan) + ' de ' + k.clases + ' clases';
   const packDeClase = r => r.pack ? (E.packs || []).find(k => k.id === r.pack) : null;
+  // Bono a favor (Isidora 19-12): plata que le sobró a un cliente (bajaron personas o canceló una clase pagada) para su próxima clase.
+  const esDe = (k, c) => { const t = wa(c.telefono), n = String(c.nombre || '').trim().toLowerCase(); return k.nombre.trim().toLowerCase() === n || (t && wa(k.telefono) === t); };
+  const bonosDeCliente = c => (E.bonos || []).filter(b => esDe(b, c));
+  const bonoDe = c => c ? bonosDeCliente(c).find(b => b.quedan > 0 && !b.vencido) || null : null;
+  const bonoUsado = r => { for (const b of E.bonos || []) { const u = (b.usos || []).find(x => x.ref === r.ref); if (u) return { b, monto: u.monto }; } return null; };
+  const bonoOrigen = r => (E.bonos || []).find(b => b.origen === r.ref) || null;
+  const esCliente = r => (E.clientes || []).some(c => c.nombre === r.nombre);
+  // Lo que el cliente ya pagó de una clase (pago + diferencias cobradas); pack y gift card no cuentan (la clase vuelve a su pack)
+  const pagadoDe = r => r.estado !== 'pagada' || ['Por pagar', 'Pack', 'Gift card'].includes(r.medio) ? 0
+    : Math.max(0, (r.total || 0) - (r.saldos || []).filter(x => !x.medio || x.medio === 'favor').reduce((t, x) => t + (x.monto || 0), 0));
+  const bonoTxt = b => clp(b.quedan) + (b.usado ? ' de ' + clp(b.monto) : '') + ' · ' + (b.vencido ? 'venció' : 'vence') + ' el ' + fcorta(b.vence);
   function estadoDe(r) {
     if (r.estado === 'cancelada') return { c: 'gris', i: '×', t: 'Cancelada' };
     if (r.estado === 'pendiente') return { c: 'pend', i: '$', t: r.linkPago && r.nota && /mano/.test(r.nota) ? 'Esperando pago' : 'Pagando ahora' };
     if (r.estado === 'revisar') return { c: 'mal', i: '!', t: 'Revisar: ' + (r.nota || '') };
     if (r.medio === 'Pack') { const k = packDeClase(r), n = k ? (k.refs || []).indexOf(r.ref) + 1 : 0; return { c: 'ok', i: '$', t: 'Pack' + (n ? ' · clase ' + n + ' de ' + k.clases : '') }; }
     if (r.medio === 'Gift card') return { c: 'ok', i: '$', t: 'Gift card' + (r.pack ? ' ' + r.pack : '') };
+    if (r.medio === 'Bono') return { c: 'ok', i: '$', t: 'Pagada con bono a favor' };
     if (faltaCobrar(r) && r.medio !== 'Por pagar') return { c: 'pend', i: '$', t: 'Falta cobrar ' + clp(faltaCobrar(r)) };
     if (r.medio === 'Por pagar') return { c: 'pend', i: '$', t: 'No ha pagado' };
     if (r.medio) return { c: 'ok', i: '$', t: 'Pagada · ' + medioTxt(r.medio) };
@@ -579,7 +591,7 @@
         ${r.pack ? `<p class='es-edp'>Esta clase se pagó con su pack. Si no va, cancélala y la clase vuelve al pack.</p>` : ''}${r.pack && !esGift(r.pack) ? `
         <label><span class='es-lb'>Cobro extra por personas sumadas</span><input class='es-in' name='total' inputmode='numeric' value='${r.total || 0}'></label>
         <p class='es-edp es-dif' hidden></p>` : ''}${r.pack ? '' : `
-        <div class='es-2'><label><span class='es-lb'>¿Cómo pagó?</span><select class='es-in' name='medio'>${(MEDIOS.some(m => m[0] === r.medio) || !r.medio ? MEDIOS : [[r.medio, /^(Webpay|Flow)/.test(r.medio) ? 'Online (' + r.medio + ')' : r.medio]].concat(MEDIOS)).map(([x, t]) => `<option value='${x}'${x === r.medio ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
+        <div class='es-2'><label><span class='es-lb'>¿Cómo pagó?</span><select class='es-in' name='medio'>${(MEDIOS.some(m => m[0] === r.medio) || !r.medio ? MEDIOS : [[r.medio, /^(Webpay|Flow)/.test(r.medio) ? 'Online (' + r.medio + ')' : r.medio === 'Bono' ? 'Bono a favor' : r.medio]].concat(MEDIOS)).map(([x, t]) => `<option value='${x}'${x === r.medio ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
           <label><span class='es-lb'>Total</span><input class='es-in' name='total' inputmode='numeric' value='${r.total || 0}'></label></div>
         <p class='es-edp es-dif' hidden></p>
         `}
@@ -600,7 +612,10 @@
         ${esAdm ? `<label><span class='es-lb'>Pago por la clase</span><input class='es-in' name='ayPago' inputmode='numeric' value='10.000'></label>` : `<p class='es-edp'>Se le pagan $10.000 por la clase.</p>`}
         ${pie('ayud', 'Sumar ayudante')}</div>`;
     }
-    if (modo === 'cancelar') return `<div class='es-caja es-ed'><p class='es-edp' style='font-size:1.5rem;color:var(--ink)'>¿Cancelar la clase de <b>${esc(r.nombre)}</b>? El horario queda libre.${r.pack ? ' La clase vuelve a su pack.' : ''}${r.medio === 'Mercado Pago' ? ' Si hay que devolver el dinero, hazlo desde Mercado Pago.' : ''}</p>${pie('cancelar', 'Sí, cancelar clase', ' rojo')}</div>`;
+    if (modo === 'cancelar') { const bo = bonoOrigen(r), pg = pagadoDe(r) - (bo ? bo.usado : 0);
+      return `<div class='es-caja es-ed'><p class='es-edp' style='font-size:1.5rem;color:var(--ink)'>¿Cancelar la clase de <b>${esc(r.nombre)}</b>? El horario queda libre.${r.pack ? ' La clase vuelve a su pack.' : ''}${bonoUsado(r) ? ' El bono que usó vuelve a su bono.' : ''}</p>
+        ${pg > 0 ? `<label class='es-pkz'><span class='es-rx'><b>Dejar lo pagado como bono a favor</b><small>Le quedan ${clp(pg)} para su próxima clase (vale 6 meses)${bo && bo.quedan ? ', incluidos los ' + clp(bo.quedan) + ' que ya tenía a favor de esta clase' : ''}. Si le devuelves la plata, apágalo${r.medio === 'Mercado Pago' ? ' y devuélvela desde Mercado Pago' : ''}.</small></span><span class='es-sw'><input type='checkbox' data-cbono checked><span class='es-tg'></span></span></label>` : ''}
+        ${pie('cancelar', 'Sí, cancelar clase', ' rojo')}</div>`; }
     return '';
   }
   const cabeza = t => `<header class='es-pgh'><button class='es-back' data-pgx aria-label='Volver'>${ICO_S.atras}</button><h2>${t}</h2></header>`;
@@ -630,11 +645,13 @@
         const base = (r.total || 0) - r.saldos.reduce((t, x) => t + (x.monto || 0), 0);
         if (r.medio !== 'Por pagar' && r.medio !== 'Pack') pago = fila('$', 'Pagó · ' + medioTxt(r.medio), clp(base), { ic: 'ok' });
         r.saldos.forEach((x, i) => {
-          if (x.medio === 'favor') { pago += fila('$', 'A favor del cliente', clp(-x.monto) + ' (bajaron personas: no se cobra)', { ic: 'ok' }); return; }
+          if (x.medio === 'favor') { const bo = bonoOrigen(r); pago += fila('$', 'Quedó como bono a favor', clp(-x.monto) + ' para su próxima clase' + (bo ? ' · ' + (bo.vencido ? 'venció' : 'vence') + ' el ' + esc(fcorta(bo.vence)) : ''), esCliente(r) ? { tag: 'button', at: `data-cliv='${esc(r.nombre)}'`, ic: 'ok' } : { ic: 'ok' }); return; }
           pago += fila('$', x.medio ? 'Diferencia pagada · ' + medioTxt(x.medio) : 'Diferencia por cobrar', clp(x.monto), { ic: x.medio ? 'ok' : 'pend' });
           if (!x.medio && viva) pago += `<div class='es-rpago'><span>¿Ya pagó la diferencia? Toca cómo:</span>${botones(`data-saldo='${esc(r.ref)}' data-i='${i}'`)}</div>`;
         });
       }
+      const bu = bonoUsado(r);
+      if (bu) pago = (r.medio === 'Bono' ? '' : pago) + fila('$', 'Bono a favor usado', '−' + clp(bu.monto) + (r.medio === 'Bono' ? ' · la clase quedó pagada con su bono' : ' descontados del precio de la clase'), { ic: 'ok' });
       if (viva && (r.medio === 'Por pagar' || r.estado === 'pendiente')) pago += `<div class='es-rpago'><span>¿Ya pagó? Toca cómo:</span>${MEDIOS.filter(m => !['Por pagar', 'Mercado Pago'].includes(m[0])).map(([v, t]) => `<button data-pago='${esc(r.ref)}' data-m='${v}'>${t}</button>`).join('')}</div>`;
       h += grupo('Pago', [pago, viva ? cobroFila(r.nombre, r.telefono) : '',
         r.linkPago && wa(r.telefono) ? fila(ICO_S.wa, 'Mandar link de pago por WhatsApp', '', { tag: 'a', at: `target='_blank' rel='noopener' href='https://wa.me/${wa(r.telefono)}?text=${encodeURIComponent(ml)}'`, ic: 'ok' }) : '',
@@ -693,9 +710,24 @@
     h += grupo('Datos', [c.telefono ? fila(ICO_S.tel, esc(c.telefono), 'Teléfono') : '', c.correo ? fila(ICO_S.mail, esc(c.correo), 'Correo') : '', c.rut ? fila(ICO_S.ficha, esc(c.rut), 'RUT o pasaporte') : '', !c.telefono && !c.correo && !c.rut ? fila(ICO_S.persona, 'Sin teléfono ni correo', '') : '']);
     h += grupo('', [cobroFila(c.nombre, c.telefono)]);
     h += packGrupo(c);
+    h += bonoGrupo(c);
     h += grupo('Clases', cl.map(r => { const E0 = estadoDe(r); return fila(ICO_S.cal, esc(flarga(r.fecha)) + ' · ' + esc(r.hora), esc(gentes(r) + ' · ' + E0.t), { tag: 'button', at: `data-ver='${esc(r.ref)}'`, ic: E0.c }); }));
     if (!cl.length) h += `<p class='pn-note'>Sus clases antiguas no se muestran aquí.</p>`;
     return h + `</div><div class='es-pgf'><button class='es-big' data-agendar='${esc(c.nombre)}'>Agendar clase</button></div></div>`;
+  }
+
+  // Bono a favor en la página del cliente (Isidora 19-12): cuánto le queda, de dónde salió, hasta cuándo vale
+  let bonoEditar = '';
+  function bonoGrupo(c) {
+    return bonosDeCliente(c).filter(b => b.quedan > 0).map(b => {
+      const de = b.origenClase ? (b.tipo === 'cancelada' ? 'Clase cancelada del ' : 'Le sobró de la clase del ') + fcorta(b.origenClase.fecha) : b.tipo === 'cancelada' ? 'Clase cancelada' : 'Le sobró de una clase';
+      const usos = (b.usos || []).map(u => 'Usó ' + clp(u.monto) + (u.fecha ? ' en la clase del ' + fcorta(u.fecha) : ''));
+      return grupo('Bono a favor', [
+        `<div class='es-row'><i class='es-ri ${b.vencido ? 'gris' : 'ok'}'>$</i><span class='es-rx'><b>${clp(b.quedan)} a favor</b><small>${esc(de)}${usos.length ? '<br>' + esc(usos.join(' · ')) : ''}<br><span style='color:${b.vencido ? '#b5662b' : '#0f6e74'}'>${b.vencido ? 'Venció' : 'Vence'} el ${esc(fcorta(b.vence))}</span></small></span></div>`,
+        bonoEditar === b.id ? `<div class='es-rpago'><span>Vale hasta:</span><input type='date' data-bnfecha value='${esc(b.vence)}' style='flex:1;min-width:0;border:1.5px solid #e0a03a;border-radius:999px;padding:9px 14px;font:inherit;font-size:1.4rem'><button data-bnvence='${esc(b.id)}'>Guardar</button></div>`
+          : fila(ICO_S.cal, 'Cambiar hasta cuándo vale', 'Se usa sola al agendarle su próxima clase', { tag: 'button', at: `data-bned='${esc(b.id)}'` }),
+        fila(ICO_S.borrar, 'Anular bono', 'Si le devolviste la plata o fue un error', { tag: 'button', at: `data-bnanular='${esc(b.id)}'`, ic: 'mal', cl: 'rojo' })]);
+    }).join('');
   }
 
   // Pack en la página del cliente: cuántas le quedan, si pagó, y vender uno nuevo
@@ -799,6 +831,8 @@
     h += giftVender ? giftForm() : grupo('', [`<button class='es-row' data-gcv><i class='es-ri ok'>${GIFT_ICO}</i><span class='es-rx'><b>Vender gift card</b><small>Vale por una clase particular. Entra a Finanzas el día que se usa.</small></span><span class='es-rc'>›</span></button>`]);
     h += grupo('En uso', vivos.map(fila)) || `<p class='es-nota'>No hay packs en uso. Para vender uno: Nueva clase › Vender pack.</p>`;
     h += grupo('Terminados o vencidos', listos.map(fila));
+    // Bonos a favor (Isidora 19-12): quién tiene plata a favor para su próxima clase
+    h += grupo('Bonos a favor', (E.bonos || []).filter(b => b.quedan > 0).map(b => `<button class='es-row' data-cliv='${esc(b.nombre)}'>${avatar(b.nombre)}<span class='es-rx'><b>${esc(b.nombre)}</b><small>${esc(bonoTxt(b))}</small></span><span class='es-rc'>›</span></button>`));
     return h;
   }
 
@@ -816,9 +850,10 @@
         <label><span class='es-lb'>Duración</span><select class='es-in' name='duracion'><option value='60'>1 h</option><option value='90' selected>1 h 30</option><option value='120'>2 h</option></select></label></div>
       <span class='es-lb'>Instructores <small>· si no eliges, la app elige entre los libres</small></span>
       <div class='es-mchips'>${n.map(i => `<button type='button' class='es-chip' data-mi='${esc(i.nombre)}'>${esc(i.nombre)}</button>`).join('')}</div>
-      <div class='es-caja'><b>Pago</b><input type='hidden' name='pack' value=''><div data-pkz></div>
+      <div class='es-caja'><b>Pago</b><input type='hidden' name='pack' value=''><input type='hidden' name='bono' value=''><div data-pkz></div><div data-bnz></div>
         <div class='es-2' data-pkh><label><span class='es-lb' data-pkl>Total a cobrar</span><input class='es-in' name='total' inputmode='numeric' value='${(cotiza(2, 0).precio || '')}' data-auto='1'></label>
           <label><span class='es-lb'>N° instructores</span><input class='es-in' type='number' name='nInstructores' min='1' value='${cotiza(2, 0).ins}' inputmode='numeric' data-auto='1'></label></div>
+        <p class='es-dif' data-bnn hidden></p>
         <label data-pkm><span class='es-lb'>¿Cómo paga?</span><select class='es-in' name='medio'>${MEDIOS.filter(m => m[0] !== 'Mercado Pago').map(([v, t]) => `<option value='${v}'${v === 'Por pagar' ? ' selected' : ''}>${v === 'Por pagar' ? 'Aún no paga' : 'Ya pagó con ' + t}</option>`).join('')}<option value='Link de pago' data-link>Aún no paga: mandarle link de pago</option></select></label>
         <label class='es-chk' data-pka><input type='checkbox' name='avisar'>Si ya pagó, mandarle el comprobante por correo</label></div>
       <label><span class='es-lb'>Nota interna</span><textarea class='es-in' name='comentario' rows='2' placeholder='Solo la ve el equipo'></textarea></label>
@@ -870,7 +905,25 @@
       const per = pg.querySelector('[name=personas]').value, pm = pg.querySelector('[name=menores]').value;
       pintarMas(usa, vende);
       tot.value = vende ? precioMix(per) : (cotiza(per, pm).precio || ''); tot.dataset.auto = '1';
+      pintarBono(usa || vende);
     };
+    // Bono a favor (Isidora 19-12): si el cliente tiene uno, aparece ya marcado y se descuenta del total (no junto con un pack)
+    const bono = bonoDe(c), bz = pg.querySelector('[data-bnz]'), bin = pg.querySelector('[name=bono]'), bnn = pg.querySelector('[data-bnn]');
+    const pintarBono = conPack => {
+      if (!bono || conPack) { bz.innerHTML = ''; bz.dataset.id = ''; bin.value = ''; bnn.hidden = true; pg.querySelector('[data-pkm]').style.display = conPack && z.querySelector('[data-pku]') && z.querySelector('[data-pku]').checked ? 'none' : ''; return; }
+      if (bz.dataset.id !== bono.id) { bz.dataset.id = bono.id;
+        bz.innerHTML = `<label class='es-pkz'><span class='es-rx'><b>Usar su bono a favor</b><small>${esc(bonoTxt(bono))}</small></span><span class='es-sw'><input type='checkbox' data-bnu checked><span class='es-tg'></span></span></label>`;
+        bz.querySelector('[data-bnu]').onchange = () => pintarBono(false); }
+      const on = bz.querySelector('[data-bnu]').checked, total = +String(tot.value).replace(/\D/g, '') || 0, usa = Math.min(bono.quedan, total), falta = total - usa;
+      bin.value = on ? bono.id : '';
+      bnn.hidden = !on;
+      bnn.innerHTML = !on ? '' : falta > 0 ? `Se descuentan <b>${clp(usa)}</b> de su bono. Queda por cobrar <b>${clp(falta)}</b>: abajo eliges cómo lo paga.` : `La clase queda pagada con su bono (se usan ${clp(usa)}${bono.quedan - usa > 0 ? '; le quedan ' + clp(bono.quedan - usa) + ' para otra clase' : ''}).`;
+      pg.querySelector('[data-pkm]').style.display = on && falta <= 0 ? 'none' : '';
+      pg.querySelector('[data-pka]').style.display = on && falta <= 0 ? 'none' : '';
+    };
+    if (!tot._bn) { tot._bn = 1; const otra = () => setTimeout(() => { if (pg._pintarBono) pg._pintarBono(); }); // el total cambia solo con personas y niños
+      tot.addEventListener('input', otra); ['personas', 'menores'].forEach(n => { const i = pg.querySelector(`[name=${n}]`); if (i) i.addEventListener('input', otra); }); }
+    pg._pintarBono = () => { const u = z.querySelector('[data-pku]'), n = z.querySelector('[data-pkn]'); pintarBono((u && u.checked) || (n && n.checked)); };
     z.querySelectorAll('input').forEach(i => i.onchange = aplicar);
     if (!pg._pkPer) { pg._pkPer = 1; pg.querySelector('[name=personas]').addEventListener('input', () => { const n = z.querySelector('[data-pkn]'); if (n && (+pg.querySelector('[name=personas]').value > 8) !== (n.closest('.es-pkz').style.display === 'none')) aplicar(); }); }
     aplicar();
@@ -1273,7 +1326,8 @@
         if (n.length < 2) { go.previousElementSibling.textContent = 'Toca a alguien o escribe el nombre del ayudante.'; return; }
         accion({ accion: 'ayudante', ref: abierta, nombre: n, ...(pg ? { pago: pg.value.trim() } : {}) }, go).then(ok => { if (ok) { msg = 'Listo: ' + n + ' quedó de ayudante en la clase de ' + r.nombre + '.'; pintar(); } });
       }
-      if (go.dataset.go === 'cancelar') accion({ accion: 'cancelar', ref: abierta }, go).then(ok => { if (ok) { msg = 'Clase de ' + r.nombre + ' cancelada.'; pintar(); } });
+      if (go.dataset.go === 'cancelar') { const cb = go.closest('.es-ed').querySelector('[data-cbono]'), bono = !!(cb && cb.checked);
+        accion({ accion: 'cancelar', ref: abierta, bono }, go).then(ok => { if (ok) { msg = 'Clase de ' + r.nombre + ' cancelada.' + (E.bono ? ' Le quedó un bono a favor de ' + clp(E.bono.monto) + ' para su próxima clase.' : ''); pintar(); } }); }
     };
     $$('[data-saldo]').forEach(b => b.onclick = () => { const r = E.reservas.find(x => x.ref === b.dataset.saldo); accion({ accion: 'saldo', ref: b.dataset.saldo, i: +b.dataset.i, medio: b.dataset.m }, b).then(ok => { if (ok) { msg = (r ? r.nombre + ': ' : '') + 'diferencia pagada con ' + b.textContent + '.'; pintar(); } }); });
     // Editar: al cambiar personas o niños, el total sube o baja según la tabla (mantiene descuentos) y avisa la diferencia por cobrar
@@ -1284,7 +1338,7 @@
       let escrito = false;
       const sl = r.saldos || [], pagado = (r.total || 0) - sl.filter(x => !x.medio || x.medio === 'favor').reduce((t, x) => t + (x.monto || 0), 0);
       const avisar = () => { const d = (+String(tot.value).replace(/[^0-9]/g, '') || 0) - pagado; dif.hidden = !(pagada && d !== 0);
-        dif.innerHTML = d > 0 ? `Ya pagó ${clp(pagado)}. La diferencia de <b>${clp(d)}</b> queda por cobrar aparte: después tocas cómo la pagó.` : `Ya pagó ${clp(pagado)}. Quedan <b>${clp(-d)}</b> a favor del cliente (no se cobra nada).`; };
+        dif.innerHTML = d > 0 ? `Ya pagó ${clp(pagado)}. La diferencia de <b>${clp(d)}</b> queda por cobrar aparte: después tocas cómo la pagó.` : `Ya pagó ${clp(pagado)}. Le quedan <b>${clp(-d)}</b> como bono a favor para su próxima clase (no se cobra nada).`; };
       const recalc = () => { if (escrito) return; const d = cotiza(per.value, men.value).precio - cotiza(r.personas, r.menores || 0).precio; tot.value = Math.max(0, (r.total || 0) + d); avisar(); };
       tot.addEventListener('input', () => { escrito = true; avisar(); });
       per.addEventListener('input', recalc); men.addEventListener('input', recalc);
@@ -1294,6 +1348,9 @@
     $$('[data-pkno]').forEach(b => b.onclick = () => { packVender = false; pintar(); });
     $$('[data-gcv]').forEach(b => b.onclick = () => { giftVender = true; pintar(); const f = pane.querySelector('.es-gcv'); if (f) { f.scrollIntoView({ block: 'center', behavior: 'smooth' }); f.querySelector('[name=nombre]').focus(); } });
     $$('[data-gcno]').forEach(b => b.onclick = () => { giftVender = false; pintar(); });
+    $$('[data-bned]').forEach(b => b.onclick = () => { bonoEditar = b.dataset.bned; pintar(); });
+    $$('[data-bnvence]').forEach(b => b.onclick = () => { const v = b.parentNode.querySelector('[data-bnfecha]').value; accion({ accion: 'bono', id: b.dataset.bnvence, vence: v }, b).then(ok => { if (ok) { bonoEditar = ''; msg = 'Listo: el bono vale hasta el ' + fcorta(v) + '.'; pintar(); } }); });
+    $$('[data-bnanular]').forEach(b => b.onclick = () => { if (b.dataset.seguro !== '1') { b.dataset.seguro = '1'; b.querySelector('b').textContent = '¿Seguro? Toca de nuevo para anular'; return; } accion({ accion: 'bono', id: b.dataset.bnanular, anular: 1 }, b).then(ok => { if (ok) { msg = 'Bono anulado.'; pintar(); } }); });
     const gcv = $('.es-gcv'); if (gcv) { const g = n => gcv.querySelector(`[name=${n}]`), nom = g('nombre'), per = g('personas'), tot = g('total');
       nom.oninput = () => { const c = (E.clientes || []).find(x => x.nombre.toLowerCase() === nom.value.trim().toLowerCase()); if (c && !g('telefono').value) g('telefono').value = c.telefono || ''; };
       tot.oninput = () => { delete tot.dataset.auto; };
