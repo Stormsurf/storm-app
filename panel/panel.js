@@ -797,7 +797,7 @@
     try{ let d = await post(Object.assign({}, auth, {accion:'finanzas', mes: mes || fMes}), 45000); listo = true; if(fBorrando || (fVer !== v0 && !mes)) return; d = conPendientes(d); const igual = FIN && JSON.stringify(FIN) === JSON.stringify(d); FIN = d; fMes = FIN.mes; if(!igual && !escribiendo(pane)) pintarFinanzas(); cacheGuardar('finanzas', d); }
     catch(x){ falloCarga(pane, 'las finanzas', () => cargarFinanzas(mes), x); }
   }
-  let fBorrados = [], fBorrando = 0, fVer = 0;
+  let fBorrados = [], fBorrando = 0, fVer = 0, fRepetido = '';
   const mesHoy = () => { const [y, m] = hoyChile().split('-'); return ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'][+m - 1] + ' ' + y; };
   // Lo anotado que aún va camino a la planilla se muestra igual, aunque llegue una lectura que todavía no lo tiene.
   function conPendientes(d){
@@ -1012,6 +1012,11 @@
       const b = e.currentTarget, monto = +String(pane.querySelector('#pn-fmonto').value).replace(/\D/g, ''), detalle = pane.querySelector('#pn-fdet').value.trim();
       if(!monto) return pane.querySelector('#pn-fmonto').focus();
       if(!detalle) return pane.querySelector('#pn-fdet').focus();
+      // Isidora (19-12): avisar si ya anotaste lo mismo (mismo monto y área, o mismo detalle) este mes. Un segundo toque lo anota igual.
+      const msg0 = pane.querySelector('#pn-fmsg'), llave = fArea + '|' + monto + '|' + detalle.toLowerCase();
+      const igual = FIN && FIN.mes === mesHoy() && (FIN.movs || []).find(m => (+m.monto === monto && m.area === fArea) || String(m.detalle || '').trim().toLowerCase() === detalle.toLowerCase());
+      if(igual && fRepetido !== llave){ fRepetido = llave; if(msg0) msg0.textContent = `Ya anotaste "${igual.detalle}" por ${clp(+igual.monto)} el ${corta(igual.fecha)}. Toca Anotar otra vez si es otro gasto.`; return; }
+      fRepetido = '';
       anotarFondo({tipo: fTipo, area: fArea, detalle, monto, corresponde: fArea==='Verano' ? (fCorr==='ambos' ? 'verano '+anioVer : fCorr+' '+anioVer) : ''});
       pane.querySelector('#pn-fmonto').value = ''; pane.querySelector('#pn-fdet').value = '';
       const m = pane.querySelector('#pn-fmsg'); if(m) m.textContent = 'Anotado ✓';
