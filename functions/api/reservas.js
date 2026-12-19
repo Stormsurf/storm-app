@@ -2169,7 +2169,9 @@ async function ventasDias(env, mes) {
   const db = env.DB, hoy = ahoraChile().fecha, desde = mes + '-01', hasta = mes + '-31' < hoy ? mes + '-31' : hoy, dias = {};
   if (!COBROS_TABLAS_OK) { await Promise.all([rnTablas(db), packTabla(db), colCobrada(db), veranoTabla(db), bonoTabla(db)]); COBROS_TABLAS_OK = true; }
   const add = (f, tipo, medio, monto, que, hora) => { const g = VD_GRUPO(medio); monto = Math.round(Number(monto) || 0); if (!g || !monto || !f || f < desde || f > hasta || f < PANEL_DESDE) return;
-    const x = dias[f] = dias[f] || { fecha: f, total: 0, tipos: {}, medios: {}, lista: [] };
+    const x = dias[f] = dias[f] || { fecha: f, total: 0, tipos: {}, medios: {}, lista: [], verano: 0, veranoLista: [] };
+    // Isidora (19-12): el Verano es un fondo aparte (como en Mi año): no suma en las ventas del día ni del mes, se muestra al lado.
+    if (tipo === 'verano') { x.verano += monto; x.veranoLista.push({ tipo, medio: g, monto, que: String(que || '').trim(), hora: hora || '' }); return; }
     x.total += monto; x.tipos[tipo] = (x.tipos[tipo] || 0) + monto; x.medios[g] = (x.medios[g] || 0) + monto; x.lista.push({ tipo, medio: g, monto, que: String(que || '').trim(), hora: hora || '' }); };
   const lejos = sumarDias(desde, -120); // una diferencia de clase se puede cobrar meses después de anotada la clase
   const vacio = { results: [] }, q1 = (sql, ...b) => db.prepare(sql).bind(...b).all().catch(() => vacio);
@@ -2196,9 +2198,10 @@ async function ventasDias(env, mes) {
   com.sort((a, b) => b.creada_ms - a.creada_ms).forEach(c => { const t = VD_ACAD(c.ref); if (!t || visto.has(c.ref)) return; visto.add(c.ref); const a = ahoraChile(c.creada_ms);
     add(a.fecha, t, 'Transferencia', c.monto, ({ anual: 'Academia Anual', adultos: 'Academia Adultos', verano: 'Academia de Verano' })[t] + ' · comprobante', a.hora); });
   const lista = Object.values(dias).sort((a, b) => a.fecha < b.fecha ? 1 : -1);
-  lista.forEach(x => x.lista.sort((a, b) => (b.hora || '').localeCompare(a.hora || '') || b.monto - a.monto));
+  const orden = (a, b) => (b.hora || '').localeCompare(a.hora || '') || b.monto - a.monto;
+  lista.forEach(x => { x.lista.sort(orden); x.veranoLista.sort(orden); });
   const sumar = k => lista.reduce((o, x) => { Object.keys(x[k]).forEach(t => o[t] = (o[t] || 0) + x[k][t]); return o; }, {});
-  return { mes, hoy, desde: PANEL_DESDE, total: lista.reduce((t, x) => t + x.total, 0), tipos: sumar('tipos'), medios: sumar('medios'), dias: lista };
+  return { mes, hoy, desde: PANEL_DESDE, total: lista.reduce((t, x) => t + x.total, 0), verano: lista.reduce((t, x) => t + x.verano, 0), tipos: sumar('tipos'), medios: sumar('medios'), dias: lista };
 }
 async function revisadosTabla(db) { await db.prepare("CREATE TABLE IF NOT EXISTS cuadres (fecha TEXT PRIMARY KEY, dt INTEGER NOT NULL DEFAULT 0, de INTEGER NOT NULL DEFAULT 0, nota TEXT NOT NULL DEFAULT '', por TEXT NOT NULL DEFAULT '', ms INTEGER NOT NULL DEFAULT 0)").run(); }
 async function revisadosDe(db, desde, hasta) {

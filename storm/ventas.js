@@ -6,7 +6,7 @@
   const API = '/api/reservas';
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const clp = n => '$' + Math.round(Number(n) || 0).toLocaleString('es-CL');
-  const TIPOS = [['clases', 'Clases particulares'], ['packs', 'Packs y gift cards'], ['rentas', 'Rentas'], ['tienda', 'Tienda'], ['verano', 'Academia de Verano'], ['anual', 'Academia Anual'], ['adultos', 'Academia Adultos']];
+  const TIPOS = [['clases', 'Clases particulares'], ['packs', 'Packs y gift cards'], ['rentas', 'Rentas'], ['tienda', 'Tienda'], ['anual', 'Academia Anual'], ['adultos', 'Academia Adultos']];
   const CORTO = { clases: 'Clases', packs: 'Packs', rentas: 'Rentas', tienda: 'Tienda', verano: 'Verano', anual: 'Anual', adultos: 'Adultos' };
   const MEDIOS = [['online', 'Online'], ['pos', 'POS'], ['efectivo', 'Efectivo'], ['transferencia', 'Transferencia']];
   const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
@@ -52,6 +52,9 @@
   .vd-it span{min-width:0}
   .vd-it small{display:block;color:#8a8986;font-size:1.2rem;margin-top:1px}
   .vd-it b{font-weight:600;white-space:nowrap}
+  .vd-ver{display:flex;justify-content:space-between;gap:10px;margin-top:14px;padding:10px 12px;background:#f4f2ee;border-radius:12px;font-size:1.4rem;color:#55544f}
+  .vd-ver small{display:block;font-size:1.2rem;color:#8a8986;margin-top:1px}.vd-ver b{font-weight:600;white-space:nowrap}
+  .vd-vl{display:block;color:#8a8986}
   .vd-nota{font-size:1.25rem;color:#8a8986;line-height:1.45;margin:14px 4px 0}
   .vd-vacio{background:#fff;border:1px solid var(--line);border-radius:16px;padding:18px;color:#6d6c68;font-size:1.45rem}
   .vd-err{background:#fffaf8;border:1px solid #e7b9ad;color:#a6402c;border-radius:16px;padding:16px;font-size:1.4rem}
@@ -79,20 +82,23 @@
     const fin = mes === hoy.slice(0, 7) ? hoy : mes + '-' + String(new Date(Date.UTC(+mes.slice(0, 4), +mes.slice(5), 0)).getUTCDate()).padStart(2, '0');
     const inicio = mes === d.desde.slice(0, 7) ? d.desde : mes + '-01', lista = [];
     for (let f = fin; f >= inicio; f = new Date(Date.UTC(...f.split('-').map((x, i) => i === 1 ? x - 1 : +x)) - 86400000).toISOString().slice(0, 10)) lista.push(por[f] || { fecha: f, total: 0, tipos: {}, medios: {}, lista: [] });
+    lista.forEach(x => { x.verano = x.verano || 0; x.veranoLista = x.veranoLista || []; });
     const max = Math.max(1, ...lista.map(x => x.total)), conVenta = lista.filter(x => x.total).length;
+    const item = i => `<div class='vd-it'><span>${esc(i.que || CORTO[i.tipo])}<small>${esc([i.hora, CORTO[i.tipo], (MEDIOS.find(([k]) => k === i.medio) || [, ''])[1]].filter(Boolean).join(' · '))}</small></span><b>${clp(i.monto)}</b></div>`;
     const resumen = `<div class='vd-res'><small>Vendido en ${esc(MESES[+mes.slice(5) - 1])}${mes === hoy.slice(0, 7) ? ' hasta hoy' : ''}</small><div class='vd-big'>${clp(d.total)}</div>
       <div class='vd-prom'>${lista.length ? 'Promedio por día ' + clp(d.total / lista.length) : ''}${conVenta < lista.length && lista.length ? ' · ' + (lista.length - conVenta) + (lista.length - conVenta === 1 ? ' día sin ventas' : ' días sin ventas') : ''}</div>
       ${d.total ? `<p class='vd-sub'>Qué se vendió</p><div class='vd-filas'>${TIPOS.filter(([k]) => d.tipos[k]).sort((a, b) => d.tipos[b[0]] - d.tipos[a[0]]).map(([k, n]) => `<div><span>${n}</span><b>${clp(d.tipos[k])}</b></div>`).join('')}</div>
-      <p class='vd-sub'>Cómo pagaron</p><div class='vd-chips'>${lineaMedios(d.medios)}</div>` : ''}</div>`;
-    const dias = lista.map(x => x.total ? `<div class='vd-dia${abiertos.has(x.fecha) ? ' on' : ''}' data-vdd='${x.fecha}' role='button' tabindex='0' aria-expanded='${abiertos.has(x.fecha)}'>
+      <p class='vd-sub'>Cómo pagaron</p><div class='vd-chips'>${lineaMedios(d.medios)}</div>` : ''}
+      ${d.verano ? `<div class='vd-ver'><span>Academia de Verano<small>Fondo aparte, no suma en las ventas</small></span><b>${clp(d.verano)}</b></div>` : ''}</div>`;
+    const dias = lista.map(x => x.total || x.verano ? `<div class='vd-dia${abiertos.has(x.fecha) ? ' on' : ''}' data-vdd='${x.fecha}' role='button' tabindex='0' aria-expanded='${abiertos.has(x.fecha)}'>
         <div class='vd-top'><span><i>›</i>${esc(diaTxt(x.fecha, hoy))}</span><b>${clp(x.total)}</b></div>
         <div class='vd-bar'><em style='width:${Math.max(2, Math.round(x.total / max * 100))}%'></em></div>
-        <div class='vd-lin'>${esc(lineaTipos(x.tipos))}</div>
-        <div class='vd-det'><p class='vd-sub'>Cómo pagaron</p><div class='vd-chips'>${lineaMedios(x.medios)}</div>
-          <p class='vd-sub'>Cosa por cosa</p>${x.lista.map(i => `<div class='vd-it'><span>${esc(i.que || CORTO[i.tipo])}<small>${esc([i.hora, CORTO[i.tipo], (MEDIOS.find(([k]) => k === i.medio) || [, ''])[1]].filter(Boolean).join(' · '))}</small></span><b>${clp(i.monto)}</b></div>`).join('')}</div></div>`
+        <div class='vd-lin'>${esc(lineaTipos(x.tipos))}${x.verano ? `<span class='vd-vl'>Aparte: Verano ${clp(x.verano)}</span>` : ''}</div>
+        <div class='vd-det'>${x.lista.length ? `<p class='vd-sub'>Cómo pagaron</p><div class='vd-chips'>${lineaMedios(x.medios)}</div>
+          <p class='vd-sub'>Cosa por cosa</p>${x.lista.map(item).join('')}` : ''}${x.veranoLista.length ? `<p class='vd-sub'>Academia de Verano · aparte</p>${x.veranoLista.map(item).join('')}` : ''}</div></div>`
       : `<div class='vd-dia cero'><div class='vd-top'><span>${esc(diaTxt(x.fecha, hoy))}</span><b>Sin ventas</b></div></div>`).join('');
     el.innerHTML = `<div class='vd'>${demo ? `<div class='vd-demo'>Vista previa · datos de ejemplo, no se guarda nada.</div>` : ''}${cab}${resumen}<div class='vd-dias'>${dias || `<div class='vd-vacio'>Todavía no hay ventas este mes.</div>`}</div>
-      <p class='vd-nota'>Cuenta el día en que entró la plata: lo cobrado en la recepción, los links de pago y lo pagado online (clases, Verano, Anual y Adultos). No cuenta lo que falta pagar ni las transferencias que llegan directo al banco sin pasar por la app.${mes === PRIMER_MES ? ' Noviembre parte el 24, cuando todo empezó a anotarse en el Panel.' : ''}</p></div>`;
+      <p class='vd-nota'>Cuenta el día en que entró la plata: lo cobrado en la recepción, los links de pago y lo pagado online (clases, Anual y Adultos). La Academia de Verano se muestra aparte porque es un fondo aparte. No cuenta lo que falta pagar ni las transferencias que llegan directo al banco sin pasar por la app.${mes === PRIMER_MES ? ' Noviembre parte el 24, cuando todo empezó a anotarse en el Panel.' : ''}</p></div>`;
     enlazar();
   }
   function enlazar() {
@@ -119,9 +125,10 @@
     const dia = (i) => new Date(Date.UTC(...hoy.split('-').map((x, j) => j === 1 ? x - 1 : +x)) - i * 86400000).toISOString().slice(0, 10);
     for (let i = 0; i < Math.min(+hoy.slice(8), 12); i++) { const it = ej[i % ej.length]; if (!it.length) continue;
       const x = { fecha: dia(i), total: 0, tipos: {}, medios: {}, lista: it.map(y => Object.assign({}, y)) };
+      x.veranoLista = x.lista.filter(y => y.tipo === 'verano'); x.lista = x.lista.filter(y => y.tipo !== 'verano'); x.verano = x.veranoLista.reduce((t, y) => t + y.monto, 0);
       x.lista.forEach(y => { x.total += y.monto; x.tipos[y.tipo] = (x.tipos[y.tipo] || 0) + y.monto; x.medios[y.medio] = (x.medios[y.medio] || 0) + y.monto; }); dias.push(x); }
     const sumar = k => dias.reduce((o, x) => { Object.keys(x[k]).forEach(t => o[t] = (o[t] || 0) + x[k][t]); return o; }, {});
-    return { ok: true, mes: m, hoy, desde: dia(Math.min(+hoy.slice(8), 12) - 1), total: dias.reduce((t, x) => t + x.total, 0), tipos: sumar('tipos'), medios: sumar('medios'), dias };
+    return { ok: true, mes: m, hoy, desde: dia(Math.min(+hoy.slice(8), 12) - 1), total: dias.reduce((t, x) => t + x.total, 0), verano: dias.reduce((t, x) => t + x.verano, 0), tipos: sumar('tipos'), medios: sumar('medios'), dias };
   }
   window.StormVentas = {
     montar(e, a) { css(); el = e; auth = a; },
