@@ -51,7 +51,7 @@ const AJUSTES_BASE = {
   maxWeb: 8,             // más personas = por WhatsApp. Armada (24-11): 1 instructor cada 4 alumnos → de 5 a 8 van 2 instructores
   porPersona: 25000,     // desde 5 personas se cobra por persona (Isidora 25-11)
   maxSeguidas: 2,         // una 3ª seguida solo si no queda otro instructor (Isidora 13-12)
-  prioridad: { grande: 3, grandes: ['Emerson', 'Francisco'], chicas: ['Cristopher'] }, // Isidora 13-12: clases de 3 o más personas primero Emerson y Francisco; de 1 o 2, Cristopher (es nuevo)
+  prioridad: { orden: ['Emerson', 'Francisco', 'Cristopher'] }, // Isidora 19-12: siempre en este orden: 1ª clase del día Emerson, 2ª Francisco, 3ª Cristopher, y se repite (antes Cristopher se llevaba las de 1-2 personas)
   // Academia de Verano 2027 (Isidora 27-11): del lunes 4 de enero al último viernes de febrero; lun, mar, jue y vie hay academia en la mañana
   // → de 9:00 a 12:00 solo Cristopher da particulares y el resto del equipo queda bloqueado (a las 12:00 ya están libres; los niños se van 12:30).
   // Además Diego está ocupado los miércoles hasta las 14:00, y en enero también lunes y viernes (extra). Esos días las clases de la mañana se corren: 9:00 → 9:30, 10:30 → 11:00 y 12:00 → 12:30 (Isidora 7-12).
@@ -408,18 +408,17 @@ const pasaTope = (ag, a, n, fecha, hora) => seguidasSi(ag, a, n, fecha, hora) > 
  *  1. a mano: primero los que tienen ese horario en su semana (el horario manda)
  *  2. pasarse de maxSeguidas seguidas solo si no queda otro (Isidora 13-12: se puede si es necesario)
  *  3. el que tiene menos clases ese día (así a cada uno le toca una antes de que alguien tenga dos)
- *  4. entre iguales, el que la puede hacer seguida (sin esperar en el agua)
- *  5. clases grandes (prioridad.grande o más personas): Emerson y Francisco; chicas: Cristopher (es nuevo)
+ *  4. orden fijo (Isidora 19-12): Emerson, luego Francisco, luego Cristopher, después el resto
+ *  5. entre los demás, el que la puede hacer seguida (sin esperar en el agua)
  *  6. al azar */
 function elegir(ag, a, fecha, hora, aMano, dur, enEscuela, personas) {
-  const pr = Object.assign({}, AJUSTES_BASE.prioridad, a.prioridad), grande = Number(personas) >= (Number(pr.grande) || 3);
-  const lista = (grande ? pr.grandes : pr.chicas) || [];
+  const pr = Object.assign({}, AJUSTES_BASE.prioridad, a.prioridad), lista = Array.isArray(pr.orden) ? pr.orden : AJUSTES_BASE.prioridad.orden;
   const pref = n => { const i = lista.indexOf(n); return i < 0 ? 99 : i; };
   const nDia = n => new Set(ag.bloques.filter(b => b.instructor === n && b.fecha === fecha).map(b => b.ref)).size;
   const tope = n => pasaTope(ag, a, n, fecha, hora) ? 1 : 0, pegada = n => seguidasSi(ag, a, n, fecha, hora) ? 1 : 0;
   const sirve = aMano ? (n, f, h) => ag.sinChoque(n, f, h, dur) : enEscuela ? (n, f, h) => enEscuela.includes(n) && ag.sinChoque(n, f, h) : ag.libre, marco = n => ag.disponible(n, fecha, hora) ? 1 : 0;
   return shuffle(ag.ins.filter(i => i.activo && sirve(i.nombre, fecha, hora)).map(i => i.nombre))
-    .sort((x, y) => (aMano ? marco(y) - marco(x) : 0) || tope(x) - tope(y) || nDia(x) - nDia(y) || pegada(y) - pegada(x) || pref(x) - pref(y));
+    .sort((x, y) => (aMano ? marco(y) - marco(x) : 0) || tope(x) - tope(y) || nDia(x) - nDia(y) || pref(x) - pref(y) || pegada(y) - pegada(x));
 }
 /** Tarifas propias por instructor (ej. Diego cobra más). Vacío = tabla general. */
 async function tarifas(db) {
