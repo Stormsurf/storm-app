@@ -278,7 +278,9 @@
   // Vista previa sin código (Isidora 13-12): ?demo=1 en *.storm-app.pages.dev muestra la agenda del equipo, solo para mirar. Nunca en app.stormsurf.cl.
   const DEMO = /\.storm-app\.pages\.dev$/.test(location.hostname) && /[?&]demo=1/.test(location.search);
   function abrir(){
-    if(DEMO){ app.innerHTML = `<div class='pn-head'><div><h1>Agenda Storm</h1><p>Vista previa · solo mirar</p></div></div><div class='pn-escuela'></div>`; StormEscuela.cargar(app.querySelector('.pn-escuela'), {email:'vista-previa', demo:'1'}); return; }
+    if(DEMO){ const vista = (/[?&]vista=([a-z]+)/.exec(location.search) || [])[1] || ''; // ?demo=1&vista=bono: bono a favor con clientes de ejemplo (Isidora 19-12)
+      app.innerHTML = `<div class='pn-head'><div><h1>Agenda Storm</h1><p>Vista previa · ${vista === 'bono' ? 'bono a favor con clientes de ejemplo · no se guarda nada' : 'solo mirar'}</p></div></div><div class='pn-escuela'></div>`;
+      StormEscuela.cargar(app.querySelector('.pn-escuela'), {email:'vista-previa', demo:'1', vista}).then(() => { if(vista === 'bono') StormEscuela.clase('DEMO-JAVIERA'); }); return; }
     if(!auth) return login();
     app.innerHTML = `<div class='pn-head'><div><h1>Agenda Storm</h1><p>Clases particulares</p></div><button class='pn-link' id='pn-out'>Salir</button></div><div class='pn-escuela'></div>`;
     document.getElementById('pn-out').onclick = () => { borrar(); auth = null; login(); };

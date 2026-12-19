@@ -1080,14 +1080,27 @@ const anotar = (db, q, que) => db.prepare('INSERT INTO registro (ms, quien, que)
 const filaPanel = (r, admin) => ({ ref: r.ref, estado: r.estado, fecha: r.fecha, hora: r.hora, personas: r.personas, menores: r.menores, ninos: r.ninos || 0, duracion: Number(r.duracion) || 0, nivel: r.nivel || '', fichasPapel: !!r.fichas_papel, instructores: parseLista(r.instructores), ayudantes: Object.keys(ayudantesDe(r)),
   nombre: r.nombre, telefono: r.telefono, comentario: r.comentario, nota: r.nota, ...(admin ? { pack: r.pack || '', correo: r.correo, total: r.total, pagoInstructor: r.pago_instructor, pagos: pagosDe(r, false), pagoAyudantes: ayudantesDe(r), medio: r.medio, creada: r.creada, linkPago: r.estado === 'pendiente' ? linkStorm(r.link_pago) : '', saldos: saldosDe(r) } : {}) });
 
-async function agendaDemo(env) {
+/** Vista previa del bono a favor (?demo=1&vista=bono, Isidora 19-12): clientes de ejemplo, no se guarda nada. */
+function demoBono(hoy) {
+  const d1 = sumarDias(hoy, 1), d2 = sumarDias(hoy, 2), d0 = sumarDias(hoy, -3), vence = sumarMeses(hoy, BONO_MESES), cr = hoy + ' 10:00';
+  const base = { estado: 'pagada', menores: 0, ninos: 0, duracion: 0, nivel: '', fichasPapel: false, ayudantes: [], comentario: '', nota: 'Ejemplo', pack: '', correo: '', pagoAyudantes: {}, creada: cr, linkPago: '', fichas: [], linkFicha: '' };
+  const reservas = [
+    Object.assign({}, base, { ref: 'DEMO-JAVIERA', fecha: d1, hora: '11:00', personas: 1, instructores: ['Cristopher'], nombre: 'Javiera Ejemplo', telefono: '+56911112222', total: 35000, pagoInstructor: 15000, pagos: { Cristopher: 15000 }, medio: 'Webpay', saldos: [{ monto: -25000, medio: 'favor', fecha: hoy }] }),
+    Object.assign({}, base, { ref: 'DEMO-TOMAS', fecha: d2, hora: '12:30', personas: 1, instructores: ['Francisco'], nombre: 'Tomás Ejemplo', telefono: '+56933334444', total: 35000, pagoInstructor: 15000, pagos: { Francisco: 15000 }, medio: 'POS', saldos: [] }),
+    Object.assign({}, base, { ref: 'DEMO-CAMILA', estado: 'cancelada', fecha: d0, hora: '09:30', personas: 1, instructores: ['Emerson'], nombre: 'Camila Ejemplo', telefono: '+56955556666', total: 35000, pagoInstructor: 15000, pagos: { Emerson: 15000 }, medio: 'Transferencia', saldos: [] })];
+  const bono = (id, nombre, telefono, monto, tipo, origen, fecha) => ({ id, creada: cr, nombre, telefono, correo: '', monto, tipo, origen, origenClase: { fecha, hora: '' }, usos: [], usado: 0, quedan: monto, vence, vencido: false, nota: '' });
+  return { reservas, packs: [], bonos: [bono('BN-DEMO-J', 'Javiera Ejemplo', '+56911112222', 25000, 'favor', 'DEMO-JAVIERA', d1), bono('BN-DEMO-C', 'Camila Ejemplo', '+56955556666', 35000, 'cancelada', 'DEMO-CAMILA', d0)],
+    clientes: [['Javiera Ejemplo', '+56911112222'], ['Tomás Ejemplo', '+56933334444'], ['Camila Ejemplo', '+56955556666']].map(([nombre, telefono]) => ({ nombre, telefono, correo: '', clases: 1, rut: '' })) };
+}
+async function agendaDemo(env, d) {
   const p = await panel(env, { rol: 'instructor', yo: '', email: 'vista-previa' });
   const ins = await instructores(env.DB), hoy = ahoraChile().fecha, a = await ajustes(env.DB);
   const ocu = await leerOcupaciones(env.DB, hoy, sumarDias(hoy, a.diasAdelante), a, ins);
   const sem = (await env.DB.prepare('SELECT * FROM semana').all()).results;
   return Object.assign(p, { rol: 'recepcion', demo: true, reservas: [], vacaciones: [],
     semana: sem.map(s => ({ instructor: s.instructor, dia: s.dia, horas: parseLista(s.horas) })),
-    ocupaciones: ocu.filter(o => o.origen !== 'adultos' || !o.id).map(o => ({ origen: o.origen, instructor: o.instructor, fecha: o.fecha, dia: o.dia, desde: o.desde, hasta: o.hasta, motivo: o.motivo, despues: o.despues || '' })) });
+    ocupaciones: ocu.filter(o => o.origen !== 'adultos' || !o.id).map(o => ({ origen: o.origen, instructor: o.instructor, fecha: o.fecha, dia: o.dia, desde: o.desde, hasta: o.hasta, motivo: o.motivo, despues: o.despues || '' })) },
+    d && d.vista === 'bono' ? Object.assign(demoBono(hoy), { ajustes: { precios: a.precios, porPersona: a.porPersona, maxWeb: a.maxWeb, horarios: a.horarios, pack: a.pack } }) : {});
 }
 async function panel(env, q) {
   const db = env.DB, a = await ajustes(db), hoy = ahoraChile().fecha, admin = q.rol === 'admin', todo = admin || q.rol === 'recepcion';
@@ -1129,6 +1142,7 @@ async function panel(env, q) {
     const mes = hoy.slice(0, 7);
     const m = await db.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(total),0) AS total, COALESCE(SUM(pago_instructor),0) AS pago FROM reservas WHERE substr(fecha,1,7) = ? AND estado = 'pagada'").bind(mes).first();
     m.total += await packsVendidos(db, mes); // los packs cuentan el mes en que se pagan (sus clases van en $0)
+    m.total += (await bonosPartes(db)).filter(p => p.fecha.slice(0, 7) === mes).reduce((t, p) => t + p.monto, 0); // clases canceladas que quedaron como bono
     const porIns = await db.prepare("SELECT instructores, pago_instructor, pagos FROM reservas WHERE substr(fecha,1,7) = ? AND estado = 'pagada'").bind(mes).all();
     const pagoPor = {};
     porIns.results.forEach(r => { const p = pagosDe(r); Object.keys(p).forEach(i => { pagoPor[i] = (pagoPor[i] || 0) + p[i]; }); });
@@ -1146,6 +1160,7 @@ async function panel(env, q) {
   }
   if (!admin && todo) out.ajustes = { precios: a.precios, porPersona: a.porPersona, maxWeb: a.maxWeb, horarios: a.horarios, pack: a.pack };
   if (todo) out.packs = await packsLista(db);
+  if (todo) out.bonos = await bonosLista(db); // bonos a favor (Isidora 19-12)
   if (todo) out.clientes = await clientesLista(env); // para no escribirlos de nuevo en la reserva a mano
   return out;
 }
@@ -1376,6 +1391,92 @@ async function packAccion(env, q, d) {
     if (d.anular) await db.prepare("UPDATE packs SET estado = 'anulado', nota = TRIM(nota || ' · anulado por ' || ?) WHERE id = ?").bind(q.email, p.id).run();
     await anotar(db, q, 'pack ' + p.id + (d.anular ? ' anulado' : d.vence ? ' vence ' + d.vence : ' pagado ' + d.pagado));
   }
+  return panel(env, q);
+}
+
+// ---------- Bono a favor (Isidora 19-12) ----------
+// Cuando un cliente ya pagó y al cambiar la clase sobra plata, esa plata le queda como bono para su próxima clase.
+// Nace de dos formas: 'favor' (bajaron personas en una clase pagada: lo que sobra) o 'cancelada' (se canceló una clase pagada
+// y lo pagado queda como bono en vez de devolverlo). Se usa al anotar su próxima clase: se descuenta del total.
+// Plata: nunca se cuenta dos veces. 'favor' ya está contado en su clase (cuenta = 0). 'cancelada': la clase cancelada sale de
+// Finanzas, así que lo pagado se cuenta en el bono (partes = cada pago con su forma y día, como un pack). La clase donde se usa
+// el bono guarda solo lo que falta (total − bono), así que tampoco suma dos veces.
+const BONO_MESES = 6;
+async function bonoTabla(db) {
+  await db.prepare("CREATE TABLE IF NOT EXISTS bonos (id TEXT PRIMARY KEY, creada TEXT NOT NULL, creada_ms INTEGER NOT NULL, nombre TEXT NOT NULL, telefono TEXT NOT NULL DEFAULT '', correo TEXT NOT NULL DEFAULT '', monto INTEGER NOT NULL DEFAULT 0, tipo TEXT NOT NULL DEFAULT 'favor', origen TEXT NOT NULL DEFAULT '', partes TEXT NOT NULL DEFAULT '[]', usos TEXT NOT NULL DEFAULT '[]', vence TEXT NOT NULL DEFAULT '', estado TEXT NOT NULL DEFAULT 'activo', nota TEXT NOT NULL DEFAULT '')").run();
+}
+const jsonLista = v => { try { const x = JSON.parse(v || '[]'); return Array.isArray(x) ? x : []; } catch (_) { return []; } };
+async function bonosLista(db) {
+  await bonoTabla(db);
+  const bs = (await db.prepare("SELECT * FROM bonos WHERE estado = 'activo' ORDER BY creada_ms DESC").all()).results;
+  const refs = [...new Set(bs.flatMap(b => jsonLista(b.usos).map(u => u.ref)).concat(bs.map(b => b.origen)).filter(Boolean))];
+  const est = {}, info = {};
+  for (let i = 0; i < refs.length; i += 50) {
+    const parte = refs.slice(i, i + 50);
+    (await db.prepare('SELECT ref, estado, fecha, hora FROM reservas WHERE ref IN (' + parte.map(() => '?').join(',') + ')').bind(...parte).all()).results.forEach(r => { est[r.ref] = r.estado; info[r.ref] = { fecha: r.fecha, hora: r.hora }; });
+  }
+  const hoy = ahoraChile().fecha;
+  return bs.map(b => {
+    const usos = jsonLista(b.usos).filter(u => ['pagada', 'pendiente', 'revisar'].includes(est[u.ref])).map(u => Object.assign({}, u, info[u.ref] || {}));
+    const usado = usos.reduce((t, u) => t + (u.monto || 0), 0);
+    return { id: b.id, creada: b.creada, nombre: b.nombre, telefono: b.telefono, correo: b.correo, monto: b.monto, tipo: b.tipo, origen: b.origen, origenClase: info[b.origen] || null,
+      usos, usado, quedan: Math.max(0, b.monto - usado), vence: b.vence, vencido: !!b.vence && hoy > b.vence, nota: b.nota };
+  });
+}
+/** Partes de plata de los bonos de clases canceladas (para Finanzas y el cierre de caja): [{ fecha, medio, monto, que }]. */
+async function bonosPartes(db) {
+  await bonoTabla(db);
+  return (await db.prepare("SELECT id, nombre, partes FROM bonos WHERE estado = 'activo' AND tipo = 'cancelada'").all()).results
+    .flatMap(b => jsonLista(b.partes).map(p => ({ fecha: p.fecha || '', medio: p.medio || '', monto: p.monto || 0, que: 'Bono a favor ' + (b.nombre || ''), id: b.id })));
+}
+const bonoId = ref => 'BN-' + String(ref || '').replace(/^ES-/, '');
+/** Clase pagada que quedó con plata a favor (bajaron personas): su bono 'favor' se crea o se ajusta solo. */
+async function bonoFavor(db, r, nombre, telefono, correo, monto) {
+  await bonoTabla(db);
+  const id = bonoId(r.ref), b = await db.prepare('SELECT * FROM bonos WHERE id = ?').bind(id).first();
+  if (!b && monto > 0) { const t = ahoraChile();
+    return db.prepare("INSERT INTO bonos (id, creada, creada_ms, nombre, telefono, correo, monto, tipo, origen, vence) VALUES (?, ?, ?, ?, ?, ?, ?, 'favor', ?, ?)").bind(id, t.fecha + ' ' + t.hora, Date.now(), nombre, telefono || '', correo || '', monto, r.ref, sumarMeses(t.fecha, BONO_MESES)).run(); }
+  if (!b || b.tipo !== 'favor') return;
+  const usado = (await bonosLista(db)).filter(x => x.id === id).reduce((t, x) => t + x.usado, 0);
+  if (monto > 0 || usado > 0) await db.prepare("UPDATE bonos SET monto = ?, estado = 'activo', nombre = ? WHERE id = ?").bind(Math.max(monto, usado), nombre, id).run();
+  else await db.prepare("UPDATE bonos SET estado = 'anulado' WHERE id = ?").bind(id).run(); // ya no sobra nada (volvieron a subir las personas)
+}
+/** Cancelar una clase pagada dejando lo pagado como bono. Devuelve el bono creado (o null si no había nada pagado). */
+async function bonoDeCancelada(db, q, r) {
+  await bonoTabla(db);
+  if (!r || r.estado !== 'pagada' || ['Por pagar', 'Pack', 'Gift card'].includes(r.medio)) return null; // pack y gift card: la clase vuelve a su pack
+  const sl = saldosDe(r), partes = partesPago(r).filter(p => p.monto > 0 && p.medio && p.medio !== 'Bono')
+    .map(p => ({ monto: p.monto, medio: p.medio, fecha: p.k ? (sl[+p.k.slice(1)] || {}).pagado || diaCobro(r) : diaCobro(r) }));
+  const pagado = partes.reduce((t, p) => t + p.monto, 0);
+  if (!(pagado > 0)) return null;
+  // Si esta clase ya tenía un bono 'favor' (bajaron personas), queda dentro del nuevo: lo pagado es todo uno.
+  const fid = bonoId(r.ref), fav = (await bonosLista(db)).find(x => x.id === fid);
+  const st = [];
+  if (fav) st.push(db.prepare(fav.usado > 0 ? "UPDATE bonos SET monto = ? WHERE id = ?" : "UPDATE bonos SET estado = 'anulado', monto = ? WHERE id = ?").bind(fav.usado, fid));
+  const t = ahoraChile(), id = 'BN-C' + String(r.ref || '').replace(/^ES-/, ''), monto = pagado - (fav ? fav.usado : 0);
+  st.push(db.prepare("INSERT OR REPLACE INTO bonos (id, creada, creada_ms, nombre, telefono, correo, monto, tipo, origen, partes, vence, nota) VALUES (?, ?, ?, ?, ?, ?, ?, 'cancelada', ?, ?, ?, ?)")
+    .bind(id, t.fecha + ' ' + t.hora, Date.now(), r.nombre, r.telefono || '', r.correo || '', monto, r.ref, JSON.stringify(partes), sumarMeses(t.fecha, BONO_MESES), 'Clase cancelada por ' + q.email));
+  await db.batch(st);
+  return { id, monto };
+}
+/** Usar un bono en una clase nueva: descuenta del total lo que alcance. Devuelve { total, usado }. */
+async function usarBono(db, id, ref, total) {
+  const b = (await bonosLista(db)).find(x => x.id === String(id || ''));
+  if (!b) throw err('No encontramos ese bono.');
+  if (b.vencido) throw err('Ese bono venció el ' + fechaLarga(b.vence) + '.');
+  const usado = Math.min(b.quedan, Math.max(0, total || 0));
+  if (!(usado > 0)) return { total, usado: 0 };
+  const row = await db.prepare('SELECT usos FROM bonos WHERE id = ?').bind(b.id).first();
+  await db.prepare('UPDATE bonos SET usos = ? WHERE id = ?').bind(JSON.stringify(jsonLista(row.usos).concat([{ ref, monto: usado }])), b.id).run();
+  return { total: total - usado, usado };
+}
+/** Cambiar hasta cuándo vale un bono, o anularlo (por ejemplo, si se le devolvió la plata). */
+async function bonoAccion(env, q, d) {
+  const db = env.DB; await bonoTabla(db);
+  const b = await db.prepare('SELECT * FROM bonos WHERE id = ?').bind(String(d.id || '')).first();
+  if (!b || b.estado !== 'activo') throw err('No encontramos ese bono.');
+  if (d.anular) { await db.prepare("UPDATE bonos SET estado = 'anulado', nota = TRIM(nota || ' · anulado por ' || ?) WHERE id = ?").bind(q.email, b.id).run(); await anotar(db, q, 'bono ' + b.id + ' anulado'); }
+  else if (d.vence) { const v = String(d.vence); if (!esFecha(v)) throw err('Elige la fecha.'); await db.prepare('UPDATE bonos SET vence = ? WHERE id = ?').bind(v, b.id).run(); await anotar(db, q, 'bono ' + b.id + ' vence ' + v); }
   return panel(env, q);
 }
 
@@ -1969,12 +2070,16 @@ async function finanzasMes(env, d) {
   const packs = await packsDelMes(env.DB, mes);
   packs.forEach(k => { porMedio[k.medio] = (porMedio[k.medio] || 0) + (k.total || 0); });
   const totalPacks = packs.reduce((t, k) => t + (k.total || 0), 0);
+  // Bono a favor de una clase cancelada (Isidora 19-12): la clase salió, pero la plata se quedó: cuenta el día en que se pagó, con su forma de pago.
+  const bonosMes = (await bonosPartes(env.DB)).filter(p => p.fecha.slice(0, 7) === mes && p.fecha >= TUU_DESDE);
+  bonosMes.forEach(p => { porMedio[p.medio] = (porMedio[p.medio] || 0) + p.monto; });
+  const totalBonos = bonosMes.reduce((t, p) => t + p.monto, 0);
   let tuu = null; try { tuu = await tuuResumen(env, mes); if (tuu) { delete tuu.detalle; tuu.porRevisar = tuu.porRevisar.length; } } catch (x) { console.error(x); tuu = { ok: false, error: x.message }; }
   let panelV = null; try { panelV = await ventasPanel(env, mes); } catch (x) { console.error(x); }
   // Rentas, tienda y comisión de clases con tarjeta anotadas en el Panel (desde PANEL_DESDE) van dentro de los mismos totales que el programa
   // de la planilla ya suma (tuu.rentas, tuu.productos, tuu.comAgenda): así Finanzas funciona igual aunque no se haya pegado una versión nueva.
   if (panelV && tuu && tuu.ok !== false) { tuu.rentas += panelV.rentas; tuu.comRentas += panelV.comRentas; tuu.productos += panelV.tienda; tuu.comProductos += panelV.comTienda; tuu.comAgenda += panelV.comClasesPOS; tuu.comision += panelV.comRentas + panelV.comTienda + panelV.comClasesPOS; }
-  return { ok: true, mes, panel: panelV, clases: results.length, total: results.reduce((t, r) => t + (r.total || 0), 0) + totalPacks, packs: packs.length, totalPacks, mercadoPago: porMedio['Mercado Pago'] || 0, porMedio,
+  return { ok: true, mes, panel: panelV, clases: results.length, total: results.reduce((t, r) => t + (r.total || 0), 0) + totalPacks + totalBonos, packs: packs.length, totalPacks, totalBonos, mercadoPago: porMedio['Mercado Pago'] || 0, porMedio,
     instructores: results.reduce((t, r) => t + (r.pago_instructor || 0), 0), porInstructor, tuu };
 }
 
@@ -1997,6 +2102,7 @@ async function ventasPanel(env, mes) {
   await colCobrada(db);
   const cl = (await db.prepare("SELECT * FROM reservas WHERE substr(fecha,1,7) = ? AND estado = 'pagada' AND " + CLASE_FP + " >= ?").bind(mes, desde).all()).results;
   cl.forEach(r => partesPago(r).forEach(x => { if (x.medio === 'POS') o.comClasesPOS += x.monto * tasa; }));
+  (await bonosPartes(db)).forEach(p => { if (p.medio === 'POS' && p.fecha.slice(0, 7) === mes && p.fecha >= desde) o.comClasesPOS += p.monto * tasa; }); // clase cancelada que quedó como bono
   ['comRentas', 'comTienda', 'comClasesPOS'].forEach(k => o[k] = Math.round(o[k]));
   return o;
 }
@@ -2004,7 +2110,7 @@ async function ventasPanel(env, mes) {
  *  Cada día trae también "pos": qué se anotó con POS (para que Isidora vea el detalle cuando no cuadra). */
 let COBROS_TABLAS_OK = false; // las tablas se revisan una vez por instancia (cada revisión es un viaje a la base de datos)
 async function cobrosPanel(db, desde, hasta) {
-  if (!COBROS_TABLAS_OK) { await Promise.all([rnTablas(db), packTabla(db), colCobrada(db), veranoTabla(db)]); COBROS_TABLAS_OK = true; }
+  if (!COBROS_TABLAS_OK) { await Promise.all([rnTablas(db), packTabla(db), colCobrada(db), veranoTabla(db), bonoTabla(db)]); COBROS_TABLAS_OK = true; }
   const dias = {}, en = f => f && f >= desde && f <= hasta && f >= PANEL_DESDE;
   // mover = {tipo, id, i}: con eso Isidora dice "esto se pagó otro día" (tuu-mover). Clase: cuenta el día en que se cobró (cobrada) o, si no, el día en que se anotó.
   const sum = (f, medio, m, que, mover) => { if (!en(f) || !m) return; const k = medio === 'POS' ? 'tarjeta' : medio === 'Efectivo' ? 'efectivo' : medio === 'Transferencia' ? 'transferencia' : ''; if (!k) return; const x = dias[f] = dias[f] || { tarjeta: 0, efectivo: 0, transferencia: 0, pos: [] }; x[k] += m; if (k === 'tarjeta') x.pos.push(Object.assign({ que, monto: m }, mover || {})); };
@@ -2022,6 +2128,7 @@ async function cobrosPanel(db, desde, hasta) {
     sl.forEach((x, i) => sum(x.pagado, x.medio, x.monto || 0, cl + ' · diferencia', { tipo: 'saldo', id: r.ref, i }));
   });
   pks.forEach(k => sum(k.fecha_pago, k.medio, k.total || 0, 'Pack ' + (k.nombre || ''), { tipo: 'pack', id: k.id }));
+  (await bonosPartes(db)).forEach(p => sum(p.fecha, p.medio, p.monto, p.que)); // clase pagada y cancelada: la plata quedó como bono (Isidora 19-12)
   ren.forEach(x => sum(x.fp, x.pago, x.monto || 0, 'Renta ' + (x.nombre || ''), { tipo: 'renta', id: x.id }));
   ven.forEach(x => sum(x.fecha, x.pago, x.monto || 0, x.detalle || 'Tienda', { tipo: 'venta', id: x.id }));
   ver.forEach(x => sum(x.fecha, x.pago, x.monto || 0, x.detalle || 'Academia de Verano', { tipo: 'verano', id: x.ref })); // Verano inscrito en la recepción (Isidora 2-12)
@@ -2398,6 +2505,8 @@ async function datos(env, q, d) {
       personas, menores, total, medio, dur, JSON.stringify(pagos), sumaPagos(pagos), papel, JSON.stringify(saldos), r.ref));
   try { await db.batch(st); }
   catch (x) { if (/UNIQUE|constraint/i.test(String(x.message))) throw err('Con esa duración choca con otra clase del instructor.'); throw x; }
+  // Bono a favor (Isidora 19-12): lo que sobra de una clase pagada queda como bono para su próxima clase (o se ajusta si cambia).
+  if (r.estado === 'pagada' && r.medio !== 'Por pagar' && !r.pack) { const fav = saldos.find(x => x.medio === 'favor'); await bonoFavor(db, r, nombre, d.telefono != null ? String(d.telefono).trim() : r.telefono, d.correo != null ? norm(d.correo) : r.correo, fav ? -fav.monto : 0); }
   if (cobraHoy || pagaAhora) { // pagó de otra forma: el link que la tenía ya no se cobra (igual que con las rentas)
     await linkTabla(db); for (const L of (await db.prepare("SELECT * FROM links WHERE estado = 'pendiente'").all()).results) if (partesDe(L).some(y => y.tipo === 'clase' && y.id === r.ref)) await db.prepare("UPDATE links SET estado = 'anulada' WHERE ref = ?").bind(L.ref).run();
   }
@@ -2442,10 +2551,12 @@ async function ayudante(env, q, d, ctx) {
 async function cancelar(env, q, d, ctx) {
   const db = env.DB, ref = String(d.ref || '');
   const r = await db.prepare('SELECT * FROM reservas WHERE ref = ?').bind(ref).first();
-  await db.batch([db.prepare('DELETE FROM bloques WHERE ref = ?').bind(ref), db.prepare("UPDATE reservas SET estado = 'cancelada', nota = TRIM(nota || ' ' || ?) WHERE ref = ?").bind(String(d.motivo || 'Cancelada en Agenda Storm'), ref)]);
-  await anotar(db, q, 'cancelar ' + ref);
+  // Bono a favor (Isidora 19-12): si ya pagó, lo pagado puede quedar como bono para su próxima clase en vez de devolverlo.
+  const bono = d.bono && r && r.estado === 'pagada' ? await bonoDeCancelada(db, q, r) : null;
+  await db.batch([db.prepare('DELETE FROM bloques WHERE ref = ?').bind(ref), db.prepare("UPDATE reservas SET estado = 'cancelada', nota = TRIM(nota || ' ' || ?) WHERE ref = ?").bind(String(d.motivo || 'Cancelada en Agenda Storm') + (bono ? ' · lo pagado quedó como bono ' + bono.id : ''), ref)]);
+  await anotar(db, q, 'cancelar ' + ref + (bono ? ' bono ' + bono.id + ' ' + bono.monto : ''));
   if (r && (r.estado === 'pagada' || r.estado === 'revisar') && r.fecha >= ahoraChile().fecha && !(await avisoEsperando(db, ref, true))) tarea(ctx, (async () => enviarPush(env, await correosDe(db, parseLista(r.instructores)), 'Clase cancelada', diaCorto(r.fecha) + ' · ' + r.hora + '\n' + quienClase(r)))());
-  return panel(env, q);
+  return bono ? Object.assign(await panel(env, q), { bono }) : panel(env, q);
 }
 async function disponible(env, q, d) {
   const db = env.DB, inst = q.rol === 'admin' ? String(d.instructor || '') : q.yo, fecha = String(d.fecha || ''), hora = d.hora ? normHora(d.hora) : '';
@@ -2487,7 +2598,7 @@ async function manual(env, q, d, ctx) {
   const ninos = Math.max(0, Math.min(personas - menores, Math.floor(Number(d.ninos) || 0)));
   const nombre = nombrePropio(d.nombre); if (nombre.length < 2) throw err('Escribe el nombre del cliente.');
   const c = cotizar(a, personas, menores, ninos); // más de 5 adultos: sin precio de tabla (escribe el total), pago instructor = grupo
-  const total = d.total === '' || d.total == null ? c.precio : Math.round(Number(String(d.total).replace(/\D/g, '')) || 0);
+  let total = d.total === '' || d.total == null ? c.precio : Math.round(Number(String(d.total).replace(/\D/g, '')) || 0);
   const elegidos = Array.isArray(d.instructores) ? [...new Set(d.instructores.map(String).filter(Boolean))] : [];
   const nIns = Math.max(c.instructores, Math.floor(Number(d.nInstructores) || 0), elegidos.length);
   // Si van más instructores que los de la tabla (grupo grande), cada uno se paga como grupo
@@ -2517,8 +2628,11 @@ async function manual(env, q, d, ctx) {
       mas.push(Object.assign(x, { ins, menores: Math.min(menores, x.personas), duracion: dur }));
     }
   }
-  const conLink = !pack && d.medio === 'Link de pago';
-  const medio = conLink ? 'Mercado Pago' : MEDIOS.includes(d.medio) ? d.medio : 'Por pagar';
+  // Bono a favor (Isidora 19-12): se descuenta del total; la clase guarda solo lo que falta pagar (así la plata no se cuenta dos veces).
+  let bono = null; const totalLista = total;
+  if (!pack && d.bono) { bono = (await bonosLista(db)).find(x => x.id === String(d.bono)); if (!bono) throw err('No encontramos ese bono.'); if (bono.vencido) throw err('Ese bono venció el ' + fechaLarga(bono.vence) + '.'); total = totalLista - Math.min(bono.quedan, totalLista); }
+  const conLink = !pack && d.medio === 'Link de pago' && !(bono && total === 0);
+  const medio = bono && total === 0 ? 'Bono' : conLink ? 'Mercado Pago' : MEDIOS.includes(d.medio) ? d.medio : 'Por pagar';
   if (pack && pack.nuevo && !(total > 0)) throw err('Escribe el precio del pack.');
   if (conLink && !(total > 0)) throw err('Escribe el total a cobrar.');
   if (conLink && !env.MP_TOKEN) throw err('Falta conectar Mercado Pago (MP_TOKEN).');
@@ -2543,7 +2657,8 @@ async function manual(env, q, d, ctx) {
   const hasta = 0;
   try { await guardarReserva(db, a, r, hasta); }
   catch (x) { if (/UNIQUE|constraint/i.test(String(x.message))) throw err('Ese instructor ya tiene otra clase a esa hora.'); throw x; }
-  await anotar(db, q, 'manual ' + r.ref + (conLink ? ' con link' : ''));
+  if (bono) await usarBono(db, bono.id, r.ref, totalLista);
+  await anotar(db, q, 'manual ' + r.ref + (conLink ? ' con link' : '') + (bono ? ' bono ' + bono.id : ''));
   const fallas = [];
   for (const x of mas) {
     // mismo instructor de la clase principal si está libre ese día (Isidora 6-12)
@@ -3143,7 +3258,7 @@ export async function onRequest(context) {
     // Vista previa sin código (Isidora 11-12): solo Responder, solo donde está la variable RESPONDER_DEMO (nunca en producción).
     if (acc === 'dudas' && d.demo === '1' && env.RESPONDER_DEMO === '1' && /\.storm-app\.pages\.dev$/.test(url.hostname)) return json(await dudasAccion(env, { email: 'vista-previa', rol: 'recepcion' }, d));
     // Vista previa sin código de la Agenda (Isidora 13-12): solo mirar, en *.storm-app.pages.dev. Sin clientes ni plata: solo horarios del equipo.
-    if (acc === 'escuela' && d.demo === '1' && /\.storm-app\.pages\.dev$/.test(url.hostname)) return json(await agendaDemo(env));
+    if (acc === 'escuela' && d.demo === '1' && /\.storm-app\.pages\.dev$/.test(url.hostname)) return json(await agendaDemo(env, d));
     const q = await quien(env, d);
     if (acc === 'fichas') return json(await fichasLeer(env, q, d));
     if (acc === 'ficha-vigente') return json(await fichaVigentePanel(env, q, d));
@@ -3163,7 +3278,7 @@ export async function onRequest(context) {
     if (acc === 'notas') return json(await notasAccion(env, q, d, context));
     if (acc === 'checklist') return json(await checklistAccion(env, q, d));
     if (acc === 'dudas') return json(await dudasAccion(env, q, d));
-    if (q.rol !== 'admin' && !(q.rol === 'recepcion' && ['editar', 'cancelar', 'datos', 'manual', 'saldo', 'pack', 'cobrar-clases', 'ayudante'].includes(acc))) throw err('Solo un administrador puede hacer esto.');
+    if (q.rol !== 'admin' && !(q.rol === 'recepcion' && ['editar', 'cancelar', 'datos', 'manual', 'saldo', 'pack', 'bono', 'cobrar-clases', 'ayudante'].includes(acc))) throw err('Solo un administrador puede hacer esto.');
     if (acc === 'finanzas-mes') return json(await finanzasMes(env, d));
     if (acc === 'tuu-mes') return json(await tuuMes(env, /^\d{4}-\d{2}$/.test(String(d.mes || '')) ? d.mes : ahoraChile().fecha.slice(0, 7), d.forzar));
     if (acc === 'caja') return json(await cajaAccion(env, q, d));
@@ -3174,6 +3289,7 @@ export async function onRequest(context) {
     if (acc === 'probar-push') { if (!env.ONESIGNAL_KEY) throw err('Falta ONESIGNAL_KEY en Cloudflare.'); const r = await enviarPush(env, [q.email], 'Prueba de Agenda Storm 🌊', 'Si ves esto, las notificaciones funcionan.'); return json({ ok: true, enviado: r === true, detalle: r === true ? '' : String(r) }); }
     if (acc === 'editar') return json(await editar(env, q, d, context));
     if (acc === 'cancelar') return json(await cancelar(env, q, d, context));
+    if (acc === 'bono') return json(await bonoAccion(env, q, d));
     if (acc === 'ayudante') return json(await ayudante(env, q, d, context));
     if (acc === 'datos') return json(await datos(env, q, d));
     if (acc === 'saldo') return json(await cobrarSaldo(env, q, d));
