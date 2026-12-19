@@ -2187,7 +2187,7 @@ async function ventasDias(env, mes) {
   res.forEach(r => { const sl = saldosDe(r), cl = 'Clase ' + (r.nombre || '') + ' (' + String(r.fecha || '').slice(8) + '/' + String(r.fecha || '').slice(5, 7) + ')';
     add(diaCobro(r), 'clases', r.medio, (r.total || 0) - sl.reduce((t, x) => t + (x.monto || 0), 0), cl, diaCobro(r) === String(r.creada || '').slice(0, 10) ? String(r.creada || '').slice(11, 16) : '');
     sl.forEach(x => add(x.pagado, 'clases', x.medio, x.monto, cl + ' · diferencia')); });
-  pks.forEach(k => add(k.fecha_pago, 'packs', k.medio, k.total, (esGift(k) ? 'Gift card ' : 'Pack ') + (k.nombre || '')));
+  pks.forEach(k => add(k.fecha_pago, 'clases', k.medio, k.total, (esGift(k) ? 'Gift card ' : 'Pack ') + (k.nombre || '')));
   (await bonosPartes(db).catch(() => [])).forEach(p => add(p.fecha, 'clases', p.medio, p.monto, p.que));
   ren.forEach(x => add(x.fp, 'rentas', x.pago, x.monto, 'Renta ' + (x.nombre || ''), x.fp === x.fecha ? x.hora : ''));
   ven.forEach(x => add(x.fecha, x.area === 'renta' ? 'rentas' : x.area === 'anual' ? 'anual' : 'tienda', x.pago, x.monto, x.detalle || 'Tienda', x.hora));

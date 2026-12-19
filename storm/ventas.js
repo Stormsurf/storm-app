@@ -6,8 +6,8 @@
   const API = '/api/reservas';
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const clp = n => '$' + Math.round(Number(n) || 0).toLocaleString('es-CL');
-  const TIPOS = [['clases', 'Clases particulares'], ['packs', 'Packs y gift cards'], ['rentas', 'Rentas'], ['tienda', 'Tienda'], ['anual', 'Academia Anual'], ['adultos', 'Academia Adultos']];
-  const CORTO = { clases: 'Clases', packs: 'Packs', rentas: 'Rentas', tienda: 'Tienda', verano: 'Verano', anual: 'Anual', adultos: 'Adultos' };
+  const TIPOS = [['clases', 'Clases particulares'], ['rentas', 'Rentas'], ['tienda', 'Tienda'], ['anual', 'Academia Anual'], ['adultos', 'Academia Adultos']];
+  const CORTO = { clases: 'Clases', rentas: 'Rentas', tienda: 'Tienda', verano: 'Verano', anual: 'Anual', adultos: 'Adultos' };
   const MEDIOS = [['online', 'Online'], ['pos', 'POS'], ['efectivo', 'Efectivo'], ['transferencia', 'Transferencia']];
   const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
   const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
@@ -120,7 +120,7 @@
     const hoy = hoyChile(), m = hoy.slice(0, 7), dias = [];
     const ej = [[{ tipo: 'clases', medio: 'online', monto: 45000, que: 'Clase Camila Rojas (21/12)', hora: '09:12' }, { tipo: 'clases', medio: 'pos', monto: 67500, que: 'Clase Familia Pérez (19/12)', hora: '11:05' }, { tipo: 'rentas', medio: 'pos', monto: 20000, que: 'Renta Tomás Vidal', hora: '12:40' }, { tipo: 'tienda', medio: 'efectivo', monto: 4000, que: 'Cera', hora: '13:10' }, { tipo: 'verano', medio: 'online', monto: 450000, que: 'Academia de Verano · Paula Soto', hora: '16:22' }],
       [{ tipo: 'clases', medio: 'pos', monto: 45000, que: 'Clase Martín Lagos (18/12)', hora: '10:30' }, { tipo: 'rentas', medio: 'efectivo', monto: 40000, que: 'Renta Robbe Neyns', hora: '11:00' }, { tipo: 'tienda', medio: 'pos', monto: 17000, que: 'Solarez Azul', hora: '15:45' }],
-      [], [{ tipo: 'packs', medio: 'transferencia', monto: 202500, que: 'Pack Javiera Muñoz', hora: '10:02' }, { tipo: 'clases', medio: 'online', monto: 25000, que: 'Clase Diana Sukhova (18/12)', hora: '18:44' }, { tipo: 'verano', medio: 'transferencia', monto: 140000, que: 'Academia de Verano · comprobante', hora: '20:15' }],
+      [], [{ tipo: 'clases', medio: 'transferencia', monto: 202500, que: 'Pack Javiera Muñoz', hora: '10:02' }, { tipo: 'clases', medio: 'online', monto: 25000, que: 'Clase Diana Sukhova (18/12)', hora: '18:44' }, { tipo: 'verano', medio: 'transferencia', monto: 140000, que: 'Academia de Verano · comprobante', hora: '20:15' }],
       [{ tipo: 'rentas', medio: 'pos', monto: 60000, que: 'Renta Wout Lingier', hora: '10:15' }, { tipo: 'clases', medio: 'efectivo', monto: 22500, que: 'Clase Ana Díaz (16/12) · diferencia', hora: '' }, { tipo: 'tienda', medio: 'pos', monto: 22000, que: 'Surfmud', hora: '14:20' }]];
     const dia = (i) => new Date(Date.UTC(...hoy.split('-').map((x, j) => j === 1 ? x - 1 : +x)) - i * 86400000).toISOString().slice(0, 10);
     for (let i = 0; i < Math.min(+hoy.slice(8), 12); i++) { const it = ej[i % ej.length]; if (!it.length) continue;
