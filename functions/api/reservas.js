@@ -2159,6 +2159,47 @@ async function tuuControl(env, mes) {
     else malos.push(Object.assign(x, { maquina: det[x.fecha] || [], anotado: (p[x.fecha] || {}).pos || [] })); });
   return { desde: PANEL_DESDE, dias, malos, revisados };
 }
+/** Isidora (19-12): "me falta ver qué se vende cada día". Lo vendido cada día del mes, por tipo (clases, packs, rentas, tienda, academias)
+ *  y por forma de pago (online, POS, efectivo, transferencia). Lo de la recepción y los links sale de lo anotado en el Panel;
+ *  lo pagado online de las academias (Anual, Adultos, Verano) sale de sus boletas Webpay y de los comprobantes de transferencia.
+ *  Cuenta el día en que entró la plata (no el día de la clase). No cuenta lo que falta pagar. */
+const VD_GRUPO = m => m === 'POS' ? 'pos' : m === 'Efectivo' ? 'efectivo' : m === 'Transferencia' || m === 'Factura' ? 'transferencia' : /^(Webpay|Mercado Pago|Flow)/.test(String(m || '')) ? 'online' : '';
+const VD_ACAD = ref => /^AA-/.test(ref) ? 'anual' : /^AD-/.test(ref) ? 'adultos' : /^AV-/.test(ref) ? 'verano' : '';
+async function ventasDias(env, mes) {
+  const db = env.DB, hoy = ahoraChile().fecha, desde = mes + '-01', hasta = mes + '-31' < hoy ? mes + '-31' : hoy, dias = {};
+  if (!COBROS_TABLAS_OK) { await Promise.all([rnTablas(db), packTabla(db), colCobrada(db), veranoTabla(db), bonoTabla(db)]); COBROS_TABLAS_OK = true; }
+  const add = (f, tipo, medio, monto, que, hora) => { const g = VD_GRUPO(medio); monto = Math.round(Number(monto) || 0); if (!g || !monto || !f || f < desde || f > hasta || f < PANEL_DESDE) return;
+    const x = dias[f] = dias[f] || { fecha: f, total: 0, tipos: {}, medios: {}, lista: [] };
+    x.total += monto; x.tipos[tipo] = (x.tipos[tipo] || 0) + monto; x.medios[g] = (x.medios[g] || 0) + monto; x.lista.push({ tipo, medio: g, monto, que: String(que || '').trim(), hora: hora || '' }); };
+  const lejos = sumarDias(desde, -120); // una diferencia de clase se puede cobrar meses después de anotada la clase
+  const vacio = { results: [] }, q1 = (sql, ...b) => db.prepare(sql).bind(...b).all().catch(() => vacio);
+  const [res, pks, ren, ven, ver, bol, com] = (await Promise.all([
+    q1("SELECT ref, nombre, fecha, creada, cobrada, total, medio, saldos FROM reservas WHERE estado = 'pagada' AND " + CLASE_FP + " >= ?", lejos),
+    q1("SELECT id, fecha_pago, total, medio, nombre FROM packs WHERE estado = 'activo' AND fecha_pago >= ? AND fecha_pago <= ?", desde, hasta),
+    q1("SELECT " + RENTA_FP + " fp, fecha, hora, monto, pago, nombre FROM rentas WHERE estado = 'activa' AND " + RENTA_FP + " >= ? AND " + RENTA_FP + " <= ?", desde, hasta),
+    q1("SELECT fecha, hora, monto, pago, detalle, area FROM ventas WHERE estado = 'activa' AND fecha >= ? AND fecha <= ?", desde, hasta),
+    q1("SELECT fecha, hora, monto, pago, detalle FROM verano_cobros WHERE estado = 'activa' AND fecha >= ? AND fecha <= ?", desde, hasta),
+    q1("SELECT ref, monto, fecha, info, creada_ms FROM boletas WHERE fecha >= ? AND fecha <= ?", desde, hasta),
+    q1("SELECT ref, monto, creada_ms FROM comprobantes WHERE creada_ms >= ?", diaUTC(desde) - 86400000)
+  ])).map(x => x.results || []);
+  res.forEach(r => { const sl = saldosDe(r), cl = 'Clase ' + (r.nombre || '') + ' (' + String(r.fecha || '').slice(8) + '/' + String(r.fecha || '').slice(5, 7) + ')';
+    add(diaCobro(r), 'clases', r.medio, (r.total || 0) - sl.reduce((t, x) => t + (x.monto || 0), 0), cl, diaCobro(r) === String(r.creada || '').slice(0, 10) ? String(r.creada || '').slice(11, 16) : '');
+    sl.forEach(x => add(x.pagado, 'clases', x.medio, x.monto, cl + ' · diferencia')); });
+  pks.forEach(k => add(k.fecha_pago, 'packs', k.medio, k.total, (esGift(k) ? 'Gift card ' : 'Pack ') + (k.nombre || '')));
+  (await bonosPartes(db).catch(() => [])).forEach(p => add(p.fecha, 'clases', p.medio, p.monto, p.que));
+  ren.forEach(x => add(x.fp, 'rentas', x.pago, x.monto, 'Renta ' + (x.nombre || ''), x.fp === x.fecha ? x.hora : ''));
+  ven.forEach(x => add(x.fecha, x.area === 'renta' ? 'rentas' : x.area === 'anual' ? 'anual' : 'tienda', x.pago, x.monto, x.detalle || 'Tienda', x.hora));
+  ver.forEach(x => add(x.fecha, 'verano', x.pago, x.monto, x.detalle || 'Academia de Verano', x.hora));
+  bol.forEach(b => { const t = VD_ACAD(b.ref); if (!t) return; let i = {}; try { i = JSON.parse(b.info || '{}') || {}; } catch (_) {}
+    add(b.fecha, t, 'Webpay', b.monto, ({ anual: 'Academia Anual', adultos: 'Academia Adultos', verano: 'Academia de Verano' })[t] + (i.nombre ? ' · ' + i.nombre : ''), b.creada_ms ? ahoraChile(b.creada_ms).hora : ''); });
+  const visto = new Set(); // un comprobante subido dos veces para el mismo pago cuenta una vez
+  com.sort((a, b) => b.creada_ms - a.creada_ms).forEach(c => { const t = VD_ACAD(c.ref); if (!t || visto.has(c.ref)) return; visto.add(c.ref); const a = ahoraChile(c.creada_ms);
+    add(a.fecha, t, 'Transferencia', c.monto, ({ anual: 'Academia Anual', adultos: 'Academia Adultos', verano: 'Academia de Verano' })[t] + ' · comprobante', a.hora); });
+  const lista = Object.values(dias).sort((a, b) => a.fecha < b.fecha ? 1 : -1);
+  lista.forEach(x => x.lista.sort((a, b) => (b.hora || '').localeCompare(a.hora || '') || b.monto - a.monto));
+  const sumar = k => lista.reduce((o, x) => { Object.keys(x[k]).forEach(t => o[t] = (o[t] || 0) + x[k][t]); return o; }, {});
+  return { mes, hoy, desde: PANEL_DESDE, total: lista.reduce((t, x) => t + x.total, 0), tipos: sumar('tipos'), medios: sumar('medios'), dias: lista };
+}
 async function revisadosTabla(db) { await db.prepare("CREATE TABLE IF NOT EXISTS cuadres (fecha TEXT PRIMARY KEY, dt INTEGER NOT NULL DEFAULT 0, de INTEGER NOT NULL DEFAULT 0, nota TEXT NOT NULL DEFAULT '', por TEXT NOT NULL DEFAULT '', ms INTEGER NOT NULL DEFAULT 0)").run(); }
 async function revisadosDe(db, desde, hasta) {
   await revisadosTabla(db); const o = {};
@@ -3273,6 +3314,7 @@ export async function onRequest(context) {
     if (acc === 'link') return json(await linkAccion(env, q, d, context));
     if (acc === 'cierre') return json(await cierreAccion(env, q, d));
     if (acc === 'verano') return json(await veranoAccion(env, q, d));
+    if (acc === 'ventas-dias') { if (q.rol !== 'admin') throw err('Solo administradores.'); return json(Object.assign({ ok: true }, await ventasDias(env, /^\d{4}-\d{2}$/.test(String(d.mes || '')) ? d.mes : ahoraChile().fecha.slice(0, 7)))); }
     if (acc === 'tuu-control') { if (q.rol !== 'admin') throw err('Solo administradores.'); return json(Object.assign({ ok: true }, await tuuControl(env, /^\d{4}-\d{2}$/.test(String(d.mes || '')) ? d.mes : ahoraChile().fecha.slice(0, 7)))); }
     if (acc === 'notas') return json(await notasAccion(env, q, d, context));
     if (acc === 'checklist') return json(await checklistAccion(env, q, d));
