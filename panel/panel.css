@@ -450,9 +450,9 @@ button.pn-chip{border:0;font:inherit;font-size:1.35rem;color:inherit;cursor:poin
 .pn-vniv button{flex:none;display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:#fff;border-radius:999px;padding:8px 14px;font:inherit;font-size:1.35rem;color:#2C2C2B;cursor:pointer}
 .pn-vniv button small{opacity:.5;font-size:1.15rem}
 .pn-vniv button.on{background:#FADF70;border-color:#FADF70;color:#3B2610;font-weight:600}
-.pn-vniv i{width:10px;height:10px;border-radius:50%;background:#ccc}
-.pn-vniv i[data-niv='Kids']{background:#E58AAE}.pn-vniv i[data-niv='Iniciante']{background:#2fa3a8}.pn-vniv i[data-niv='Progress']{background:#5a9bd0}
-.pn-vniv i[data-niv='Intermedio']{background:#9b7bc7}.pn-vniv i[data-niv='Avanzado']{background:#e0894d}.pn-vniv i[data-niv='Federados']{background:#2C2C2B}
+.pn-vniv i,.pn-veql i{flex:none;width:10px;height:10px;border-radius:50%;background:#ccc}
+.pn-vniv i[data-niv='Kids'],.pn-veql i[data-niv='Kids']{background:#E58AAE}.pn-vniv i[data-niv='Iniciante'],.pn-veql i[data-niv='Iniciante']{background:#2fa3a8}.pn-vniv i[data-niv='Progress'],.pn-veql i[data-niv='Progress']{background:#5a9bd0}
+.pn-vniv i[data-niv='Intermedio'],.pn-veql i[data-niv='Intermedio']{background:#9b7bc7}.pn-vniv i[data-niv='Avanzado'],.pn-veql i[data-niv='Avanzado']{background:#e0894d}.pn-vniv i[data-niv='Federados'],.pn-veql i[data-niv='Federados']{background:#2C2C2B}
 /* fila: avisos debajo del nombre (no le quitan espacio al nombre) */
 .pn-vfa{justify-content:flex-start;margin-top:5px}
 .pn-vfa:empty{display:none}
@@ -489,3 +489,18 @@ button.pn-chip{border:0;font:inherit;font-size:1.35rem;color:inherit;cursor:poin
 /* Sueldos Verano (14-12) */
 .pn-ssw{margin:0 0 12px}
 .pn-gp h3 .pn-svc{display:block;font-size:1.15rem;font-weight:500;opacity:.6;margin-top:2px}
+
+/* 20-12 · Tablas y trajes por semana (Verano) */
+.pn-veq .pn-sub{margin:2px 0 4px}
+.pn-veqh,.pn-veqs{display:flex;align-items:center;gap:12px;width:100%;border:0;background:none;font:inherit;color:inherit;text-align:left;padding:12px 0;cursor:pointer}
+.pn-veqh{padding:0}
+.pn-veqh>span:first-child{flex:1;display:flex;flex-direction:column}.pn-veqh>span:first-child b{font-size:1.7rem;font-weight:600}.pn-veqh small,.pn-veqs small{font-size:1.15rem;opacity:.55}
+.pn-veqn{font-size:1.25rem;opacity:.75;white-space:nowrap}.pn-veqn b{font-size:1.7rem;opacity:1;color:#2C2C2B}
+.pn-veqh i,.pn-veqs i{font-style:normal;font-size:1.8rem;opacity:.4;transition:transform .15s}.pn-veq.on .pn-veqh i{transform:rotate(90deg)}
+.pn-veqs{border-top:1px solid var(--line)}.pn-veqs b{min-width:84px}.pn-veqs small{flex:1}.pn-veqs span{font-size:1.3rem;white-space:nowrap}
+.pn-veql{border-top:1px solid var(--line);margin-top:12px}
+.pn-veql div{display:flex;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid var(--line);font-size:1.35rem}.pn-veql div:last-child{border-bottom:0;padding-bottom:0}
+.pn-veql b{font-weight:600}.pn-veql small{flex:1;opacity:.5;font-size:1.15rem}.pn-veql span{font-size:1.25rem;white-space:nowrap;opacity:.8}
+.pn-veq .pn-empty{margin:12px 0 0}
+@media (max-width:600px){.pn-veqs small{display:none}.pn-veqs b{flex:1}}
+.pn-card.pn-veq{margin-bottom:12px}
