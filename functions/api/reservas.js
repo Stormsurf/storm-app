@@ -695,7 +695,7 @@ async function estado(env, d, ctx) {
   const est = await revisarPago(env, r, ctx);
   const juntas = r.clave ? (await env.DB.prepare("SELECT fecha, hora FROM reservas WHERE clave = ? AND estado IN ('pagada', 'pendiente', 'revisar') ORDER BY fecha, hora").bind(r.clave).all()).results : [];
   return { ok: true, estado: est, fecha: r.fecha, fechaLarga: fechaLarga(r.fecha), hora: r.hora, personas: r.personas, total: r.total, nombre: r.nombre.split(' ')[0], correo: r.correo, ...(juntas.length > 1 ? { clases: juntas } : {}),
-    ficha: est === 'pagada' || est === 'revisar' ? linkFicha(r) : '', ...(r.pack && (est === 'pagada' || est === 'revisar') ? await (async () => { try { const p = (await packsLista(env.DB)).find(x => x.id === r.pack); return p ? { pack: { link: p.link, quedan: p.quedan, clases: p.clases, vence: p.vence, venceLarga: fechaLarga(p.vence), venceEN: dateLong(p.vence) } } : {}; } catch (_) { return {}; } })() : {}) };
+    ficha: est === 'pagada' || est === 'revisar' ? linkFicha(r) : '', ...(r.pack && (est === 'pagada' || est === 'revisar') ? await (async () => { try { const p = (await packsLista(env.DB)).find(x => x.id === r.pack); return p ? { pack: { gift: esGift(p), link: p.link, quedan: p.quedan, clases: p.clases, vence: p.vence, venceLarga: fechaLarga(p.vence), venceEN: dateLong(p.vence) } } : {}; } catch (_) { return {}; } })() : {}) };
 }
 
 /** Vuelta del pago de varias clases (link LK- de una reserva web): el estado del pago y cada clase. */
@@ -1317,7 +1317,7 @@ async function crearPack(db, a, q, d) {
   // Comprado en la web: queda 'pendiente' hasta que llegue el pago (ahí pasa a 'activo').
   await db.prepare('INSERT INTO packs (id, creada, creada_ms, nombre, telefono, correo, personas, clases, total, medio, fecha_pago, nota, clave, menores, estado, nivel) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
     .bind(p.id, t.fecha + ' ' + t.hora, Date.now(), p.nombre, p.telefono, p.correo, p.personas, p.clases, p.total, medio, medio === 'Por pagar' ? '' : t.fecha, d.web ? 'Comprado en la web' : 'Vendido por ' + q.email, p.clave, p.menores, d.web ? 'pendiente' : 'activo', d.nivel === 'intermedio' ? 'intermedio' : '').run();
-  if (d.gift) await db.prepare('UPDATE packs SET vence = ?, nota = ? WHERE id = ?').bind(d.gift.vence, 'Gift card' + (d.gift.de ? ' de ' + d.gift.de : '') + ' · vendida por ' + q.email, p.id).run();
+  if (d.gift) await db.prepare('UPDATE packs SET vence = ?, nota = ? WHERE id = ?').bind(d.gift.vence, 'Gift card' + (d.gift.de ? ' de ' + d.gift.de : '') + (q ? ' · vendida por ' + q.email : ' · comprada en la web' + (d.gift.compra ? ' por ' + d.gift.compra : '')), p.id).run();
   if (q) await anotar(db, q, (d.gift ? 'gift card ' : 'pack ') + p.id + ' ' + p.nombre + ' ' + p.total);
   return p;
 }
@@ -1332,7 +1332,7 @@ async function packDelLink(db, id, k) {
 async function packVer(env, d) {
   const db = env.DB, p = await packDelLink(db, d.pack, d.k), hoy = ahoraChile().fecha;
   const cl = p.refs.length ? (await db.prepare("SELECT fecha, hora FROM reservas WHERE pack = ? AND estado IN ('pagada', 'revisar') ORDER BY fecha, hora").bind(p.id).all()).results : [];
-  return { ok: true, nivel: p.nivel, vence: p.vence, venceLarga: fechaLarga(p.vence), venceEN: dateLong(p.vence), vencido: p.vencido, nombre: p.nombre, telefono: p.telefono, correo: p.correo, personas: p.personas, menores: p.menores || 0, clases: p.clases, quedan: p.quedan, usadas: p.usadas,
+  return { ok: true, gift: esGift(p), codigo: esGift(p) ? p.id : '', nivel: p.nivel, vence: p.vence, venceLarga: fechaLarga(p.vence), venceEN: dateLong(p.vence), vencido: p.vencido, nombre: p.nombre, telefono: p.telefono, correo: p.correo, personas: p.personas, menores: p.menores || 0, clases: p.clases, quedan: p.quedan, usadas: p.usadas,
     proximas: cl.filter(x => x.fecha >= hoy), pasadas: cl.filter(x => x.fecha < hoy).length };
 }
 /** Llegó el pago de un pack comprado en la web: el pack queda activo (con la forma de pago real) y la 1ª clase pasa a ser "Pack" en $0. */
@@ -1342,6 +1342,13 @@ async function activarPack(db, r) {
     db.prepare("UPDATE reservas SET total = 0, medio = 'Pack' WHERE ref = ?").bind(r.ref)]);
 }
 
+/** Código de la gift card (Isidora 30-11: que se cree solo): GC- + iniciales + mes y día de hoy (GC-JA1128); si ya existe, B, C, … */
+async function codigoGift(db, nombre) {
+  const hoyF = ahoraChile().fecha, ini = nombre.normalize('NFD').replace(/[^A-Za-z ]/g, '').split(' ').filter(Boolean).map(x => x[0]).join('').toUpperCase().slice(0, 3) || 'X';
+  let codigo = 'GC-' + ini + hoyF.slice(5, 7) + hoyF.slice(8, 10);
+  for (let n = 0; await db.prepare('SELECT id FROM packs WHERE id = ?').bind(codigo).first(); n++) { if (n > 24) throw err('No se pudo crear el código.'); codigo = codigo.replace(/[A-Z]?$/, m => /\d$/.test(codigo) ? 'B' : String.fromCharCode(m.charCodeAt(0) + 1)); }
+  return codigo;
+}
 /** Vender un pack solo (sin clase), marcar que se pagó, o anularlo (sus clases quedan como estaban). */
 async function packAccion(env, q, d) {
   const db = env.DB, a = await ajustes(db);
@@ -1350,10 +1357,7 @@ async function packAccion(env, q, d) {
     const nombre = nombrePropio(d.nombre); if (nombre.length < 2) throw err('¿Para quién es la gift card?');
     const personas = Math.floor(Number(d.personas) || 0); if (!(personas >= 1 && personas <= 3)) throw err('La gift card es para 1 a 3 personas.');
     const total = Math.round(Number(String(d.total || '').replace(/\D/g, '')) || 0); if (!(total > 0)) throw err('Escribe el precio de la gift card.');
-    // Código (Isidora 30-11: que se cree solo): GC- + iniciales + mes y día de hoy (GC-JA1128); si ya existe, B, C, …
-    const hoyF = ahoraChile().fecha, ini = nombre.normalize('NFD').replace(/[^A-Za-z ]/g, '').split(' ').filter(Boolean).map(x => x[0]).join('').toUpperCase().slice(0, 3) || 'X';
-    let codigo = 'GC-' + ini + hoyF.slice(5, 7) + hoyF.slice(8, 10);
-    for (let n = 0; await db.prepare('SELECT id FROM packs WHERE id = ?').bind(codigo).first(); n++) { if (n > 24) throw err('No se pudo crear el código.'); codigo = codigo.replace(/[A-Z]?$/, m => /\d$/.test(codigo) ? 'B' : String.fromCharCode(m.charCodeAt(0) + 1)); }
+    const codigo = await codigoGift(db, nombre);
     const vence = String(d.vence || ''); if (!esFecha(vence) || vence <= ahoraChile().fecha) throw err('Elige hasta cuándo vale la gift card.');
     const de = nombrePropio(d.de || '').slice(0, 80), telefono = String(d.telefono || '').trim();
     await crearPack(db, a, q, { nombre, telefono, correo: norm(d.correo), personas, total, medio: d.medio, gift: { codigo, vence, de } });
@@ -1391,6 +1395,76 @@ async function packAccion(env, q, d) {
     await anotar(db, q, 'pack ' + p.id + (d.anular ? ' anulado' : d.vence ? ' vence ' + d.vence : ' pagado ' + d.pagado));
   }
   return panel(env, q);
+}
+
+// ---------- Gift card en la web (Isidora 20-12: "Esta Navidad regala aventura") ----------
+// /regalo: cualquiera compra una gift card (1 clase particular para 1 a 3 personas, al precio normal) y paga con Webpay.
+// Es la misma gift card del Panel (pack de 1 clase con código GC-…): queda 'pendiente' hasta que llega el pago y ahí pasa a 'activo'
+// con su forma de pago y vale 6 meses desde ese día. Se paga con un link LK- propio (por = LINK_GIFT, no aparece en los links de la Tienda).
+// Al pagarse: correo a quien la compró con la tarjeta (/regalo/?gc=…&k=…, para descargar o compartir) y el link para agendar la clase,
+// y aviso a las administradoras. Finanzas igual que la del Panel: cobrado por adelantado hasta que se usa; cuenta el día de la clase.
+const LINK_GIFT = 'Gift card web';
+const GIFT_MESES = 6, GIFT_MAX = 3;
+const linkRegalo = p => origenApp() + '/regalo/?gc=' + encodeURIComponent(p.id) + '&k=' + encodeURIComponent(p.clave || '');
+async function regaloInfo(env) {
+  const a = await ajustes(env.DB), hoy = ahoraChile().fecha, precios = {};
+  for (let n = 1; n <= GIFT_MAX; n++) precios[n] = cotizar(a, n, 0, 0).precio;
+  return { ok: true, precios, meses: GIFT_MESES, vence: sumarMeses(hoy, GIFT_MESES), venceLarga: fechaLarga(sumarMeses(hoy, GIFT_MESES)), online: !!env.MP_TOKEN };
+}
+async function regaloComprar(env, d) {
+  const db = env.DB, a = await ajustes(db);
+  if (!env.MP_TOKEN) throw err('El pago en línea no está activo en este momento. Escríbenos por WhatsApp.');
+  const personas = Math.floor(Number(d.personas) || 0); if (!(personas >= 1 && personas <= GIFT_MAX)) throw err('Elige para cuántas personas es la clase.');
+  const para = nombrePropio(d.para).slice(0, 80), de = nombrePropio(d.de).slice(0, 80), telefono = String(d.telefono || '').trim().slice(0, 30), correo = norm(d.correo);
+  if (para.length < 2) throw err('Escribe el nombre de quien recibe la gift card.');
+  if (de.length < 2) throw err('Escribe tu nombre.');
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(correo)) throw err('Revisa tu correo: ahí te llega la gift card.');
+  if (telefono.replace(/\D/g, '').length < 8) throw err('Revisa tu teléfono.');
+  const total = cotizar(a, personas, 0, 0).precio; if (!(total > 0)) throw err('No pudimos calcular el precio. Escríbenos por WhatsApp.');
+  const t = ahoraChile(), codigo = await codigoGift(db, para);
+  await crearPack(db, a, null, { web: true, nombre: para, telefono, correo, personas, total, gift: { codigo, vence: sumarMeses(t.fecha, GIFT_MESES), de, compra: de } });
+  await linkTabla(db);
+  const ref = 'LK-' + t.fecha.slice(2).replace(/-/g, '') + '-' + nuevaClave().slice(0, 8).toUpperCase(), vuelta = origenApp() + '/regalo/?ref=' + encodeURIComponent(ref) + '&pago=';
+  const detalle = 'Gift card clase de surf · ' + personas + (personas === 1 ? ' persona' : ' personas');
+  const partes = [{ tipo: 'gift', id: codigo, detalle, cliente: detalle + ' · para ' + para, monto: total }];
+  const o = await mpOrden(env, ref, total, 'Gift card Storm · ' + detalle.replace(/^Gift card /, ''), [{ detalle }], { success_url: vuelta + 'ok', pending_url: vuelta + 'pendiente', failure_url: vuelta + 'error', auto_return: 'approved' }, correo);
+  if (!o) { await db.prepare("UPDATE packs SET estado = 'anulado' WHERE id = ? AND estado = 'pendiente'").bind(codigo).run(); throw err('No pudimos conectar con el pago. Intenta de nuevo en un momento.'); }
+  const link = origenApp() + '/pagar/?o=' + encodeURIComponent(o.id);
+  await db.prepare('INSERT INTO links (ref, creada_ms, fecha, hora, por, nombre, telefono, total, partes, orden_mp, link) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .bind(ref, Date.now(), t.fecha, t.hora, LINK_GIFT, de, telefono, total, JSON.stringify(partes), String(o.id), link).run();
+  return { ok: true, url: link, ref, total };
+}
+/** La gift card comprada en la web: por la vuelta del pago (?ref=LK-…) o por su link (?gc=…&k=…). */
+async function regaloVer(env, d, ctx) {
+  const db = env.DB; await packTabla(db); await linkTabla(db);
+  let p = null, estado = '';
+  if (/^LK-/.test(String(d.ref || ''))) {
+    let L = await db.prepare('SELECT * FROM links WHERE ref = ? AND por = ?').bind(String(d.ref), LINK_GIFT).first();
+    if (!L) throw err('No encontramos esta gift card.');
+    if (L.estado === 'pendiente') { await revisarLink(env, L, ctx); L = await db.prepare('SELECT * FROM links WHERE ref = ?').bind(L.ref).first(); }
+    const id = (partesDe(L).find(x => x.tipo === 'gift') || {}).id;
+    p = id && await db.prepare('SELECT * FROM packs WHERE id = ?').bind(id).first();
+    estado = L.estado === 'pagada' ? 'pagada' : L.estado === 'pendiente' ? 'pendiente' : 'vencida';
+  } else {
+    p = await db.prepare('SELECT * FROM packs WHERE id = ?').bind(String(d.gc || '')).first();
+    if (!p || !d.k || p.clave !== String(d.k)) throw err('Este link de gift card no es válido. Escríbenos por WhatsApp.');
+    estado = p.estado === 'activo' ? 'pagada' : p.estado === 'pendiente' ? 'pendiente' : 'vencida';
+  }
+  if (!p || !esGift(p)) throw err('No encontramos esta gift card.');
+  if (estado !== 'pagada') return { ok: true, estado };
+  const k = (await packsLista(db)).find(x => x.id === p.id) || { quedan: 1, vencido: false, vence: p.vence };
+  const de = (/^Gift card de ([^·]+)/.exec(p.nota || '') || [, ''])[1].trim();
+  return { ok: true, estado, codigo: p.id, nombre: p.nombre, de, personas: p.personas, vence: k.vence, venceLarga: fechaLarga(k.vence), usada: k.quedan <= 0, vencida: !!k.vencido, agendar: linkPack(p), ver: linkRegalo(p) };
+}
+/** Correo a quien compró la gift card: la tarjeta para descargar o compartir y el link para agendar. */
+async function correoRegalo(env, p, L) {
+  const de = String(L.nombre || '').split(' ')[0], vence = fechaLarga(p.vence), boton = (href, txt, fondo) => '<a href="' + href + '" style="display:block;text-align:center;text-decoration:none;background:' + fondo + ';color:#fff;font-weight:700;font-size:16px;padding:14px 18px;border-radius:999px;margin:12px 0 0">' + txt + '</a>';
+  const filas = '<p style="margin:0 0 16px;font-size:16px;line-height:1.5">Hola ' + esc(de) + ', gracias por regalar una clase de surf. Esta es la gift card para <b>' + esc(p.nombre) + '</b>.</p>' +
+    filaC('Código', p.id) + filaC('Vale por', 'Clase particular para ' + p.personas + (p.personas === 1 ? ' persona' : ' personas')) + filaC('Válida hasta', vence) +
+    boton(linkRegalo(p), 'Ver y descargar la gift card', '#2C2C2B') +
+    '<p style="margin:22px 0 0;font-size:16px;line-height:1.5"><b>Para agendar la clase</b><br>Comparte este link con ' + esc(p.nombre.split(' ')[0]) + ': ahí elige el día y la hora, sin pagar nada más.</p>' + boton(linkPack(p), 'Agendar la clase', '#0f6e74');
+  return enviarCorreo(env, { to: p.correo, subject: 'Tu gift card Storm para ' + p.nombre + ' 🎁', html: cajaCorreo('¡Tu gift card está lista! 🎁', filas, 'La clase dura 1 hora y 30 minutos, con tabla, traje e instructor, en Playa de Matanzas. Se puede usar hasta el ' + esc(vence) + '.'),
+    body: 'Tu gift card Storm\n\nPara: ' + p.nombre + '\nCódigo: ' + p.id + '\nClase particular para ' + p.personas + (p.personas === 1 ? ' persona' : ' personas') + '\nVálida hasta: ' + vence + '\n\nVer y descargar la gift card: ' + linkRegalo(p) + '\nAgendar la clase: ' + linkPack(p) + '\n\nEquipo Storm' });
 }
 
 // ---------- Bono a favor (Isidora 19-12) ----------
@@ -1923,7 +1997,7 @@ async function linkOpciones(env) {
 }
 async function linksLista(db) {
   await linkTabla(db);
-  return (await db.prepare("SELECT * FROM links WHERE por != ? AND (estado = 'pendiente' OR (estado = 'pagada' AND pagado_ms > ?)) ORDER BY creada_ms DESC LIMIT 50").bind(LINK_WEB, Date.now() - 2 * 86400000).all()).results
+  return (await db.prepare("SELECT * FROM links WHERE por NOT IN (?, ?) AND (estado = 'pendiente' OR (estado = 'pagada' AND pagado_ms > ?)) ORDER BY creada_ms DESC LIMIT 50").bind(LINK_WEB, LINK_GIFT, Date.now() - 2 * 86400000).all()).results
     .map(L => ({ ref: L.ref, fecha: L.fecha, hora: L.hora, nombre: L.nombre, telefono: L.telefono, total: L.total, estado: L.estado, medio: L.medio, link: L.link, por: L.por, partes: partesDe(L).map(p => p.detalle) }));
 }
 async function mpOrden(env, ref, total, titulo, items, vuelta, correo) {
@@ -2031,6 +2105,7 @@ async function anotarPartes(env, partes, medio, por, ctx, enLinea) {
   for (const p of partes) {
     if (p.tipo === 'tienda') st.push(db.prepare('INSERT INTO ventas (id, creada_ms, fecha, hora, detalle, area, monto, pago, por) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(nuevoId('V', t), Date.now(), t.fecha, t.hora, p.detalle, p.area || 'tienda', p.monto, medio, por));
     else if (p.tipo === 'renta') st.push(db.prepare("UPDATE rentas SET pago = ?, monto = ?, pagado = ? WHERE id = ? AND pago IN ('Falta pagar', 'Link de pago')").bind(medio, p.monto, t.fecha, p.id));
+    else if (p.tipo === 'gift') st.push(db.prepare("UPDATE packs SET estado = 'activo', medio = ?, fecha_pago = ?, vence = ? WHERE id = ? AND estado = 'pendiente'").bind(medio, t.fecha, sumarMeses(t.fecha, GIFT_MESES), p.id)); // gift card de la web: vale 6 meses desde que se paga
     else if (p.tipo === 'clase') {
       const r = await db.prepare('SELECT * FROM reservas WHERE ref = ?').bind(p.id).first(); if (!r) continue;
       if (r.estado === 'pagada' && r.medio !== 'Por pagar') { const sl = saldosDe(r); sl.forEach(x => { if (!x.medio) { x.medio = medio; x.pagado = t.fecha; } }); st.push(db.prepare('UPDATE reservas SET saldos = ? WHERE ref = ?').bind(JSON.stringify(sl), r.ref)); }
@@ -2054,6 +2129,12 @@ async function confirmarLink(env, L, medio, monto, ctx) {
   await anotarPartes(env, partes, medio, 'Link de pago', ctx, true);
   if (L.por === LINK_WEB) return 'pagada'; // cada clase ya avisó como reserva nueva
   const a = await ajustes(db);
+  if (L.por === LINK_GIFT) { // gift card de la web: correo con la tarjeta a quien la compró y aviso a las administradoras
+    const id = (partes.find(x => x.tipo === 'gift') || {}).id, p = id && await db.prepare('SELECT * FROM packs WHERE id = ?').bind(id).first();
+    if (p) { await guardarCliente(db, p.nombre, '', 'gift card', t.fecha).catch(e => console.error(e)); tarea(ctx, correoRegalo(env, p, L)); }
+    tarea(ctx, enviarPush(env, a.admins, 'Compraron una gift card 🎁 ' + clp(L.total), (p ? 'Para ' + p.nombre + ' · ' : '') + 'de ' + L.nombre + ' · ' + medio, '', PANEL));
+    return 'pagada';
+  }
   tarea(ctx, enviarPush(env, a.admins, 'Pagaron un link 💳 ' + clp(L.total), (L.nombre ? L.nombre + ' · ' : '') + partes.map(p => p.detalle).join(', ').slice(0, 160)));
   return 'pagada';
 }
@@ -3290,6 +3371,9 @@ export async function onRequest(context) {
     if (acc === 'disponibilidad') return json(await disponibilidad(env.DB, d));
     if (acc === 'reservar') return json(Array.isArray(d.turnos) && d.turnos.length > 1 ? await reservarVarias(env, d, context) : await reservar(env, d, context));
     if (acc === 'pack-ver') return json(await packVer(env, d));
+    if (acc === 'regalo-info') return json(await regaloInfo(env));
+    if (acc === 'regalo') return json(await regaloComprar(env, d));
+    if (acc === 'regalo-ver') return json(await regaloVer(env, d, context));
     if (acc === 'estado') return json(await estado(env, d, context));
     if (acc === 'ficha') return json(await fichaVer(env, d));
     if (acc === 'ficha-guardar') return json(await fichasGuardar(env, d, request, [{ n: d.n, datos: d.datos, firma: d.firma }]));
