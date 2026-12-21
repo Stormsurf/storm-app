@@ -1456,6 +1456,19 @@ async function regaloVer(env, d, ctx) {
   const de = (/^Gift card de ([^·]+)/.exec(p.nota || '') || [, ''])[1].trim();
   return { ok: true, estado, codigo: p.id, nombre: p.nombre, de, personas: p.personas, vence: k.vence, venceLarga: fechaLarga(k.vence), usada: k.quedan <= 0, vencida: !!k.vencido, agendar: linkPack(p), ver: linkRegalo(p) };
 }
+/** Tengo una gift card (Isidora 21-12): con el código impreso en la tarjeta se agenda en /reservar, sin llamar. Devuelve su link de pack. */
+async function giftCodigo(env, d) {
+  const db = env.DB; await packTabla(db);
+  let c = String(d.codigo || '').toUpperCase().replace(/\s+/g, '').replace(/^GC(?=[A-Z])/, 'GC-');
+  if (!/^GC-/.test(c)) c = 'GC-' + c;
+  const p = /^GC-[A-Z0-9]{2,16}$/.test(c) && await db.prepare("SELECT * FROM packs WHERE id = ? AND estado = 'activo'").bind(c).first();
+  if (!p) throw err('No encontramos esa gift card. Revisa el código (empieza con GC-).');
+  const k = (await packsLista(db)).find(x => x.id === p.id);
+  if (!k) throw err('No encontramos esa gift card. Revisa el código (empieza con GC-).');
+  if (k.quedan <= 0) throw err('Esta gift card ya se usó para agendar una clase.');
+  if (k.vencido) throw err('Esta gift card venció el ' + fechaLarga(k.vence) + '.');
+  return { ok: true, pack: p.id, k: p.clave };
+}
 /** Correo a quien compró la gift card: la tarjeta para descargar o compartir y el link para agendar. */
 async function correoRegalo(env, p, L) {
   const de = String(L.nombre || '').split(' ')[0], vence = fechaLarga(p.vence), boton = (href, txt, fondo) => '<a href="' + href + '" style="display:block;text-align:center;text-decoration:none;background:' + fondo + ';color:#fff;font-weight:700;font-size:16px;padding:14px 18px;border-radius:999px;margin:12px 0 0">' + txt + '</a>';
@@ -3373,6 +3386,7 @@ export async function onRequest(context) {
     if (acc === 'pack-ver') return json(await packVer(env, d));
     if (acc === 'regalo-info') return json(await regaloInfo(env));
     if (acc === 'regalo') return json(await regaloComprar(env, d));
+    if (acc === 'gift-codigo') return json(await giftCodigo(env, d));
     if (acc === 'regalo-ver') return json(await regaloVer(env, d, context));
     if (acc === 'estado') return json(await estado(env, d, context));
     if (acc === 'ficha') return json(await fichaVer(env, d));

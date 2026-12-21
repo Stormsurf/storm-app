@@ -182,6 +182,20 @@
       <button type='button' class='rs-tkx' id='rs-pack-no'>${t('Prefiero solo 1 clase', 'I prefer just 1 lesson')}</button></div>` : ''}`;
   const puntos = (usadas, total) => `<div class='rs-pkb'>${Array.from({length: total}, (_, i) => `<i class='${i < usadas ? 'us' : ''}'></i>`).join('')}</div>`;
   // Gift card (Isidora 20-12): es un pack de 1 clase; quien la recibe agenda con el link de su tarjeta
+  // Tengo una gift card (Isidora 21-12): escribe su código y agenda con ella, sin llamar ni pagar (abre su link de gift card)
+  let GC = false;
+  const giftBox = () => GC ? `<div class='rs-card rs-f' id='rs-gcbox'><div class='rs-step'><h2>🎁 ${t('Tu gift card', 'Your gift card')}</h2></div>
+      <label for='rs-gc'>${t('Código de la gift card', 'Gift card code')}</label><input id='rs-gc' autocomplete='off' autocapitalize='characters' placeholder='GC-…' maxlength='20'>
+      <p class='rs-note' id='rs-gcerr' style='color:#b5662b'></p><button type='button' class='rs-go' id='rs-gcgo'>${t('Usar mi gift card', 'Use my gift card')}</button>
+      <button type='button' class='rs-tkx' id='rs-gcno'>${t('No tengo gift card', 'I do not have a gift card')}</button></div>`
+    : `<button type='button' class='rs-tk' id='rs-gcopen' style='margin-top:14px'><span class='rs-tki'>🎁</span><b>${t('Tengo una gift card', 'I have a gift card')}</b><span class='rs-tkc'>›</span></button>`;
+  async function usarGift(){
+    const i = $('#rs-gc'), e = $('#rs-gcerr'), b = $('#rs-gcgo'); e.textContent = '';
+    if(i.value.trim().length < 4){ e.textContent = t('Escribe el código que sale en tu gift card.', 'Type the code on your gift card.'); i.focus(); return; }
+    b.disabled = true; b.textContent = t('Buscando…', 'Looking…');
+    try{ const r = await post({ accion: 'gift-codigo', codigo: i.value }); location.href = '/reservar/?pack=' + encodeURIComponent(r.pack) + '&k=' + encodeURIComponent(r.k) + (L === 'en' ? '&l=en' : ''); }
+    catch(x){ e.textContent = x.orig || x.message; b.disabled = false; b.textContent = t('Usar mi gift card', 'Use my gift card'); }
+  }
   const packCab = () => P.gift ? `<div class='rs-hero'><h1>${t('Hola', 'Hi')} ${esc(P.nombre.split(' ')[0])} 🎁</h1><p>${t('Te regalaron una clase de surf. Elige el día y la hora.', 'You got a surf lesson as a gift. Choose the day and time.')}</p></div>
       <div class='rs-card'><div class='rs-step'><h2>${t('Tu gift card', 'Your gift card')} ${esc(P.codigo)}</h2></div>
         <p class='rs-note'>${t('Clase para', 'Lesson for')} ${pl(P.personas, 'persona', 'personas', 'person', 'people')} · ${t('ya está pagada', 'already paid')}.</p>
@@ -285,6 +299,7 @@
     root.innerHTML = idioma() + `
       ${P ? packCab() : `<div class='rs-hero'><h1>${t('Reserva tu clase de surf', 'Book your surf lesson')}</h1><p>${t('Elige cuántos son, el día y la hora. Pagas en línea y listo.', 'Choose how many you are, the day and the time. Pay online and you are all set.')}</p>
         <div class='rs-inc'><span>${t('1 hora y media', '1 hour 30 minutes')}</span><span>${t('Tabla y traje incluidos', 'Board and wetsuit included')}</span><span>${t('Todos los niveles', 'All levels')}</span><span>${t('Instructor certificado', 'Certified instructor')}</span></div></div>
+      ${giftBox()}
       <div class='rs-card'><div class='rs-step'><i>1</i><h2>${t('¿Qué clase buscas?', 'Which lesson are you looking for?')}</h2></div>
         <div class='rs-niv'><button data-niv='' class='${inter?'':'on'}'><b>${t('Nivel Principiante', 'Beginner')}</b><small>${t('Desde cero o si estás empezando', 'Starting from zero or just getting started')}</small></button><button data-niv='intermedio' class='${inter?'on':''}'><b>${t('Nivel Intermedio', 'Intermediate')}</b><small>${t('Ya tomas olas solo', 'You already catch waves on your own')}</small></button></div>
         <div class='rs-step'><h2>${t('¿Cuántas personas son?', 'How many people?')}</h2></div>
@@ -337,6 +352,9 @@
     const mv = n => { const [y,m] = S.mes.split('-').map(Number), x = new Date(Date.UTC(y, m-1+n, 1)); S.mes = x.toISOString().slice(0,7); pintar(); };
     const pv = $('#rs-prev'), nx = $('#rs-next'), rt = $('#rs-retry');
     if(pv) pv.onclick = () => mv(-1); if(nx) nx.onclick = () => mv(1); if(rt) rt.onclick = cargar;
+    const gco = $('#rs-gcopen'); if(gco) gco.onclick = () => { GC = true; pintar(); const i = $('#rs-gc'); if(i){ i.focus(); i.scrollIntoView({ block: 'center', behavior: 'smooth' }); } };
+    const gcn = $('#rs-gcno'); if(gcn) gcn.onclick = () => { GC = false; pintar(); };
+    const gcg = $('#rs-gcgo'); if(gcg){ gcg.onclick = usarGift; $('#rs-gc').onkeydown = ev => { if(ev.key === 'Enter') usarGift(); }; }
     const pkn = $('#rs-pack-no'); if(pkn) pkn.onclick = () => { S.pack = false; pintar(); };
     const pk = $('#rs-pack'); if(pk) pk.onclick = () => { S.pack = !S.pack; if(tope()){ S.turnos = S.turnos.filter(x => x.fecha <= tope()); if(S.fecha > tope()) S.fecha = ''; } S.turnos = S.turnos.slice(0, maxTurnos()); pintar(); };
     const go = $('#rs-go');
