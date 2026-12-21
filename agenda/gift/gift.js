@@ -19,6 +19,10 @@ window.StormGift = (() => {
     const p = Math.max(1, Number(g.personas) || 1);
     linea('Clase Particular ' + p + (p === 1 ? ' Persona' : ' Personas'), "700 13.7px GCMontserrat", 134.2);
     linea(String(g.nombre || '').toUpperCase(), "italic 700 11.7px GCMontserrat", 159.2);
+    // Isidora 21-12: se agenda en línea con el código, sin llamar. Se tapa el texto del teléfono del diseño y va el nuevo.
+    x.fillStyle = '#E3DFD8'; x.fillRect(78, 178, 263, 34); x.fillStyle = TINTA;
+    linea('Agenda tu clase con tu código en app.stormsurf.cl/reservar', "700 7.6px GCMontserrat", 190.6);
+    linea('o escríbenos al +56 9 6639 2504', "700 7.6px GCMontserrat", 204.2);
     x.font = "italic 400 7.7px GCMontserrat"; x.textAlign = 'left'; x.fillText(fechaLarga(g.vence), 221.84, 227.26);
     // código arriba a la derecha, en un recuadro
     const cod = String(g.codigo || ''), esp = 'letterSpacing' in x;

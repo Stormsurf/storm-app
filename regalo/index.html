@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="es-CL">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<title>Regala una clase de surf · Storm</title>
+<meta name="description" content="Gift card Storm: una clase de surf en Playa de Matanzas con tabla, traje e instructor. Válida por 6 meses. Pagas en línea y te llega al tiro.">
+<meta name="theme-color" content="#EFECE8">
+<link rel="icon" href="/icons/storm-app-192.png">
+<link rel="apple-touch-icon" href="/icons/storm-app-180.png">
+<meta property="og:title" content="Regala aventura · Gift card Storm">
+<meta property="og:description" content="Una clase de surf en Playa de Matanzas, con tabla, traje e instructor. Válida por 6 meses.">
+<meta property="og:image" content="https://app.stormsurf.cl/regalo/og.jpg">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/app.css?v=2">
+<style>
+.gc{--ac:#61A1C8;--ink:#2C2C2B;--mute:#6b6a67;--line:rgba(44,44,43,.1);--teal:#0f6e74;max-width:560px;margin:0 auto;color:var(--ink)}
+.gc *{box-sizing:border-box}
+.gc-hero{text-align:center;padding:4px 4px 0}
+.gc-tag{display:inline-block;background:#fff;border:1px solid var(--line);border-radius:999px;padding:5px 14px;font-size:1.3rem;font-weight:600;color:var(--teal)}
+.gc-hero h1{margin:10px 0 0;font-size:3.2rem;line-height:1.08;font-weight:700;letter-spacing:-.01em}
+.gc-hero p{margin:8px auto 0;max-width:430px;color:var(--mute);font-size:1.5rem}
+.gc-tarjeta{margin:16px auto 0;border-radius:14px;overflow:hidden;box-shadow:0 10px 30px rgba(44,44,43,.14);background:#E3DED8;aspect-ratio:419.25/297.75}
+.gc-tarjeta img{display:block;width:100%;height:100%}
+.gc-inc{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin-top:14px}
+.gc-inc span{background:#fff;border:1px solid var(--line);border-radius:999px;padding:5px 12px;font-size:1.3rem;font-weight:500}
+.gc-card{background:#fff;border-radius:22px;padding:20px 18px;margin-top:14px}
+.gc-step{display:flex;align-items:center;gap:10px;margin:0 0 14px}
+.gc-step i{font-style:normal;flex:none;width:28px;height:28px;border-radius:50%;background:var(--ink);color:#fff;display:grid;place-items:center;font-weight:700;font-size:1.35rem}
+.gc-step h2{margin:0;font-size:1.9rem;font-weight:600;line-height:1.2}
+.gc-ppl{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.gc-ppl button{border:1.5px solid var(--line);background:#fff;border-radius:16px;padding:12px 4px 10px;font:inherit;cursor:pointer;color:var(--ink);text-align:center}
+.gc-ppl b{display:block;font-size:2.2rem;line-height:1;font-weight:600}
+.gc-ppl small{display:block;font-size:1.2rem;color:var(--mute);margin-top:4px}
+.gc-ppl em{display:block;font-style:normal;font-weight:700;font-size:1.45rem;margin-top:6px}
+.gc-ppl button.on{background:var(--ink);border-color:var(--ink);color:#fff}
+.gc-ppl button.on small{color:#cfcdc9}
+.gc-f label{display:block;font-size:1.3rem;font-weight:600;margin:12px 0 5px}
+.gc-f label:first-child{margin-top:0}
+.gc-f input{width:100%;border:1.5px solid var(--line);border-radius:14px;padding:13px 14px;font:inherit;font-size:1.6rem;background:#fff;color:var(--ink)}
+.gc-f input:focus{outline:none;border-color:var(--ac)}
+.gc-f small{display:block;color:var(--mute);font-size:1.25rem;margin-top:4px}
+.gc-go{display:block;width:100%;margin-top:16px;background:var(--ink);color:#fff;border:0;border-radius:999px;padding:16px;font:inherit;font-weight:700;font-size:1.7rem;cursor:pointer;text-align:center;text-decoration:none}
+.gc-go:disabled{opacity:.4;cursor:default}
+.gc-go.sec{background:#fff;color:var(--ink);border:1.5px solid var(--line)}
+.gc-go.teal{background:var(--teal)}
+.gc-err{color:#b5662b;font-size:1.4rem;margin:10px 0 0;min-height:0}
+.gc-note{color:var(--mute);font-size:1.3rem;text-align:center;margin:12px 0 0;line-height:1.45}
+.gc-done{text-align:center}
+.gc-done .ic{width:56px;height:56px;margin:0 auto 8px;border-radius:50%;background:#E3F1F1;color:var(--teal);display:grid;place-items:center;font-size:2.6rem}
+.gc-done h2{margin:0;font-size:2.4rem;line-height:1.15}
+.gc-done p{color:var(--mute);margin:8px 0 0}
+.gc-paso{display:flex;gap:12px;text-align:left;padding:12px 0;border-top:1px solid var(--line);font-size:1.45rem;line-height:1.4}
+.gc-paso:first-child{border-top:0}
+.gc-paso b{display:block;font-size:1.55rem}
+.gc-paso i{font-style:normal;flex:none;width:26px;height:26px;border-radius:50%;background:#EFECE8;display:grid;place-items:center;font-weight:700;font-size:1.3rem}
+.gc-skel{background:linear-gradient(90deg,#f3f1ee,#e9e6e2,#f3f1ee);background-size:200% 100%;animation:gcsk 1.2s infinite;border-radius:14px}
+@keyframes gcsk{to{background-position:-200% 0}}
+</style>
+</head>
+<body>
+<header class="ap-top"><a href="https://www.stormsurf.cl" target="_blank" rel="noopener" aria-label="Storm"><img src="/img/storm-logo.png" alt="Storm" width="96" height="52"></a></header>
+<main class="storm-section"><div class="gc" id="gc"></div></main>
+<script src="/agenda/gift/gift.js?v=3"></script>
+<script>
+(()=>{
+  // Gift card en la web (Isidora 20-12: "Esta Navidad regala aventura"): elige para cuántas personas, para quién y de quién, y paga con Webpay.
+  // Al volver del pago (o desde el link del correo) se ve la tarjeta para descargar o compartir, con el link para agendar la clase.
+  const API = '/api/reservas', q = new URLSearchParams(location.search), DEMO = q.get('demo') === '1';
+  const $ = s => document.querySelector(s), root = $('#gc');
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const clp = n => '$' + Math.round(n || 0).toLocaleString('es-CL');
+  const MESES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+  const larga = f => { const [a, m, d] = f.split('-').map(Number); return d + ' de ' + MESES[m - 1] + ' de ' + a; };
+  const sumarMeses = (f, n) => { const [y, m, d] = f.split('-').map(Number), u = new Date(Date.UTC(y, m - 1 + n + 1, 0)).getUTCDate(); return new Date(Date.UTC(y, m - 1 + n, Math.min(d, u))).toISOString().slice(0, 10); };
+  const hoy = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santiago' }).format(new Date());
+  async function post(b){
+    if(DEMO) return demo(b);
+    const r = await fetch(API, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(b)});
+    let d; try{ d = await r.json(); }catch(_){ throw new Error('No pudimos conectarnos. Revisa tu internet e intenta de nuevo.'); }
+    if(!d.ok) throw new Error(d.error || 'Algo falló. Intenta de nuevo.'); return d;
+  }
+  // Vista previa (?demo=1): todo funciona igual, sin pagar ni guardar nada.
+  function demo(b){
+    const v = sumarMeses(hoy(), 6);
+    if(b.accion === 'regalo-info') return Promise.resolve({ ok: true, precios: {1: 35000, 2: 60000, 3: 75000}, meses: 6, vence: v, venceLarga: larga(v), online: true });
+    if(b.accion === 'regalo'){ try{ sessionStorage.setItem('gc-demo', JSON.stringify(b)); }catch(_){} return Promise.resolve({ ok: true, url: '/regalo/?demo=1&ref=LK-DEMO&pago=ok' }); }
+    let x = {}; try{ x = JSON.parse(sessionStorage.getItem('gc-demo') || '{}'); }catch(_){}
+    return Promise.resolve({ ok: true, estado: 'pagada', codigo: 'GC-MP1220', nombre: x.para || 'Martina Pérez', de: x.de || 'Camila', personas: Number(x.personas) || 2, vence: v, venceLarga: larga(v), agendar: '/reservar/', ver: '' });
+  }
+
+  // ---------- Comprar ----------
+  const S = { personas: 1, para: '', de: '', correo: '', telefono: '' };
+  let I = null, previa = null, tPrev = 0;
+  const navidad = () => hoy() <= '2026-12-31';
+  function pintarCompra(){
+    const p = I ? I.precios[S.personas] : 0;
+    root.innerHTML = `<div class='gc-hero'>${navidad() ? `<span class='gc-tag'>🎄 Esta Navidad</span>` : ''}<h1>Regala aventura</h1>
+        <p>Una clase de surf en Storm, para usar cuando quieran durante 6 meses.</p></div>
+      <div class='gc-tarjeta'><img id='gc-prev' alt='Gift card Storm'></div>
+      <div class='gc-inc'><span>🏄 1 h 30 min</span><span>Tabla y traje</span><span>Instructor</span><span>Válida 6 meses</span></div>
+      <div class='gc-card'><div class='gc-step'><i>1</i><h2>¿Para cuántas personas?</h2></div>
+        <div class='gc-ppl'>${[1, 2, 3].map(n => `<button type='button' data-p='${n}' class='${S.personas === n ? 'on' : ''}'><b>${n}</b><small>${n === 1 ? 'persona' : 'personas'}</small><em>${I ? clp(I.precios[n]) : '…'}</em></button>`).join('')}</div>
+        <p class='gc-note' style='text-align:left'>Es una clase particular: van juntos con su instructor de Storm.</p></div>
+      <div class='gc-card gc-f'><div class='gc-step'><i>2</i><h2>¿Para quién es?</h2></div>
+        <label for='f-para'>Nombre de quien la recibe</label><input id='f-para' autocomplete='off' maxlength='60' value='${esc(S.para)}' placeholder='Ej: Martina Pérez'>
+        <label for='f-de'>De parte de</label><input id='f-de' autocomplete='name' maxlength='60' value='${esc(S.de)}' placeholder='Tu nombre'></div>
+      <div class='gc-card gc-f'><div class='gc-step'><i>3</i><h2>Tus datos</h2></div>
+        <label for='f-correo'>Tu correo</label><input id='f-correo' type='email' inputmode='email' autocomplete='email' value='${esc(S.correo)}' placeholder='nombre@correo.cl'><small>Ahí te llega la gift card para descargarla o compartirla.</small>
+        <label for='f-tel'>Tu teléfono</label><input id='f-tel' type='tel' inputmode='tel' autocomplete='tel' value='${esc(S.telefono)}' placeholder='+56 9 …'>
+        <p class='gc-err' id='gc-err'></p>
+        <button class='gc-go' id='gc-pagar' ${I ? '' : 'disabled'}>${I ? 'Pagar ' + clp(p) : 'Cargando…'}</button>
+        <p class='gc-note'>Pagas con Webpay (tarjeta de débito o crédito).<br>Vale hasta el ${esc(I ? I.venceLarga : larga(sumarMeses(hoy(), 6)))}.</p></div>`;
+    root.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { S.personas = Number(b.dataset.p); leer(); pintarCompra(); });
+    [['f-para', 'para'], ['f-de', 'de'], ['f-correo', 'correo'], ['f-tel', 'telefono']].forEach(([id, k]) => { const i = $('#' + id); i.oninput = () => { S[k] = i.value; if(k === 'para'){ clearTimeout(tPrev); tPrev = setTimeout(dibujar, 250); } }; });
+    $('#gc-pagar').onclick = pagar;
+    dibujar();
+  }
+  const leer = () => [['f-para', 'para'], ['f-de', 'de'], ['f-correo', 'correo'], ['f-tel', 'telefono']].forEach(([id, k]) => { const i = $('#' + id); if(i) S[k] = i.value; });
+  // La tarjeta se dibuja en vivo con el nombre que escriben (el código real sale al pagar)
+  async function dibujar(){
+    const img = $('#gc-prev'); if(!img || !window.StormGift) return;
+    try{
+      const b = await StormGift.imagen({ codigo: 'GC-STORM', nombre: S.para.trim() || 'Tu regalo', personas: S.personas, vence: I ? I.vence : sumarMeses(hoy(), 6) });
+      if(previa) URL.revokeObjectURL(previa); previa = URL.createObjectURL(b); const x = $('#gc-prev'); if(x) x.src = previa;
+    }catch(_){}
+  }
+  async function pagar(){
+    leer();
+    const e = $('#gc-err'), b = $('#gc-pagar'); e.textContent = '';
+    if(S.para.trim().length < 2) { e.textContent = 'Escribe el nombre de quien recibe la gift card.'; $('#f-para').focus(); return; }
+    if(S.de.trim().length < 2) { e.textContent = 'Escribe tu nombre.'; $('#f-de').focus(); return; }
+    if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(S.correo.trim())) { e.textContent = 'Revisa tu correo: ahí te llega la gift card.'; $('#f-correo').focus(); return; }
+    if(S.telefono.replace(/\D/g, '').length < 8) { e.textContent = 'Revisa tu teléfono.'; $('#f-tel').focus(); return; }
+    b.disabled = true; b.textContent = 'Preparando el pago…';
+    try{ const r = await post({ accion: 'regalo', personas: S.personas, para: S.para, de: S.de, correo: S.correo, telefono: S.telefono }); location.href = r.url; }
+    catch(x){ e.textContent = x.message; b.disabled = false; b.textContent = 'Pagar ' + clp(I.precios[S.personas]); }
+  }
+  async function iniciarCompra(){
+    pintarCompra();
+    try{ I = await post({ accion: 'regalo-info' }); }catch(x){ I = null; }
+    if(I && !I.online){ root.innerHTML = `<div class='gc-card gc-done'><h2>La compra en línea no está disponible</h2><p>Intenta de nuevo en un rato.</p></div>`; return; }
+    pintarCompra();
+  }
+
+  // ---------- La gift card (después de pagar o desde el link del correo) ----------
+  async function verTarjeta(){
+    root.innerHTML = `<div class='gc-card gc-done'><div class='gc-skel' style='height:56px;width:56px;border-radius:50%;margin:0 auto 10px'></div><h2>Revisando tu pago…</h2><p>Esto toma unos segundos.</p></div>`;
+    const b = q.get('ref') ? { accion: 'regalo-ver', ref: q.get('ref') } : { accion: 'regalo-ver', gc: q.get('gc'), k: q.get('k') };
+    let r = null, error = '';
+    for(let i = 0; i < (q.get('pago') === 'error' ? 1 : 8); i++){
+      try{ r = await post(b); error = ''; }catch(x){ error = x.message; }
+      if(r && r.estado !== 'pendiente') break;
+      await new Promise(ok => setTimeout(ok, 3000));
+    }
+    if(!r || r.estado !== 'pagada'){
+      const pendiente = r && r.estado === 'pendiente' && q.get('pago') !== 'error';
+      root.innerHTML = `<div class='gc-card gc-done'><div class='ic' style='background:#fbeee2;color:#b5662b'>!</div>
+        <h2>${pendiente ? 'Tu pago se está procesando' : 'El pago no se completó'}</h2>
+        <p>${esc(error || (pendiente ? 'Apenas se confirme te llega la gift card por correo.' : 'No se cobró nada. Puedes intentarlo de nuevo.'))}</p>
+        ${pendiente ? `<button class='gc-go sec' onclick='location.reload()'>Revisar de nuevo</button>` : `<a class='gc-go' href='/regalo/${DEMO ? '?demo=1' : ''}'>Intentar de nuevo</a>`}</div>`;
+      return;
+    }
+    const g = { codigo: r.codigo, nombre: r.nombre, personas: r.personas, vence: r.vence };
+    const nombre1 = String(r.nombre || '').split(' ')[0];
+    root.innerHTML = `<div class='gc-hero'><h1>${q.get('ref') ? '¡Listo! 🎁' : 'Gift card Storm 🎁'}</h1>
+        <p>${q.get('ref') ? 'La gift card para ' + esc(r.nombre) + ' está pagada. También te la mandamos por correo.' : 'Para ' + esc(r.nombre) + (r.de ? ', de parte de ' + esc(r.de) : '') + '.'}</p></div>
+      <div class='gc-tarjeta'><img id='gc-img' alt='Gift card ${esc(r.codigo)}'></div>
+      ${r.usada ? `<p class='gc-note'><b>Esta gift card ya se usó para agendar su clase.</b></p>` : r.vencida ? `<p class='gc-note'><b>Esta gift card venció el ${esc(r.venceLarga)}.</b></p>` : ''}
+      <div class='gc-card'>
+        <button class='gc-go' id='gc-share'>Compartir gift card</button>
+        <button class='gc-go sec' id='gc-down'>Descargar imagen</button>
+        ${r.usada || r.vencida ? '' : `<div style='margin-top:18px'>
+          <div class='gc-paso'><i>1</i><span><b>Regálala</b>Mándale la imagen a ${esc(nombre1)} o imprímela.</span></div>
+          <div class='gc-paso'><i>2</i><span><b>${esc(nombre1)} agenda su clase</b>Con el link de abajo elige el día y la hora, sin pagar nada más. Vale hasta el ${esc(r.venceLarga)}.</span></div></div>
+        <button class='gc-go teal' id='gc-link'>Copiar link para agendar</button>`}
+        <p class='gc-err' id='gc-msg' style='color:#0f6e74;text-align:center'></p></div>`;
+    let blob = null;
+    try{ blob = await StormGift.imagen(g); $('#gc-img').src = URL.createObjectURL(blob); }catch(_){}
+    const archivo = StormGift.archivo(g), texto = '🎁 Te regalo una clase de surf en Storm' + (r.de ? ' (de ' + r.de + ')' : '') + '.' + (r.usada || r.vencida ? '' : ' Agéndala aquí: ' + new URL(r.agendar, location.href).href);
+    const msg = t => { const m = $('#gc-msg'); m.textContent = t; setTimeout(() => { if(m.textContent === t) m.textContent = ''; }, 3000); };
+    const bajar = () => { if(!blob) return; const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = archivo; document.body.appendChild(a); a.click(); a.remove(); };
+    $('#gc-down').onclick = bajar;
+    $('#gc-share').onclick = async () => {
+      if(!blob) return;
+      const f = new File([blob], archivo, { type: 'image/png' });
+      if(navigator.canShare && navigator.canShare({ files: [f] })){ try{ await navigator.share({ files: [f], text: texto }); }catch(_){} return; }
+      bajar(); try{ await navigator.clipboard.writeText(texto); msg('Imagen descargada y mensaje copiado'); }catch(_){}
+    };
+    const l = $('#gc-link'); if(l) l.onclick = async () => { try{ await navigator.clipboard.writeText(new URL(r.agendar, location.href).href); msg('Link copiado ✓'); }catch(_){ prompt('Copia el link:', new URL(r.agendar, location.href).href); } };
+  }
+
+  if(q.get('ref') || q.get('gc') || q.get('vista') === 'lista') verTarjeta(); else iniciarCompra();
+})();
+</script>
+</body>
+</html>
