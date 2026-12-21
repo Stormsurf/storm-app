@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/app.css?v=2">
-<link rel="stylesheet" href="/panel/panel.css?v=22">
+<link rel="stylesheet" href="/panel/panel.css?v=23">
 <script>window.STORM_SHELL = true;</script>
 <script src="/agenda/gift/gift.js?v=3"></script>
 <script src="/agenda/escuela.js?v=49"></script>
@@ -229,7 +229,7 @@ main .pn{max-width:1440px}
 <section class='storm-section color-scheme-1 gradient'>
   <div class='storm-wrap pn'><div id='st'><div class='pn-skel'></div><div class='pn-skel'></div></div></div>
 </section>
-<script src="/panel/panel.js?v=59"></script>
+<script src="/panel/panel.js?v=60"></script>
 <script src="/renta/hoja.js?v=7"></script>
 <script src="/storm/rentas-notas.js?v=34"></script>
 <script src="/storm/dudas.js?v=4"></script>
@@ -398,6 +398,8 @@ main .pn{max-width:1440px}
     if(DEMO && /[?&]vista=ventas/.test(location.search)){ sessionStorage.setItem('storm-demo', '1'); root.innerHTML = `<div style='max-width:760px;margin:0 auto;padding:18px 14px 40px'><h1 style='font-size:2.2rem;margin:0 0 12px'>Plata · Cada día</h1><div class='vd-w'></div></div>`; StormVentas.demo(root.querySelector('.vd-w')); return; }
     // Vista previa de responder una nota (Isidora 17-12): ?demo=1&vista=notas. Datos de ejemplo, no guarda nada.
     if(DEMO && /[?&]vista=notas/.test(location.search)){ sessionStorage.setItem('storm-demo', '1'); root.innerHTML = `<div style='max-width:620px;margin:0 auto;padding:18px 14px 40px'><h1 style='font-size:2.2rem;margin:0 0 10px'>Notas · vista previa</h1><div data-a='notas'></div></div>`; StormRN.demoNotas(root.querySelector('[data-a="notas"]')); return; }
+    // Vista previa de tablas y trajes por semana del Verano (Isidora 20-12): ?demo=1&vista=equipo. Niños de ejemplo, no guarda nada.
+    if(DEMO && /[?&]vista=equipo/.test(location.search)){ sessionStorage.setItem('storm-demo', '1'); root.innerHTML = `<div class='sp-panel' style='max-width:680px;margin:0 auto;padding:18px 14px 40px'><h1 style='font-size:2.2rem;margin:0 0 10px'>Academia de Verano</h1><div class='sp-pn'></div></div>`; window.StormPanel.demoEquipo(root.querySelector('.sp-pn')); return; }
     if(DEMO && /[?&]vista=/.test(location.search)) sessionStorage.removeItem('storm-demo-vista');
     if(DEMO){ sessionStorage.setItem('storm-demo', '1'); root.innerHTML = `<div style='max-width:760px;margin:0 auto;padding:18px 14px 40px'><div data-a='dudas'></div></div>`; StormDudas.montar(root.querySelector('[data-a="dudas"]'), {email:'vista-previa', demo:'1'}); StormDudas.abrir(); return; }
     if(!auth) return login();
