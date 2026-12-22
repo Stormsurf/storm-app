@@ -840,6 +840,10 @@ async function enviarCorreo(env, o) {
     } catch (x) { detalle = 'error ' + String(x.message || x).slice(0, 160); }
   }
   if (!ok && env.DB) await env.DB.prepare('INSERT INTO registro (ms, quien, que) VALUES (?, ?, ?)').bind(Date.now(), 'app', 'correo no salió: ' + o.to + ' · ' + String(o.subject).slice(0, 80) + ' · ' + detalle).run().catch(() => {});
+  // Isidora 22-12: si un correo a un cliente no sale, aviso al tiro a las administradoras (con WhatsApp listo si lo hay)
+  if (!ok && env.DB && !/@stormsurf\.cl$/i.test(String(o.to).trim())) {
+    try { const a = await ajustes(env.DB); await enviarPush(env, a.admins, '⚠️ No le llegó el correo a un cliente', String(o.subject).slice(0, 90) + ' · ' + o.to + (o.wa ? ' · Toca para mandárselo por WhatsApp' : ''), '', o.wa || ''); } catch (e) { console.error(e); }
+  }
   return ok;
 }
 // Prueba de envío (una vez por valor de PRUEBA_CORREO, desde la tarea de cada 5 min): deja el resultado en el registro.
@@ -1476,7 +1480,9 @@ async function correoRegalo(env, p, L) {
     filaC('Código', p.id) + filaC('Vale por', 'Clase particular para ' + p.personas + (p.personas === 1 ? ' persona' : ' personas')) + filaC('Válida hasta', vence) +
     boton(linkRegalo(p), 'Ver y descargar la gift card', '#2C2C2B') +
     '<p style="margin:22px 0 0;font-size:16px;line-height:1.5"><b>Para agendar la clase</b><br>Comparte este link con ' + esc(p.nombre.split(' ')[0]) + ': ahí elige el día y la hora, sin pagar nada más.</p>' + boton(linkPack(p), 'Agendar la clase', '#0f6e74');
-  return enviarCorreo(env, { to: p.correo, subject: 'Tu gift card Storm para ' + p.nombre + ' 🎁', html: cajaCorreo('¡Tu gift card está lista! 🎁', filas, 'La clase dura 1 hora y 30 minutos, con tabla, traje e instructor, en Playa de Matanzas. Se puede usar hasta el ' + esc(vence) + '.'),
+  const tel = String(p.telefono || L.telefono || '').replace(/\D/g, ''), wa = tel.length >= 8 ? 'https://wa.me/' + (tel.length === 9 ? '56' + tel : tel) + '?text=' + encodeURIComponent('¡Hola ' + de + '! Te escribimos de Storm Surf Academy 🌊 Gracias por comprar la gift card para ' + p.nombre + '. Aquí puedes verla y descargarla: ' + linkRegalo(p) + ' · Para agendar la clase: ' + linkPack(p) + ' · Vale hasta el ' + vence + '.') : '';
+  // copia oculta a contacto@ (Isidora 22-12: ver que al comprador le llegó su gift card)
+  return enviarCorreo(env, { to: p.correo, bcc: 'contacto@stormsurf.cl', wa, subject: 'Tu gift card Storm para ' + p.nombre + ' 🎁', html: cajaCorreo('¡Tu gift card está lista! 🎁', filas, 'La clase dura 1 hora y 30 minutos, con tabla, traje e instructor, en Playa de Matanzas. Se puede usar hasta el ' + esc(vence) + '.'),
     body: 'Tu gift card Storm\n\nPara: ' + p.nombre + '\nCódigo: ' + p.id + '\nClase particular para ' + p.personas + (p.personas === 1 ? ' persona' : ' personas') + '\nVálida hasta: ' + vence + '\n\nVer y descargar la gift card: ' + linkRegalo(p) + '\nAgendar la clase: ' + linkPack(p) + '\n\nEquipo Storm' });
 }
 
