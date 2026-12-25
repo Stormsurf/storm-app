@@ -1507,6 +1507,15 @@ async function bonosLista(db) {
     const parte = refs.slice(i, i + 50);
     (await db.prepare('SELECT ref, estado, fecha, hora FROM reservas WHERE ref IN (' + parte.map(() => '?').join(',') + ')').bind(...parte).all()).results.forEach(r => { est[r.ref] = r.estado; info[r.ref] = { fecha: r.fecha, hora: r.hora }; });
   }
+  // Isidora (25-12): el bono también se usa en rentas (R-…) y en la tienda (V-…). Vale mientras la renta o la venta no se borre.
+  const otros = refs.filter(x => /^[RV]-/.test(x));
+  if (otros.length) {
+    for (let i = 0; i < otros.length; i += 50) {
+      const parte = otros.slice(i, i + 50), qs = parte.map(() => '?').join(',');
+      (await db.prepare("SELECT id, estado, fecha, hora, 'renta' que FROM rentas WHERE id IN (" + qs + ") UNION ALL SELECT id, estado, fecha, hora, 'tienda' que FROM ventas WHERE id IN (" + qs + ')').bind(...parte, ...parte).all()).results
+        .forEach(r => { est[r.id] = r.estado === 'activa' ? 'pagada' : 'borrada'; info[r.id] = { fecha: r.fecha, hora: r.hora, que: r.que }; });
+    }
+  }
   const hoy = ahoraChile().fecha;
   return bs.map(b => {
     const usos = jsonLista(b.usos).filter(u => ['pagada', 'pendiente', 'revisar'].includes(est[u.ref])).map(u => Object.assign({}, u, info[u.ref] || {}));
@@ -1552,6 +1561,14 @@ async function bonoDeCancelada(db, q, r) {
   return { id, monto };
 }
 /** Usar un bono en una clase nueva: descuenta del total lo que alcance. Devuelve { total, usado }. */
+/** El bono a favor que se quiere usar (activo, con saldo y sin vencer). */
+async function bonoUsable(db, id, siQueda) {
+  const b = (await bonosLista(db)).find(x => x.id === String(id || ''));
+  if (!b) throw err('No encontramos ese bono.');
+  if (b.vencido) throw err('Ese bono venció el ' + fechaLarga(b.vence) + '.');
+  if (!(b.quedan > 0)) { if (siQueda) return null; throw err('A ese bono ya no le queda saldo.'); }
+  return b;
+}
 async function usarBono(db, id, ref, total) {
   const b = (await bonosLista(db)).find(x => x.id === String(id || ''));
   if (!b) throw err('No encontramos ese bono.');
@@ -1698,24 +1715,28 @@ async function crearRenta(env, q, d, yo) {
   if (!tablas && !fibras && !trajes) throw err('Elige tabla soft, tabla de fibra o traje.');
   const tiempo = d.tiempo === 'dia' ? 'dia' : d.tiempo === 'medio' ? 'medio' : ''; if (!tiempo) throw err('Elige medio día o día completo.');
   const dias = tiempo === 'dia' ? Math.max(1, Math.min(14, Math.floor(Number(d.dias) || 1))) : 1;
-  const pago = RENTA_PAGOS.includes(d.pago) ? d.pago : ''; if (!pago) throw err('Elige cómo pagó.');
   const hora = normHora(d.hora) || t.hora;
-  const monto = d.monto != null && d.monto !== '' ? Math.max(0, Math.round(Number(String(d.monto).replace(/\D/g, '')) || 0)) : dias * (tablas * PRECIO_RENTA.tablas[tiempo] + fibras * PRECIO_RENTA.fibras[tiempo] + trajes * PRECIO_RENTA.trajes[tiempo]);
+  let monto = d.monto != null && d.monto !== '' ? Math.max(0, Math.round(Number(String(d.monto).replace(/\D/g, '')) || 0)) : dias * (tablas * PRECIO_RENTA.tablas[tiempo] + fibras * PRECIO_RENTA.fibras[tiempo] + trajes * PRECIO_RENTA.trajes[tiempo]);
+  // Isidora (25-12): el bono a favor del cliente también paga rentas. La renta guarda solo lo que se cobra (el bono ya se contó cuando se pagó).
+  const bono = d.bono ? await bonoUsable(db, d.bono, true) : null, conBono = bono ? Math.min(bono.quedan, monto) : 0;
+  monto -= conBono;
+  const pago = bono && conBono && !monto ? 'Bono' : RENTA_PAGOS.includes(d.pago) || (bono && d.pago === 'Bono') ? d.pago : ''; if (!pago) throw err(bono ? 'Elige cómo paga lo que falta.' : 'Elige cómo pagó.');
   if (pago === 'Link de pago' && !monto) throw err('Escribe cuánto se cobra.');
   const id = nuevoId('R', t);
-  const telefono = String(d.telefono || '').trim().slice(0, 30);
+  const telefono = String(d.telefono || '').trim().slice(0, 30), nota = [String(d.nota || '').trim(), conBono ? 'Bono a favor ' + clp(conBono) : ''].filter(Boolean).join(' · ').slice(0, 300);
   await db.prepare('INSERT INTO rentas (id, creada_ms, fecha, hora, nombre, telefono, tablas, fibras, trajes, tiempo, dias, pago, nota, por, monto, pagado) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-    .bind(id, Date.now(), t.fecha, hora, nombre, telefono, tablas, fibras, trajes, tiempo, dias, pago, String(d.nota || '').trim().slice(0, 300), yo, monto, VENTA_PAGOS.includes(pago) ? t.fecha : '').run();
+    .bind(id, Date.now(), t.fecha, hora, nombre, telefono, tablas, fibras, trajes, tiempo, dias, pago, nota, yo, monto, VENTA_PAGOS.includes(pago) || pago === 'Bono' ? t.fecha : '').run();
+  if (conBono) await usarBono(db, bono.id, id, conBono);
   await guardarCliente(db, nombre, telefono, 'renta', t.fecha);
   await anotar(db, q, 'renta ' + nombre + ' ' + tablas + 'S ' + fibras + 'F ' + trajes + 'J ' + tiempo + (dias > 1 ? ' ' + dias + 'd' : ''));
   return id;
 }
 /** Rentas armadas en el carro (todavía sin guardar): se revisan todas antes de guardar ninguna. */
 const rentasCarro = d => (Array.isArray(d.nuevasRentas) ? d.nuevasRentas : []).slice(0, 10);
-async function guardarRentasCarro(env, q, d, pago, yo) {
+async function guardarRentasCarro(env, q, d, pago, yo, bono) {
   const L = rentasCarro(d); if (!L.length) return [];
   for (const r of L) { if (nombrePropio(r.nombre).length < 2) throw err('Falta el nombre en la renta nueva.'); if (!(Number(r.tablas) || Number(r.fibras) || Number(r.trajes)) || !['medio', 'dia'].includes(r.tiempo)) throw err('Revisa la renta nueva: qué se lleva y cuánto tiempo.'); }
-  const ids = []; for (const r of L) ids.push(await crearRenta(env, q, Object.assign({}, r, { pago }), yo));
+  const ids = []; for (const r of L) ids.push(await crearRenta(env, q, Object.assign({}, r, { pago, bono: bono ? bono.id : '' }), yo));
   return ids;
 }
 /** Isidora (30-11): editar una renta que está afuera: qué se lleva, tiempo y días, nombre, WhatsApp, nota, total y cómo paga.
@@ -1802,7 +1823,9 @@ async function tiendaLista(env, q) {
   const ventas = (await db.prepare("SELECT * FROM ventas WHERE estado = 'activa' AND fecha >= ? ORDER BY creada_ms DESC LIMIT 500").bind(desde).all()).results
     .map(x => ({ id: x.id, fecha: x.fecha, hora: x.hora, detalle: x.detalle, area: x.area, monto: x.monto, pago: x.pago, por: x.por }));
   const productos = (await db.prepare('SELECT * FROM productos WHERE activo = 1 ORDER BY orden, nombre').all()).results.map(x => ({ id: x.id, nombre: x.nombre, precio: x.precio }));
-  return { ventas, productos, precios: PRECIO_RENTA, admin: q.rol === 'admin', links: await linksLista(db), verano: await veranoLista(db) };
+  // Bonos a favor con saldo (Isidora 25-12): se usan también en rentas y tienda
+  const bonos = (await bonosLista(db)).filter(b => b.quedan > 0 && !b.vencido).map(b => ({ id: b.id, nombre: b.nombre, telefono: b.telefono, quedan: b.quedan, vence: b.vence }));
+  return { ventas, productos, precios: PRECIO_RENTA, admin: q.rol === 'admin', links: await linksLista(db), verano: await veranoLista(db), bonos };
 }
 /** Venta de tienda o cobro por daño, anotada al cobrar. Productos: solo administradores los cambian. */
 async function tiendaAccion(env, q, d) {
@@ -1811,7 +1834,8 @@ async function tiendaAccion(env, q, d) {
   const t = ahoraChile(), op = d.op || 'ver', num = v => Math.max(0, Math.round(Number(String(v == null ? '' : v).replace(/\D/g, '')) || 0));
   let nuevas = [], finanzas = null;
   if (op === 'venta') {
-    const pago = VENTA_PAGOS.includes(d.pago) ? d.pago : ''; if (!pago) throw err('Elige cómo pagó.');
+    const bono = d.bono ? await bonoUsable(db, d.bono) : null; // Isidora (25-12): el bono a favor del cliente también paga la tienda y las rentas
+    let pago = VENTA_PAGOS.includes(d.pago) || (bono && d.pago === 'Bono') ? d.pago : ''; if (!pago) throw err('Elige cómo pagó.');
     const prods = (await db.prepare('SELECT * FROM productos').all()).results, lineas = [];
     (Array.isArray(d.items) ? d.items : []).forEach(i => { const p = prods.find(x => x.id === String(i.id)), n = Math.min(50, Math.floor(Number(i.cant) || 0)); if (p && n > 0) lineas.push({ detalle: (n > 1 ? n + ' × ' : '') + p.nombre, monto: p.precio * n, area: 'tienda' }); });
     const otro = num(d.otroMonto); if (otro) lineas.push({ detalle: String(d.otroDetalle || '').trim().slice(0, 80) || 'Otro producto', monto: otro, area: 'tienda' });
@@ -1822,8 +1846,21 @@ async function tiendaAccion(env, q, d) {
     if (otras.some(o => o.tipo !== 'renta')) throw err('Las clases se cobran aparte, desde la clase (no junto con rentas y tienda).');
     const partes = lineas.map(l => Object.assign({ tipo: 'tienda' }, l)).concat(otras.map(o => ({ tipo: o.tipo, id: o.id, detalle: o.detalle, monto: o.monto })));
     if (!partes.length && !rentasCarro(d).length) throw err('Elige qué se cobra.');
+    if (bono) { // lo que paga el bono y lo que falta (si no falta nada, todo queda pagado con el bono)
+      const total = partes.reduce((t, p) => t + p.monto, 0) + rentasCarro(d).reduce((t, r) => t + num(r.monto), 0), falta = total - Math.min(bono.quedan, total);
+      if (!falta) pago = 'Bono'; else if (pago === 'Bono') throw err('El bono no alcanza: elige cómo paga lo que falta (' + clp(falta) + ').');
+    }
     const yo = await quienNombre(env, q.email);
-    nuevas = await guardarRentasCarro(env, q, d, pago, yo); // las rentas armadas en el carro se guardan ya pagadas con esta forma de pago
+    nuevas = await guardarRentasCarro(env, q, d, pago, yo, bono); // las rentas armadas en el carro se guardan ya pagadas con esta forma de pago
+    if (bono) { // lo que queda del bono paga lo demás del carro, en orden; cada cosa guarda solo lo que se cobró
+      let resto = ((await bonosLista(db)).find(x => x.id === bono.id) || { quedan: 0 }).quedan;
+      for (const p of partes) {
+        const usa = Math.min(resto, p.monto); if (!usa) continue;
+        if (p.tipo === 'tienda') { p.vid = nuevoId('V', t); p.detalle += ' · bono a favor ' + clp(usa); }
+        p.monto -= usa; resto -= usa; if (!p.monto) p.medio = 'Bono';
+        await usarBono(db, bono.id, p.vid || p.id, usa);
+      }
+    }
     if (otras.length) { // si estaban en un link esperando pago, ese link se anula (ya se pagó aquí)
       await linkTabla(db);
       const viejos = (await db.prepare("SELECT * FROM links WHERE estado = 'pendiente'").all()).results.filter(L => partesDe(L).some(p => p.id && ids.has(p.id)));
@@ -2122,8 +2159,8 @@ async function revisarLink(env, L, ctx) {
 async function anotarPartes(env, partes, medio, por, ctx, enLinea) {
   const db = env.DB, t = ahoraChile(), st = [], packs = []; await colCobrada(db);
   for (const p of partes) {
-    if (p.tipo === 'tienda') st.push(db.prepare('INSERT INTO ventas (id, creada_ms, fecha, hora, detalle, area, monto, pago, por) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(nuevoId('V', t), Date.now(), t.fecha, t.hora, p.detalle, p.area || 'tienda', p.monto, medio, por));
-    else if (p.tipo === 'renta') st.push(db.prepare("UPDATE rentas SET pago = ?, monto = ?, pagado = ? WHERE id = ? AND pago IN ('Falta pagar', 'Link de pago')").bind(medio, p.monto, t.fecha, p.id));
+    if (p.tipo === 'tienda') st.push(db.prepare('INSERT INTO ventas (id, creada_ms, fecha, hora, detalle, area, monto, pago, por) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(p.vid || nuevoId('V', t), Date.now(), t.fecha, t.hora, p.detalle, p.area || 'tienda', p.monto, p.medio || medio, por));
+    else if (p.tipo === 'renta') st.push(db.prepare("UPDATE rentas SET pago = ?, monto = ?, pagado = ? WHERE id = ? AND pago IN ('Falta pagar', 'Link de pago')").bind(p.medio || medio, p.monto, t.fecha, p.id));
     else if (p.tipo === 'gift') st.push(db.prepare("UPDATE packs SET estado = 'activo', medio = ?, fecha_pago = ?, vence = ? WHERE id = ? AND estado = 'pendiente'").bind(medio, t.fecha, sumarMeses(t.fecha, GIFT_MESES), p.id)); // gift card de la web: vale 6 meses desde que se paga
     else if (p.tipo === 'clase') {
       const r = await db.prepare('SELECT * FROM reservas WHERE ref = ?').bind(p.id).first(); if (!r) continue;

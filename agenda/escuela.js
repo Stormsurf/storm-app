@@ -614,7 +614,7 @@
     }
     if (modo === 'cancelar') { const bo = bonoOrigen(r), pg = pagadoDe(r) - (bo ? bo.usado : 0);
       return `<div class='es-caja es-ed'><p class='es-edp' style='font-size:1.5rem;color:var(--ink)'>¿Cancelar la clase de <b>${esc(r.nombre)}</b>? El horario queda libre.${r.pack ? ' La clase vuelve a su pack.' : ''}${bonoUsado(r) ? ' El bono que usó vuelve a su bono.' : ''}</p>
-        ${pg > 0 ? `<label class='es-pkz'><span class='es-rx'><b>Dejar lo pagado como bono a favor</b><small>Le quedan ${clp(pg)} para su próxima clase (vale 6 meses)${bo && bo.quedan ? ', incluidos los ' + clp(bo.quedan) + ' que ya tenía a favor de esta clase' : ''}. Si le devuelves la plata, apágalo${r.medio === 'Mercado Pago' ? ' y devuélvela desde Mercado Pago' : ''}.</small></span><span class='es-sw'><input type='checkbox' data-cbono checked><span class='es-tg'></span></span></label>` : ''}
+        ${pg > 0 ? `<label class='es-pkz'><span class='es-rx'><b>Dejar lo pagado como bono a favor</b><small>Le quedan ${clp(pg)} a favor para clases, rentas o tienda (vale 6 meses)${bo && bo.quedan ? ', incluidos los ' + clp(bo.quedan) + ' que ya tenía a favor de esta clase' : ''}. Si le devuelves la plata, apágalo${r.medio === 'Mercado Pago' ? ' y devuélvela desde Mercado Pago' : ''}.</small></span><span class='es-sw'><input type='checkbox' data-cbono checked><span class='es-tg'></span></span></label>` : ''}
         ${pie('cancelar', 'Sí, cancelar clase', ' rojo')}</div>`; }
     return '';
   }
@@ -645,7 +645,7 @@
         const base = (r.total || 0) - r.saldos.reduce((t, x) => t + (x.monto || 0), 0);
         if (r.medio !== 'Por pagar' && r.medio !== 'Pack') pago = fila('$', 'Pagó · ' + medioTxt(r.medio), clp(base), { ic: 'ok' });
         r.saldos.forEach((x, i) => {
-          if (x.medio === 'favor') { const bo = bonoOrigen(r); pago += fila('$', 'Quedó como bono a favor', clp(-x.monto) + ' para su próxima clase' + (bo ? ' · ' + (bo.vencido ? 'venció' : 'vence') + ' el ' + esc(fcorta(bo.vence)) : ''), esCliente(r) ? { tag: 'button', at: `data-cliv='${esc(r.nombre)}'`, ic: 'ok' } : { ic: 'ok' }); return; }
+          if (x.medio === 'favor') { const bo = bonoOrigen(r); pago += fila('$', 'Quedó como bono a favor', clp(-x.monto) + ' a favor (clases, rentas o tienda)' + (bo ? ' · ' + (bo.vencido ? 'venció' : 'vence') + ' el ' + esc(fcorta(bo.vence)) : ''), esCliente(r) ? { tag: 'button', at: `data-cliv='${esc(r.nombre)}'`, ic: 'ok' } : { ic: 'ok' }); return; }
           pago += fila('$', x.medio ? 'Diferencia pagada · ' + medioTxt(x.medio) : 'Diferencia por cobrar', clp(x.monto), { ic: x.medio ? 'ok' : 'pend' });
           if (!x.medio && viva) pago += `<div class='es-rpago'><span>¿Ya pagó la diferencia? Toca cómo:</span>${botones(`data-saldo='${esc(r.ref)}' data-i='${i}'`)}</div>`;
         });
@@ -721,11 +721,11 @@
   function bonoGrupo(c) {
     return bonosDeCliente(c).filter(b => b.quedan > 0).map(b => {
       const de = b.origenClase ? (b.tipo === 'cancelada' ? 'Clase cancelada del ' : 'Le sobró de la clase del ') + fcorta(b.origenClase.fecha) : b.tipo === 'cancelada' ? 'Clase cancelada' : 'Le sobró de una clase';
-      const usos = (b.usos || []).map(u => 'Usó ' + clp(u.monto) + (u.fecha ? ' en la clase del ' + fcorta(u.fecha) : ''));
+      const usos = (b.usos || []).map(u => 'Usó ' + clp(u.monto) + (u.fecha ? (u.que === 'renta' ? ' en una renta el ' : u.que === 'tienda' ? ' en la tienda el ' : ' en la clase del ') + fcorta(u.fecha) : ''));
       return grupo('Bono a favor', [
         `<div class='es-row'><i class='es-ri ${b.vencido ? 'gris' : 'ok'}'>$</i><span class='es-rx'><b>${clp(b.quedan)} a favor</b><small>${esc(de)}${usos.length ? '<br>' + esc(usos.join(' · ')) : ''}<br><span style='color:${b.vencido ? '#b5662b' : '#0f6e74'}'>${b.vencido ? 'Venció' : 'Vence'} el ${esc(fcorta(b.vence))}</span></small></span></div>`,
         bonoEditar === b.id ? `<div class='es-rpago'><span>Vale hasta:</span><input type='date' data-bnfecha value='${esc(b.vence)}' style='flex:1;min-width:0;border:1.5px solid #e0a03a;border-radius:999px;padding:9px 14px;font:inherit;font-size:1.4rem'><button data-bnvence='${esc(b.id)}'>Guardar</button></div>`
-          : fila(ICO_S.cal, 'Cambiar hasta cuándo vale', 'Se usa sola al agendarle su próxima clase', { tag: 'button', at: `data-bned='${esc(b.id)}'` }),
+          : fila(ICO_S.cal, 'Cambiar hasta cuándo vale', 'Se usa al agendarle una clase o al cobrarle rentas o tienda', { tag: 'button', at: `data-bned='${esc(b.id)}'` }),
         fila(ICO_S.borrar, 'Anular bono', 'Si le devolviste la plata o fue un error', { tag: 'button', at: `data-bnanular='${esc(b.id)}'`, ic: 'mal', cl: 'rojo' })]);
     }).join('');
   }
@@ -917,7 +917,7 @@
       const on = bz.querySelector('[data-bnu]').checked, total = +String(tot.value).replace(/\D/g, '') || 0, usa = Math.min(bono.quedan, total), falta = total - usa;
       bin.value = on ? bono.id : '';
       bnn.hidden = !on;
-      bnn.innerHTML = !on ? '' : falta > 0 ? `Se descuentan <b>${clp(usa)}</b> de su bono. Queda por cobrar <b>${clp(falta)}</b>: abajo eliges cómo lo paga.` : `La clase queda pagada con su bono (se usan ${clp(usa)}${bono.quedan - usa > 0 ? '; le quedan ' + clp(bono.quedan - usa) + ' para otra clase' : ''}).`;
+      bnn.innerHTML = !on ? '' : falta > 0 ? `Se descuentan <b>${clp(usa)}</b> de su bono. Queda por cobrar <b>${clp(falta)}</b>: abajo eliges cómo lo paga.` : `La clase queda pagada con su bono (se usan ${clp(usa)}${bono.quedan - usa > 0 ? '; le quedan ' + clp(bono.quedan - usa) + ' a favor' : ''}).`;
       pg.querySelector('[data-pkm]').style.display = on && falta <= 0 ? 'none' : '';
       pg.querySelector('[data-pka]').style.display = on && falta <= 0 ? 'none' : '';
     };
@@ -1327,7 +1327,7 @@
         accion({ accion: 'ayudante', ref: abierta, nombre: n, ...(pg ? { pago: pg.value.trim() } : {}) }, go).then(ok => { if (ok) { msg = 'Listo: ' + n + ' quedó de ayudante en la clase de ' + r.nombre + '.'; pintar(); } });
       }
       if (go.dataset.go === 'cancelar') { const cb = go.closest('.es-ed').querySelector('[data-cbono]'), bono = !!(cb && cb.checked);
-        accion({ accion: 'cancelar', ref: abierta, bono }, go).then(ok => { if (ok) { msg = 'Clase de ' + r.nombre + ' cancelada.' + (E.bono ? ' Le quedó un bono a favor de ' + clp(E.bono.monto) + ' para su próxima clase.' : ''); pintar(); } }); }
+        accion({ accion: 'cancelar', ref: abierta, bono }, go).then(ok => { if (ok) { msg = 'Clase de ' + r.nombre + ' cancelada.' + (E.bono ? ' Le quedó un bono a favor de ' + clp(E.bono.monto) + ' para clases, rentas o tienda.' : ''); pintar(); } }); }
     };
     $$('[data-saldo]').forEach(b => b.onclick = () => { const r = E.reservas.find(x => x.ref === b.dataset.saldo); accion({ accion: 'saldo', ref: b.dataset.saldo, i: +b.dataset.i, medio: b.dataset.m }, b).then(ok => { if (ok) { msg = (r ? r.nombre + ': ' : '') + 'diferencia pagada con ' + b.textContent + '.'; pintar(); } }); });
     // Editar: al cambiar personas o niños, el total sube o baja según la tabla (mantiene descuentos) y avisa la diferencia por cobrar
@@ -1338,7 +1338,7 @@
       let escrito = false;
       const sl = r.saldos || [], pagado = (r.total || 0) - sl.filter(x => !x.medio || x.medio === 'favor').reduce((t, x) => t + (x.monto || 0), 0);
       const avisar = () => { const d = (+String(tot.value).replace(/[^0-9]/g, '') || 0) - pagado; dif.hidden = !(pagada && d !== 0);
-        dif.innerHTML = d > 0 ? `Ya pagó ${clp(pagado)}. La diferencia de <b>${clp(d)}</b> queda por cobrar aparte: después tocas cómo la pagó.` : `Ya pagó ${clp(pagado)}. Le quedan <b>${clp(-d)}</b> como bono a favor para su próxima clase (no se cobra nada).`; };
+        dif.innerHTML = d > 0 ? `Ya pagó ${clp(pagado)}. La diferencia de <b>${clp(d)}</b> queda por cobrar aparte: después tocas cómo la pagó.` : `Ya pagó ${clp(pagado)}. Le quedan <b>${clp(-d)}</b> como bono a favor para clases, rentas o tienda (no se cobra nada).`; };
       const recalc = () => { if (escrito) return; const d = cotiza(per.value, men.value).precio - cotiza(r.personas, r.menores || 0).precio; tot.value = Math.max(0, (r.total || 0) + d); avisar(); };
       tot.addEventListener('input', () => { escrito = true; avisar(); });
       per.addEventListener('input', recalc); men.addEventListener('input', recalc);
