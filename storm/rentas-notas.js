@@ -504,7 +504,7 @@
       listo = true;
       const hv = hechoV || { cobra: monto(), bono: 0 };
       const tag = nueva.pago === 'Bono' ? 'Pagada con su bono a favor' : (nueva.pago === 'Falta pagar' ? 'Falta pagar · se cobra al volver' : nueva.pago) + (hv.bono ? ' · y ' + clp(hv.bono) + ' con su bono' : '');
-      w.innerHTML = `<div class='rn-cart rn-ok2'><div class='rn-cb'><div class='rn-big'>✓</div><h2>Renta guardada</h2><p>${clp(hv.cobra)} · ${esc(tag)}</p><p class='rn-res' style='text-align:center'>${esc(nueva.nombre.trim())} · ${esc(queEs(nueva))} · ${tiempoT(nueva.tiempo, diasDe(nueva))}${nueva.tiempo === 'dia' ? ' · vuelve ' + vuelveT(vuelve(hoy(), ahoraH(), nueva)) : ''}</p></div><div class='rn-cf'><button class='rn-go' data-fin>Listo</button></div></div>`;
+      w.innerHTML = `<div class='rn-cart rn-ok2'><div class='rn-cb'><div class='rn-big'>✓</div><h2>Renta guardada</h2><p>${clp(hv.cobra || hv.bono)} · ${esc(tag)}</p><p class='rn-res' style='text-align:center'>${esc(nueva.nombre.trim())} · ${esc(queEs(nueva))} · ${tiempoT(nueva.tiempo, diasDe(nueva))}${nueva.tiempo === 'dia' ? ' · vuelve ' + vuelveT(vuelve(hoy(), ahoraH(), nueva)) : ''}</p></div><div class='rn-cf'><button class='rn-go' data-fin>Listo</button></div></div>`;
       setTimeout(() => { if (w.isConnected) w.remove(); }, 2500);
     }
     cuerpo();
@@ -727,7 +727,7 @@
       if (b.dataset.pg) {
         const usa = conBonoC(), bid = usa ? v.bono : '';
         w.querySelectorAll('button').forEach(x => x.disabled = true); b.innerHTML = 'Guardando…';
-        v.totalOk = total() - usa; v.resOk = resumen() + (usa ? ' · bono a favor ' + clp(usa) : '');
+        v.totalOk = total() - usa || usa; v.resOk = resumen() + (usa ? ' · bono a favor ' + clp(usa) : '');
         try { ponerR(await post(Object.assign({ accion: 'tienda', op: 'venta', pago: b.dataset.pg, bono: bid }, base()))); guardarCache(); pintar(); alCambiar();
           const nv = ((R && R.nuevas) || []).filter(id => R.rentas.some(y => y.id === id)); // rentas nuevas del cobro: cada cliente firma su hoja
           if (nv.length) { v.paso = 'listo'; w.remove(); return firmarHoja(nv); }
