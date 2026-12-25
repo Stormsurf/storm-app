@@ -166,6 +166,13 @@
   .rn-pm.chico button.ancho{grid-column:1/-1}.rn-pm button small{display:block;font-weight:500;font-size:1.15rem;color:#8a8986}
   .rn-pm button.on{background:#0f6e74;border-color:#0f6e74;color:#fff}.rn-pm button.on svg,.rn-pm button.on small{color:#fff}
   .rn-ch2.solo h2{margin-bottom:0}
+  /* Bono a favor en rentas y tienda (Isidora 25-12) */
+  .rn-bono{display:flex;align-items:center;gap:12px;width:100%;margin-top:12px;border:1.5px solid #e0a03a;background:#fff8ec;border-radius:16px;padding:12px 14px;font:inherit;text-align:left;color:var(--ink);cursor:pointer}
+  .rn-bono span{flex:1;min-width:0;font-size:1.4rem}.rn-bono small{display:block;margin-top:2px;font-size:1.2rem;color:#6d6c68}
+  .rn-bono i{flex:none;position:relative;width:46px;height:28px;border-radius:999px;background:#d9d6cf;transition:background .15s}
+  .rn-bono i:after{content:'';position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:left .15s}
+  .rn-bono.on i{background:#0f6e74}.rn-bono.on i:after{left:21px}
+  .rn-bonok{margin:8px 0 0;padding:12px 14px;border-radius:14px;background:#E3F1F1;color:#0f6e74;font-size:1.4rem;font-weight:600}
   .rn-ok2 .rn-cb{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}.rn-ok2 h2{margin:12px 0 4px;font-size:2.2rem}.rn-ok2 p{margin:0;font-size:1.5rem;color:#55544f}.rn-ok2 p.rn-res{display:block;margin-top:8px;max-width:340px;font-size:1.4rem}
   .rn-ok2 .rn-big{width:72px;height:72px;border-radius:50%;background:#2f9a6a;color:#fff;display:grid;place-items:center;font-size:3.4rem;font-weight:700;margin:0}
   .rn-ok2 .rn-cf .rn-go{max-width:none}
@@ -307,6 +314,10 @@
   const clp = n => (n < 0 ? '−' : '') + '$' + Math.abs(Math.round(n || 0)).toLocaleString('es-CL');
   const pagoT = p => p === 'Link de pago' ? 'Esperando link' : p;
   const debe = x => x.pago === 'Falta pagar' || x.pago === 'Link de pago';
+  // Bono a favor del cliente (Isidora 25-12): la plata que le quedó a favor se usa en clases, rentas o tienda
+  const bonosR = () => (R && R.bonos) || [];
+  const bonoDe = (nombre, tel) => { const n = String(nombre || '').trim().toLowerCase(), t = wa(tel); if (n.length < 2 && !t) return null; return bonosR().find(b => b.nombre.trim().toLowerCase() === n || (t && wa(b.telefono) === t)) || null; };
+  const bonoBtn = (b, on, usa, at) => `<button class='rn-bono${on ? ' on' : ''}' ${at}><span><b>Usar su bono a favor</b><small>${esc(b.nombre)} tiene ${clp(b.quedan)} a favor${on && usa ? ' · se usan ' + clp(usa) + (b.quedan > usa ? ', le quedan ' + clp(b.quedan - usa) : '') : ''} · vence el ${esc(fechaC(b.vence))}</small></span><i></i></button>`;
   const PAGOS = [['POS', 'POS'], ['Efectivo', 'Efectivo'], ['Transferencia', 'Transferencia']];
 
   // ---------- Rentas ----------
@@ -402,6 +413,7 @@
     elR.querySelectorAll('[data-verhoja]').forEach(b => b.onclick = () => verHoja(b.dataset.verhoja, b));
   }
   function elegirPago(id) {
+    const rx = R && R.rentas.find(y => y.id === id); if (rx && bonoDe(rx.nombre, rx.telefono)) return abrirTienda({ sel: [id] }); // tiene bono a favor: se cobra en el carro, donde se usa
     const w = document.createElement('div'); w.className = 'rn-f';
     w.innerHTML = `<div><button class='rn-x' aria-label='Cerrar'>✕</button><h2>¿Cómo pagó?</h2><div class='rn-pm chico' style='margin-top:14px'>${[['POS', ICO.tarjeta], ['Efectivo', ICO.billete], ['Transferencia', ICO.banco]].map(([p, ic]) => `<button data-p='${p}'>${ic}<span>${p}</span></button>`).join('')}</div></div>`;
     document.body.appendChild(w);
@@ -427,8 +439,9 @@
   const rLeer = (w, n) => { const q = id => w.querySelector(id); if (q('#rn-nom')) { n.nombre = q('#rn-nom').value; n.telefono = q('#rn-tel').value; n.nota = q('#rn-nota').value; } if (q('#rn-monto')) { n.monto = q('#rn-monto').value.replace(/\D/g, ''); n.montoAMano = true; } };
   // Buscar cliente al escribir el nombre (como al agendar una clase): por nombre o teléfono. Al tocarlo se completa el WhatsApp.
   const solo = t => String(t || '').replace(/\D/g, '');
-  function rClientes(w) {
+  function rClientes(w, alElegir) {
     const nom = w.querySelector('#rn-nom'), box = w.querySelector('#rn-cli'); if (!nom || !box) return;
+    if (alElegir) { nom.onchange = alElegir; const tl = w.querySelector('#rn-tel'); if (tl) tl.onchange = alElegir; }
     const ver = () => {
       const q = nom.value.trim().toLowerCase(), qd = solo(q);
       const l = q.length < 2 ? [] : CL.filter(c => c.nombre.toLowerCase() !== q && (c.nombre.toLowerCase().includes(q) || (qd.length >= 4 && solo(c.telefono).includes(qd)))).slice(0, 5);
@@ -437,7 +450,7 @@
     };
     nom.oninput = ver; nom.onfocus = ver;
     box.onclick = e => { const b = e.target.closest('[data-cli]'); if (!b) return; e.stopPropagation(); const c = CL.find(x => x.nombre === b.dataset.cli); if (!c) return;
-      nom.value = c.nombre; const t = w.querySelector('#rn-tel'); if (t && !t.value.trim()) t.value = c.telefono || ''; box.innerHTML = ''; };
+      nom.value = c.nombre; const t = w.querySelector('#rn-tel'); if (t && !t.value.trim()) t.value = c.telefono || ''; box.innerHTML = ''; if (alElegir) alElegir(); };
   }
   /** Toques del formulario de renta (cantidades, tiempo, días, cambiar monto). true si lo atendió. */
   function rToque(w, n, b, repintar) {
@@ -456,6 +469,11 @@
     nueva = x ? Object.assign(rVacia(), { id: x.id, fecha: x.fecha, hora: x.hora, tablas: x.tablas, fibras: x.fibras || 0, trajes: x.trajes, tiempo: x.tiempo, dias: diasDe(x), nombre: x.nombre, telefono: x.telefono || '', nota: x.nota || '', pago: debia ? x.pago : '' }) : rVacia();
     if (x && ya !== rMonto(nueva)) { nueva.monto = String(ya); nueva.montoAMano = true; }
     const hay = () => rHay(nueva), monto = () => rMonto(nueva), que = () => rQue(nueva), dif = () => debia ? 0 : monto() - ya;
+    // Bono a favor (Isidora 25-12): si quien arrienda tiene uno, aparece ya marcado y paga la renta (o parte)
+    let usaBono = true, bonoVisto = '', hechoV = null;
+    const bonoN = () => x ? null : bonoDe(nueva.nombre, nueva.telefono);
+    const conBono = () => { const b = bonoN(); return b && usaBono ? Math.min(b.quedan, monto()) : 0; };
+    const cobra = () => monto() - conBono(), todoBono = () => conBono() > 0 && !cobra();
     const w = document.createElement('div'); w.className = 'rn-f'; document.body.appendChild(w);
     let listo = false;
     const cerrar = () => { rLeer(w, nueva); if (!x && !listo && (hay() || nueva.nombre.trim()) && !confirm('¿Descartar esta renta? No se ha guardado.')) return; w.remove(); };
@@ -464,25 +482,29 @@
     const cb = w.querySelector('.rn-cb'), cf = w.querySelector('.rn-cf');
     function cuerpo() {
       const y = cb.scrollTop;
+      const bn = bonoN(); bonoVisto = bn ? bn.id : '';
+      if (todoBono()) nueva.pago = 'Bono'; else if (nueva.pago === 'Bono') nueva.pago = '';
       cb.innerHTML = `${rArriba(nueva)}
-        ${debia ? `<p class='rn-q'>¿Cómo paga?</p>` : `<p class='rn-q'>Pago</p><p class='rn-vu' style='color:#8a8986;margin-top:0'>Ya pagó ${clp(ya)} con ${esc(x.pago)}</p>` + (dif() > 0 ? `<p class='rn-q'>¿Cómo paga la diferencia de ${clp(dif())}?</p>` : '')}
-        ${debia || dif() > 0 ? `<div class='rn-pm chico'>${MED.map(([k, t, ic, sub]) => `<button class='${nueva.pago === k ? 'on' : ''}${sub ? ' ancho' : ''}' data-pg='${k}'>${ic}<span>${t}${sub ? `<small>${sub}</small>` : ''}</span></button>`).join('')}</div>` : ''}
+        ${todoBono() ? `<p class='rn-q'>Pago</p><p class='rn-bonok'>Queda pagada con su bono a favor</p>` : debia ? `<p class='rn-q'>${conBono() ? '¿Cómo paga lo que falta (' + clp(cobra()) + ')?' : '¿Cómo paga?'}</p>` : `<p class='rn-q'>Pago</p><p class='rn-vu' style='color:#8a8986;margin-top:0'>Ya pagó ${clp(ya)} con ${esc(x.pago)}</p>` + (dif() > 0 ? `<p class='rn-q'>¿Cómo paga la diferencia de ${clp(dif())}?</p>` : '')}
+        ${!todoBono() && (debia || dif() > 0) ? `<div class='rn-pm chico'>${MED.map(([k, t, ic, sub]) => `<button class='${nueva.pago === k ? 'on' : ''}${sub ? ' ancho' : ''}' data-pg='${k}'>${ic}<span>${t}${sub ? `<small>${sub}</small>` : ''}</span></button>`).join('')}</div>` : ''}
         ${rQuien(nueva)}
+        ${bn ? bonoBtn(bn, usaBono, conBono(), 'data-bnu') : ''}
         <p class='rn-err'></p>`;
-      cb.scrollTop = y; rClientes(cb);
+      cb.scrollTop = y; rClientes(cb, () => { rLeer(w, nueva); const b = bonoN(); if ((b ? b.id : '') !== bonoVisto) cuerpo(); });
       const mm = cb.querySelector('#rn-monto'); if (mm) { mm.oninput = () => { nueva.monto = mm.value.replace(/\D/g, ''); nueva.montoAMano = true; pie(); }; if (!debia) mm.onchange = () => { rLeer(w, nueva); cuerpo(); }; }
       if (!debia && dif() <= 0) nueva.pago = '';
       pie();
     }
     function pie() {
-      const ok = hay() && nueva.tiempo && (nueva.pago || (!debia && dif() <= 0)), m = monto();
-      const sub = !hay() ? 'Toca + en lo que se lleva' : !nueva.tiempo ? 'Elige medio día o día completo' : !debia && dif() > 0 && !nueva.pago ? 'Elige cómo paga la diferencia' : !debia && dif() <= 0 ? 'Pagado · ' + que() : !nueva.pago ? 'Elige cómo paga' : nueva.pago === 'Falta pagar' ? 'Paga al volver · ' + que() : que();
+      const ok = hay() && nueva.tiempo && (nueva.pago || (!debia && dif() <= 0)), m = cobra();
+      const sub = !hay() ? 'Toca + en lo que se lleva' : !nueva.tiempo ? 'Elige medio día o día completo' : !debia && dif() > 0 && !nueva.pago ? 'Elige cómo paga la diferencia' : !debia && dif() <= 0 ? 'Pagado · ' + que() : todoBono() ? 'Pagada con su bono · ' + que() : !nueva.pago ? (conBono() ? 'Con bono ' + clp(conBono()) + ' · elige cómo paga el resto' : 'Elige cómo paga') : nueva.pago === 'Falta pagar' ? 'Paga al volver · ' + que() : (conBono() ? 'Con bono ' + clp(conBono()) + ' · ' : '') + que();
       cf.innerHTML = `<div class='rn-tt'><small>${esc(sub)}</small><b>${clp(m)}</b></div><button class='rn-go' data-guardar ${ok ? '' : 'disabled'}>Guardar</button>`;
     }
     function hecho() {
       listo = true;
-      const tag = nueva.pago === 'Falta pagar' ? 'Falta pagar · se cobra al volver' : nueva.pago;
-      w.innerHTML = `<div class='rn-cart rn-ok2'><div class='rn-cb'><div class='rn-big'>✓</div><h2>Renta guardada</h2><p>${clp(monto())} · ${esc(tag)}</p><p class='rn-res' style='text-align:center'>${esc(nueva.nombre.trim())} · ${esc(queEs(nueva))} · ${tiempoT(nueva.tiempo, diasDe(nueva))}${nueva.tiempo === 'dia' ? ' · vuelve ' + vuelveT(vuelve(hoy(), ahoraH(), nueva)) : ''}</p></div><div class='rn-cf'><button class='rn-go' data-fin>Listo</button></div></div>`;
+      const hv = hechoV || { cobra: monto(), bono: 0 };
+      const tag = nueva.pago === 'Bono' ? 'Pagada con su bono a favor' : (nueva.pago === 'Falta pagar' ? 'Falta pagar · se cobra al volver' : nueva.pago) + (hv.bono ? ' · y ' + clp(hv.bono) + ' con su bono' : '');
+      w.innerHTML = `<div class='rn-cart rn-ok2'><div class='rn-cb'><div class='rn-big'>✓</div><h2>Renta guardada</h2><p>${clp(hv.cobra || hv.bono)} · ${esc(tag)}</p><p class='rn-res' style='text-align:center'>${esc(nueva.nombre.trim())} · ${esc(queEs(nueva))} · ${tiempoT(nueva.tiempo, diasDe(nueva))}${nueva.tiempo === 'dia' ? ' · vuelve ' + vuelveT(vuelve(hoy(), ahoraH(), nueva)) : ''}</p></div><div class='rn-cf'><button class='rn-go' data-fin>Listo</button></div></div>`;
       setTimeout(() => { if (w.isConnected) w.remove(); }, 2500);
     }
     cuerpo();
@@ -492,13 +514,15 @@
       if (b.dataset.fin !== undefined) return w.remove();
       if (rToque(w, nueva, b, cuerpo)) return;
       if (b.dataset.pg) { rLeer(w, nueva); nueva.pago = b.dataset.pg; return cuerpo(); }
+      if (b.dataset.bnu !== undefined) { rLeer(w, nueva); usaBono = !usaBono; return cuerpo(); }
       if (b.dataset.guardar !== undefined) {
         rLeer(w, nueva); const er = w.querySelector('.rn-err');
         if (!x && !monto() && nueva.pago !== 'Falta pagar') { er.textContent = 'Escribe el monto.'; return er.scrollIntoView({ block: 'center' }); }
         if (nueva.nombre.trim().length < 2) { er.textContent = 'Escribe el nombre de quien arrienda.'; const n = w.querySelector('#rn-nom'); n.scrollIntoView({ block: 'center' }); return n.focus(); }
         er.textContent = ''; b.disabled = true; b.textContent = 'Guardando…';
         try {
-          ponerR(await post(Object.assign({ accion: 'rentas', op: x ? 'editar' : 'nueva' }, nueva, { monto: String(monto()) }))); guardarCache(); pintar(); alCambiar();
+          const bid = conBono() ? bonoN().id : ''; hechoV = { cobra: cobra(), bono: conBono() };
+          ponerR(await post(Object.assign({ accion: 'rentas', op: x ? 'editar' : 'nueva' }, nueva, { monto: String(monto()), bono: bid }))); guardarCache(); pintar(); alCambiar();
           if (x) { listo = true; return w.remove(); }
           if (R && R.nuevo && R.rentas.some(y => y.id === R.nuevo)) { listo = true; w.remove(); return firmarHoja([R.nuevo]); } // Isidora (6-12): al guardar, la hoja para que el cliente la firme
           hecho();
@@ -654,11 +678,20 @@
     }
     // --- paso 2: cómo paga ---
     const resumen = () => enCarro().map(x => (v.cant[x.id] > 1 ? v.cant[x.id] + ' × ' : '') + x.nombre).concat(opsSel().map(o => o.detalle), v.nr.map(n => 'Renta · ' + n.nombre.trim()), v.otro && num(v.om) ? [v.od || 'Otro'] : []).join(' · ');
+    // Bono a favor (Isidora 25-12): si alguien del cobro tiene bono, aparece ya marcado; si no, se puede elegir de quién es.
+    const bonoC = () => v.bono ? bonosR().find(b => b.id === v.bono) || null : null;
+    const conBonoC = () => { const b = bonoC(); return b ? Math.min(b.quedan, total()) : 0; };
     function pago(err) {
       v.paso = 'pago';
-      w.innerHTML = `<div class='rn-cart'><div class='rn-ch2'><button class='rn-back' data-volver aria-label='Volver'>‹</button><h2>${clp(total())}</h2><button class='rn-x' aria-label='Cerrar'>✕</button><p class='rn-res'>${esc(resumen())}</p></div>
-        <div class='rn-cb'><p class='rn-q' style='margin-top:6px'>¿Cómo paga?</p>
-        <div class='rn-pm'>${[['POS', 'POS', ICO.tarjeta], ['Efectivo', 'Efectivo', ICO.billete], ['Transferencia', 'Transferencia', ICO.banco]].map(([k, t, ic]) => `<button data-pg='${k}'>${ic}<span>${t}</span></button>`).join('')}</div>
+      if (!v.bonoVisto) { v.bonoVisto = true; const n = v.nr.map(x => [x.nombre, x.telefono]).concat(opsSel().map(o => [String(o.detalle || '').replace(/^Renta · /, ''), ''])).map(([a, b]) => bonoDe(a, b)).find(Boolean); v.bono = n ? n.id : ''; }
+      const b = bonoC(), usa = conBonoC(), falta = total() - usa;
+      const otros = !b && v.verBonos ? bonosR() : [];
+      w.innerHTML = `<div class='rn-cart'><div class='rn-ch2'><button class='rn-back' data-volver aria-label='Volver'>‹</button><h2>${clp(falta)}</h2><button class='rn-x' aria-label='Cerrar'>✕</button><p class='rn-res'>${esc(resumen())}${usa ? ' · ' + clp(total()) + ' − bono ' + clp(usa) : ''}</p></div>
+        <div class='rn-cb'>
+        ${b ? bonoBtn(b, true, usa, 'data-bnq') : bonosR().length ? (v.verBonos ? `<p class='rn-q' style='margin-top:6px'>¿De quién es el bono a favor?</p><div class='rn-sp'>${otros.map(x => `<button data-bnel='${esc(x.id)}'><span>${esc(x.nombre)}<small>Vence el ${esc(fechaC(x.vence))}</small></span><b>${clp(x.quedan)}</b><i>+</i></button>`).join('')}</div>` : `<button class='rn-lk' data-bnver style='display:block;margin:8px auto 0'>¿Tiene bono a favor? Úsalo aquí</button>`) : ''}
+        ${falta ? `<p class='rn-q' style='margin-top:6px'>${usa ? '¿Cómo paga lo que falta?' : '¿Cómo paga?'}</p>
+        <div class='rn-pm'>${[['POS', 'POS', ICO.tarjeta], ['Efectivo', 'Efectivo', ICO.billete], ['Transferencia', 'Transferencia', ICO.banco]].map(([k, t, ic]) => `<button data-pg='${k}'>${ic}<span>${t}</span></button>`).join('')}</div>`
+          : `<p class='rn-bonok'>Todo queda pagado con su bono a favor${b.quedan > usa ? ' (le quedan ' + clp(b.quedan - usa) + ')' : ''}.</p><button class='rn-go' data-pg='Bono' style='margin-top:12px'>Guardar</button>`}
         <p class='rn-err'>${esc(err || '')}</p></div><div class='rn-cf'></div></div>`;
     }
     function listo(medio) {
@@ -688,13 +721,17 @@
       if (b.dataset.dano !== undefined) { v.dano = !v.dano; return cuerpo(); }
       if (b.dataset.editar !== undefined) { if (lleno() && !confirm('¿Descartar este cobro? No se ha guardado.')) return; w.remove(); return editarProductos(); }
       if (b.dataset.cobrar !== undefined) return pago();
+      if (b.dataset.bnq !== undefined) { v.bono = ''; v.verBonos = false; return pago(); }
+      if (b.dataset.bnver !== undefined) { v.verBonos = true; return pago(); }
+      if (b.dataset.bnel) { v.bono = b.dataset.bnel; return pago(); }
       if (b.dataset.pg) {
+        const usa = conBonoC(), bid = usa ? v.bono : '';
         w.querySelectorAll('button').forEach(x => x.disabled = true); b.innerHTML = 'Guardando…';
-        v.totalOk = total(); v.resOk = resumen();
-        try { ponerR(await post(Object.assign({ accion: 'tienda', op: 'venta', pago: b.dataset.pg }, base()))); guardarCache(); pintar(); alCambiar();
+        v.totalOk = total() - usa || usa; v.resOk = resumen() + (usa ? ' · bono a favor ' + clp(usa) : '');
+        try { ponerR(await post(Object.assign({ accion: 'tienda', op: 'venta', pago: b.dataset.pg, bono: bid }, base()))); guardarCache(); pintar(); alCambiar();
           const nv = ((R && R.nuevas) || []).filter(id => R.rentas.some(y => y.id === id)); // rentas nuevas del cobro: cada cliente firma su hoja
           if (nv.length) { v.paso = 'listo'; w.remove(); return firmarHoja(nv); }
-          listo(pagoT(b.dataset.pg)); }
+          listo(b.dataset.pg === 'Bono' ? 'Pagado con bono a favor' : pagoT(b.dataset.pg)); }
         catch (x) { pago(x.message); }
       }
     };
@@ -1102,6 +1139,31 @@
     cierre: abrirCierre, // vista previa (?demo=caja) le pasa su propio post
     css: () => { if (!document.getElementById('rn-css')) { const s = document.createElement('style'); s.id = 'rn-css'; s.textContent = CSS; document.head.appendChild(s); } },
     vistas: marcarVistas, revisarNuevas,
+    // Vista previa del bono a favor en rentas y tienda (Isidora 25-12): ?demo=1&vista=bono. Clientes de ejemplo, no guarda nada.
+    demoBono: el => {
+      const t = new Date(Date.now() - 3 * 3600e3), f = t.toISOString().slice(0, 10), hr = t.toISOString().slice(11, 16);
+      const vence = new Date(Date.now() + 182 * 864e5).toISOString().slice(0, 10);
+      const D = { ok: true, hoy: f, admin: true, rentas: [{ id: 'R-DEMO-1', fecha: f, hora: '10:30', nombre: 'Camila Ejemplo', telefono: '+56955556666', tablas: 1, fibras: 0, trajes: 1, tiempo: 'medio', dias: 1, pago: 'Falta pagar', monto: 20000, aparte: 0, nota: '', por: 'Recepción', devuelta: false, firmada: true }],
+        ventas: [], productos: [{ id: 'P1', nombre: 'Cera', precio: 4000 }, { id: 'P2', nombre: 'Solarez Azul', precio: 17000 }, { id: 'P3', nombre: 'Surfmud 125gr', precio: 22000 }],
+        precios: { tablas: { medio: 10000, dia: 20000 }, fibras: { medio: 20000, dia: 40000 }, trajes: { medio: 10000, dia: 20000 } }, links: [], verano: [],
+        bonos: [{ id: 'BN-DEMO-A', nombre: 'Antonio Ejemplo', telefono: '+56911112222', quedan: 15000, vence }, { id: 'BN-DEMO-C', nombre: 'Camila Ejemplo', telefono: '+56955556666', quedan: 25000, vence }],
+        clientes: [{ nombre: 'Antonio Ejemplo', telefono: '+56911112222' }, { nombre: 'Camila Ejemplo', telefono: '+56955556666' }] };
+      const usar = (id, m) => { const b = D.bonos.find(x => x.id === id); if (!b || !m) return 0; const u = Math.min(b.quedan, m); b.quedan -= u; if (!b.quedan) D.bonos.splice(D.bonos.indexOf(b), 1); return u; };
+      demoPost = async b => {
+        await new Promise(r => setTimeout(r, 250));
+        if (b.accion === 'link') return { ok: true, opciones: D.rentas.filter(x => x.pago === 'Falta pagar').map(x => ({ tipo: 'renta', id: x.id, detalle: 'Renta · ' + x.nombre, sub: '1 soft · 1 traje · medio día', monto: x.monto })) };
+        const nr = r => { let m = +r.monto || 0; const u = b.bono ? usar(b.bono, m) : 0; m -= u; const x = { id: 'R-DEMO-' + Math.random().toString(36).slice(2, 7), fecha: f, hora: hr, nombre: r.nombre, telefono: r.telefono || '', tablas: r.tablas, fibras: r.fibras, trajes: r.trajes, tiempo: r.tiempo, dias: r.dias || 1, pago: u && !m ? 'Bono' : b.pago, monto: m, aparte: 0, nota: u ? 'Bono a favor ' + clp(u) : '', por: 'Isidora', devuelta: false, firmada: true }; D.rentas.unshift(x); return x.id; };
+        if (b.accion === 'rentas' && b.op === 'nueva') { nr(b); return Object.assign({}, D, { nuevo: '' }); }
+        if (b.accion === 'tienda' && b.op === 'venta') {
+          (b.nuevasRentas || []).forEach(nr);
+          (b.items || []).forEach(i => { const p = D.productos.find(x => x.id === i.id); let m = p.precio * i.cant; const u = b.bono ? usar(b.bono, m) : 0; m -= u; D.ventas.unshift({ id: 'V-' + Math.random(), fecha: f, hora: hr, detalle: (i.cant > 1 ? i.cant + ' × ' : '') + p.nombre + (u ? ' · bono a favor ' + clp(u) : ''), area: 'tienda', monto: m, pago: u && !m ? 'Bono' : b.pago, por: 'Isidora' }); });
+          (b.rentas || []).forEach(id => { const x = D.rentas.find(y => y.id === id); if (!x) return; const u = b.bono ? usar(b.bono, x.monto) : 0; x.monto -= u; x.pago = u && !x.monto ? 'Bono' : b.pago; });
+          return Object.assign({}, D, { nuevas: [] });
+        }
+        return D;
+      };
+      auth = { email: 'vista-previa' }; elR = el; elN = null; ponerR(D); StormRN.css(); pintarRentas();
+    },
     // Vista previa de responder una nota (Isidora 17-12): como Isidora, con avisos de ejemplo de la recepción.
     demoNotas: el => {
       const h = new Date(Date.now() - 3 * 3600e3), f = h.toISOString().slice(0, 10), hr = h.toISOString().slice(11, 16), ms = Date.now();
