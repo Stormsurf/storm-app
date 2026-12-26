@@ -125,6 +125,10 @@ const enIngles = r => !!r && /en ingl[eé]s/i.test(r.nota || '');
 const BRING = ['Swimsuit (to wear under the wetsuit)', 'Towel', 'Sunscreen', 'Water bottle', 'Comfortable clothes for after the lesson'];
 /** Duración de una reserva: la propia (anotadas a mano, ej. 1 hora) o la general */
 const durDe = (a, r) => Number(r && r.duracion) || a.duracion;
+/** Instructores que Isidora eligió "igual" aunque estén ocupados (Isidora 26-12: decisión interna, ej. llega al final de su otra clase).
+ *  Para ellos el bloque se inserta con OR IGNORE: si ya está tomado por otra clase, esa lo sigue teniendo y estadoAgenda igual lo ve ocupado. */
+const forzados = d => new Set(Array.isArray(d && d.forzar) ? d.forzar.map(String) : []);
+const insBloque = (db, igual) => db.prepare('INSERT' + (igual ? ' OR IGNORE' : '') + ' INTO bloques (instructor, fecha, hora, ref, hasta) VALUES (?, ?, ?, ?, ?)');
 const bloquesDe = (hora, duracion) => { const ini = Math.floor(aMin(hora) / BLOQUE) * BLOQUE, n = Math.ceil(duracion / BLOQUE); return Array.from({ length: n }, (_, k) => deMin(ini + k * BLOQUE)); };
 
 // ---------- lectura ----------
@@ -304,6 +308,10 @@ async function estadoAgenda(db, a, desde, hasta) {
   const semana = {}; sem.results.forEach(r => { (semana[r.instructor] = semana[r.instructor] || {})[r.dia] = parseLista(r.horas); });
   const excep = {}; exc.results.forEach(r => { excep[r.instructor + '|' + r.fecha + '|' + r.hora] = !!r.libre; });
   const ocupado = new Set(blo.results.map(r => r.instructor + '|' + r.fecha + '|' + r.hora));
+  // Una clase puesta "igual" encima de otra no tiene todos sus bloques (la llave única): se suman desde las clases mismas,
+  // así si se cancela la otra, ese rato sigue tomado para la web.
+  const vivas = await db.prepare("SELECT fecha, hora, duracion, instructores, pagos, nota, estado FROM reservas WHERE fecha BETWEEN ? AND ? AND estado IN ('pagada', 'revisar', 'pendiente')").bind(desde, hasta).all();
+  vivas.results.filter(r => r.estado !== 'pendiente' || aMano(r)).forEach(r => enClase(r).forEach(i => bloquesDe(r.hora, durDe(a, r)).forEach(b => ocupado.add(i + '|' + r.fecha + '|' + b))));
   const disponible = (inst, fecha, hora) => {
     const k = inst + '|' + fecha + '|';
     if ((k + hora) in excep) return excep[k + hora];
@@ -461,7 +469,8 @@ async function guardarReserva(db, a, r, hastaMs) {
   const st = [db.prepare(`INSERT INTO reservas (ref, creada, creada_ms, estado, fecha, hora, personas, menores, ninos, instructores, nombre, telefono, correo, comentario, total, pago_instructor, medio, orden_mp, nota, clave, pagos, duracion, nivel)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(r.ref, r.creada, r.creada_ms, r.estado, r.fecha, r.hora, r.personas, r.menores, r.ninos || 0, JSON.stringify(r.instructores),
       r.nombre, r.telefono, r.correo, r.comentario, r.total, r.pago_instructor, r.medio, r.orden_mp || '', r.nota || '', r.clave || (r.clave = nuevaClave()), JSON.stringify(r.pagos), Number(r.duracion) || 0, r.nivel || '')];
-  r.instructores.forEach(i => bloquesDe(r.hora, durDe(a, r)).forEach(b => st.push(db.prepare('INSERT INTO bloques (instructor, fecha, hora, ref, hasta) VALUES (?, ?, ?, ?, ?)').bind(i, r.fecha, b, r.ref, hastaMs))));
+  const fz = r.forzar || new Set();
+  r.instructores.forEach(i => bloquesDe(r.hora, durDe(a, r)).forEach(b => st.push(insBloque(db, fz.has(i)).bind(i, r.fecha, b, r.ref, hastaMs))));
   if (r.pack) st.push(db.prepare('UPDATE reservas SET pack = ? WHERE ref = ?').bind(r.pack, r.ref));
   await db.batch(st);
 }
@@ -695,7 +704,7 @@ async function estado(env, d, ctx) {
   const est = await revisarPago(env, r, ctx);
   const juntas = r.clave ? (await env.DB.prepare("SELECT fecha, hora FROM reservas WHERE clave = ? AND estado IN ('pagada', 'pendiente', 'revisar') ORDER BY fecha, hora").bind(r.clave).all()).results : [];
   return { ok: true, estado: est, fecha: r.fecha, fechaLarga: fechaLarga(r.fecha), hora: r.hora, personas: r.personas, total: r.total, nombre: r.nombre.split(' ')[0], correo: r.correo, ...(juntas.length > 1 ? { clases: juntas } : {}),
-    ficha: est === 'pagada' || est === 'revisar' ? linkFicha(r) : '', ...(r.pack && (est === 'pagada' || est === 'revisar') ? await (async () => { try { const p = (await packsLista(env.DB)).find(x => x.id === r.pack); return p ? { pack: { link: p.link, quedan: p.quedan, clases: p.clases, vence: p.vence, venceLarga: fechaLarga(p.vence), venceEN: dateLong(p.vence) } } : {}; } catch (_) { return {}; } })() : {}) };
+    ficha: est === 'pagada' || est === 'revisar' ? linkFicha(r) : '', ...(r.pack && (est === 'pagada' || est === 'revisar') ? await (async () => { try { const p = (await packsLista(env.DB)).find(x => x.id === r.pack); return p ? { pack: { gift: esGift(p), link: p.link, quedan: p.quedan, clases: p.clases, vence: p.vence, venceLarga: fechaLarga(p.vence), venceEN: dateLong(p.vence) } } : {}; } catch (_) { return {}; } })() : {}) };
 }
 
 /** Vuelta del pago de varias clases (link LK- de una reserva web): el estado del pago y cada clase. */
@@ -840,6 +849,10 @@ async function enviarCorreo(env, o) {
     } catch (x) { detalle = 'error ' + String(x.message || x).slice(0, 160); }
   }
   if (!ok && env.DB) await env.DB.prepare('INSERT INTO registro (ms, quien, que) VALUES (?, ?, ?)').bind(Date.now(), 'app', 'correo no salió: ' + o.to + ' · ' + String(o.subject).slice(0, 80) + ' · ' + detalle).run().catch(() => {});
+  // Isidora 22-12: si un correo a un cliente no sale, aviso al tiro a las administradoras (con WhatsApp listo si lo hay)
+  if (!ok && env.DB && !/@stormsurf\.cl$/i.test(String(o.to).trim())) {
+    try { const a = await ajustes(env.DB); await enviarPush(env, a.admins, '⚠️ No le llegó el correo a un cliente', String(o.subject).slice(0, 90) + ' · ' + o.to + (o.wa ? ' · Toca para mandárselo por WhatsApp' : ''), '', o.wa || ''); } catch (e) { console.error(e); }
+  }
   return ok;
 }
 // Prueba de envío (una vez por valor de PRUEBA_CORREO, desde la tarea de cada 5 min): deja el resultado en el registro.
@@ -1317,7 +1330,7 @@ async function crearPack(db, a, q, d) {
   // Comprado en la web: queda 'pendiente' hasta que llegue el pago (ahí pasa a 'activo').
   await db.prepare('INSERT INTO packs (id, creada, creada_ms, nombre, telefono, correo, personas, clases, total, medio, fecha_pago, nota, clave, menores, estado, nivel) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
     .bind(p.id, t.fecha + ' ' + t.hora, Date.now(), p.nombre, p.telefono, p.correo, p.personas, p.clases, p.total, medio, medio === 'Por pagar' ? '' : t.fecha, d.web ? 'Comprado en la web' : 'Vendido por ' + q.email, p.clave, p.menores, d.web ? 'pendiente' : 'activo', d.nivel === 'intermedio' ? 'intermedio' : '').run();
-  if (d.gift) await db.prepare('UPDATE packs SET vence = ?, nota = ? WHERE id = ?').bind(d.gift.vence, 'Gift card' + (d.gift.de ? ' de ' + d.gift.de : '') + ' · vendida por ' + q.email, p.id).run();
+  if (d.gift) await db.prepare('UPDATE packs SET vence = ?, nota = ? WHERE id = ?').bind(d.gift.vence, 'Gift card' + (d.gift.de ? ' de ' + d.gift.de : '') + (q ? ' · vendida por ' + q.email : ' · comprada en la web' + (d.gift.compra ? ' por ' + d.gift.compra : '')), p.id).run();
   if (q) await anotar(db, q, (d.gift ? 'gift card ' : 'pack ') + p.id + ' ' + p.nombre + ' ' + p.total);
   return p;
 }
@@ -1332,7 +1345,7 @@ async function packDelLink(db, id, k) {
 async function packVer(env, d) {
   const db = env.DB, p = await packDelLink(db, d.pack, d.k), hoy = ahoraChile().fecha;
   const cl = p.refs.length ? (await db.prepare("SELECT fecha, hora FROM reservas WHERE pack = ? AND estado IN ('pagada', 'revisar') ORDER BY fecha, hora").bind(p.id).all()).results : [];
-  return { ok: true, nivel: p.nivel, vence: p.vence, venceLarga: fechaLarga(p.vence), venceEN: dateLong(p.vence), vencido: p.vencido, nombre: p.nombre, telefono: p.telefono, correo: p.correo, personas: p.personas, menores: p.menores || 0, clases: p.clases, quedan: p.quedan, usadas: p.usadas,
+  return { ok: true, gift: esGift(p), codigo: esGift(p) ? p.id : '', nivel: p.nivel, vence: p.vence, venceLarga: fechaLarga(p.vence), venceEN: dateLong(p.vence), vencido: p.vencido, nombre: p.nombre, telefono: p.telefono, correo: p.correo, personas: p.personas, menores: p.menores || 0, clases: p.clases, quedan: p.quedan, usadas: p.usadas,
     proximas: cl.filter(x => x.fecha >= hoy), pasadas: cl.filter(x => x.fecha < hoy).length };
 }
 /** Llegó el pago de un pack comprado en la web: el pack queda activo (con la forma de pago real) y la 1ª clase pasa a ser "Pack" en $0. */
@@ -1342,6 +1355,13 @@ async function activarPack(db, r) {
     db.prepare("UPDATE reservas SET total = 0, medio = 'Pack' WHERE ref = ?").bind(r.ref)]);
 }
 
+/** Código de la gift card (Isidora 30-11: que se cree solo): GC- + iniciales + mes y día de hoy (GC-JA1128); si ya existe, B, C, … */
+async function codigoGift(db, nombre) {
+  const hoyF = ahoraChile().fecha, ini = nombre.normalize('NFD').replace(/[^A-Za-z ]/g, '').split(' ').filter(Boolean).map(x => x[0]).join('').toUpperCase().slice(0, 3) || 'X';
+  let codigo = 'GC-' + ini + hoyF.slice(5, 7) + hoyF.slice(8, 10);
+  for (let n = 0; await db.prepare('SELECT id FROM packs WHERE id = ?').bind(codigo).first(); n++) { if (n > 24) throw err('No se pudo crear el código.'); codigo = codigo.replace(/[A-Z]?$/, m => /\d$/.test(codigo) ? 'B' : String.fromCharCode(m.charCodeAt(0) + 1)); }
+  return codigo;
+}
 /** Vender un pack solo (sin clase), marcar que se pagó, o anularlo (sus clases quedan como estaban). */
 async function packAccion(env, q, d) {
   const db = env.DB, a = await ajustes(db);
@@ -1350,10 +1370,7 @@ async function packAccion(env, q, d) {
     const nombre = nombrePropio(d.nombre); if (nombre.length < 2) throw err('¿Para quién es la gift card?');
     const personas = Math.floor(Number(d.personas) || 0); if (!(personas >= 1 && personas <= 3)) throw err('La gift card es para 1 a 3 personas.');
     const total = Math.round(Number(String(d.total || '').replace(/\D/g, '')) || 0); if (!(total > 0)) throw err('Escribe el precio de la gift card.');
-    // Código (Isidora 30-11: que se cree solo): GC- + iniciales + mes y día de hoy (GC-JA1128); si ya existe, B, C, …
-    const hoyF = ahoraChile().fecha, ini = nombre.normalize('NFD').replace(/[^A-Za-z ]/g, '').split(' ').filter(Boolean).map(x => x[0]).join('').toUpperCase().slice(0, 3) || 'X';
-    let codigo = 'GC-' + ini + hoyF.slice(5, 7) + hoyF.slice(8, 10);
-    for (let n = 0; await db.prepare('SELECT id FROM packs WHERE id = ?').bind(codigo).first(); n++) { if (n > 24) throw err('No se pudo crear el código.'); codigo = codigo.replace(/[A-Z]?$/, m => /\d$/.test(codigo) ? 'B' : String.fromCharCode(m.charCodeAt(0) + 1)); }
+    const codigo = await codigoGift(db, nombre);
     const vence = String(d.vence || ''); if (!esFecha(vence) || vence <= ahoraChile().fecha) throw err('Elige hasta cuándo vale la gift card.');
     const de = nombrePropio(d.de || '').slice(0, 80), telefono = String(d.telefono || '').trim();
     await crearPack(db, a, q, { nombre, telefono, correo: norm(d.correo), personas, total, medio: d.medio, gift: { codigo, vence, de } });
@@ -1393,6 +1410,91 @@ async function packAccion(env, q, d) {
   return panel(env, q);
 }
 
+// ---------- Gift card en la web (Isidora 20-12: "Esta Navidad regala aventura") ----------
+// /regalo: cualquiera compra una gift card (1 clase particular para 1 a 3 personas, al precio normal) y paga con Webpay.
+// Es la misma gift card del Panel (pack de 1 clase con código GC-…): queda 'pendiente' hasta que llega el pago y ahí pasa a 'activo'
+// con su forma de pago y vale 6 meses desde ese día. Se paga con un link LK- propio (por = LINK_GIFT, no aparece en los links de la Tienda).
+// Al pagarse: correo a quien la compró con la tarjeta (/regalo/?gc=…&k=…, para descargar o compartir) y el link para agendar la clase,
+// y aviso a las administradoras. Finanzas igual que la del Panel: cobrado por adelantado hasta que se usa; cuenta el día de la clase.
+const LINK_GIFT = 'Gift card web';
+const GIFT_MESES = 6, GIFT_MAX = 3;
+const linkRegalo = p => origenApp() + '/regalo/?gc=' + encodeURIComponent(p.id) + '&k=' + encodeURIComponent(p.clave || '');
+async function regaloInfo(env) {
+  const a = await ajustes(env.DB), hoy = ahoraChile().fecha, precios = {};
+  for (let n = 1; n <= GIFT_MAX; n++) precios[n] = cotizar(a, n, 0, 0).precio;
+  return { ok: true, precios, meses: GIFT_MESES, vence: sumarMeses(hoy, GIFT_MESES), venceLarga: fechaLarga(sumarMeses(hoy, GIFT_MESES)), online: !!env.MP_TOKEN };
+}
+async function regaloComprar(env, d) {
+  const db = env.DB, a = await ajustes(db);
+  if (!env.MP_TOKEN) throw err('El pago en línea no está activo en este momento. Escríbenos por WhatsApp.');
+  const personas = Math.floor(Number(d.personas) || 0); if (!(personas >= 1 && personas <= GIFT_MAX)) throw err('Elige para cuántas personas es la clase.');
+  const para = nombrePropio(d.para).slice(0, 80), de = nombrePropio(d.de).slice(0, 80), telefono = String(d.telefono || '').trim().slice(0, 30), correo = norm(d.correo);
+  if (para.length < 2) throw err('Escribe el nombre de quien recibe la gift card.');
+  if (de.length < 2) throw err('Escribe tu nombre.');
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(correo)) throw err('Revisa tu correo: ahí te llega la gift card.');
+  if (telefono.replace(/\D/g, '').length < 8) throw err('Revisa tu teléfono.');
+  const total = cotizar(a, personas, 0, 0).precio; if (!(total > 0)) throw err('No pudimos calcular el precio. Escríbenos por WhatsApp.');
+  const t = ahoraChile(), codigo = await codigoGift(db, para);
+  await crearPack(db, a, null, { web: true, nombre: para, telefono, correo, personas, total, gift: { codigo, vence: sumarMeses(t.fecha, GIFT_MESES), de, compra: de } });
+  await linkTabla(db);
+  const ref = 'LK-' + t.fecha.slice(2).replace(/-/g, '') + '-' + nuevaClave().slice(0, 8).toUpperCase(), vuelta = origenApp() + '/regalo/?ref=' + encodeURIComponent(ref) + '&pago=';
+  const detalle = 'Gift card clase de surf · ' + personas + (personas === 1 ? ' persona' : ' personas');
+  const partes = [{ tipo: 'gift', id: codigo, detalle, cliente: detalle + ' · para ' + para, monto: total }];
+  const o = await mpOrden(env, ref, total, 'Gift card Storm · ' + detalle.replace(/^Gift card /, ''), [{ detalle }], { success_url: vuelta + 'ok', pending_url: vuelta + 'pendiente', failure_url: vuelta + 'error', auto_return: 'approved' }, correo);
+  if (!o) { await db.prepare("UPDATE packs SET estado = 'anulado' WHERE id = ? AND estado = 'pendiente'").bind(codigo).run(); throw err('No pudimos conectar con el pago. Intenta de nuevo en un momento.'); }
+  const link = origenApp() + '/pagar/?o=' + encodeURIComponent(o.id);
+  await db.prepare('INSERT INTO links (ref, creada_ms, fecha, hora, por, nombre, telefono, total, partes, orden_mp, link) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .bind(ref, Date.now(), t.fecha, t.hora, LINK_GIFT, de, telefono, total, JSON.stringify(partes), String(o.id), link).run();
+  return { ok: true, url: link, ref, total };
+}
+/** La gift card comprada en la web: por la vuelta del pago (?ref=LK-…) o por su link (?gc=…&k=…). */
+async function regaloVer(env, d, ctx) {
+  const db = env.DB; await packTabla(db); await linkTabla(db);
+  let p = null, estado = '';
+  if (/^LK-/.test(String(d.ref || ''))) {
+    let L = await db.prepare('SELECT * FROM links WHERE ref = ? AND por = ?').bind(String(d.ref), LINK_GIFT).first();
+    if (!L) throw err('No encontramos esta gift card.');
+    if (L.estado === 'pendiente') { await revisarLink(env, L, ctx); L = await db.prepare('SELECT * FROM links WHERE ref = ?').bind(L.ref).first(); }
+    const id = (partesDe(L).find(x => x.tipo === 'gift') || {}).id;
+    p = id && await db.prepare('SELECT * FROM packs WHERE id = ?').bind(id).first();
+    estado = L.estado === 'pagada' ? 'pagada' : L.estado === 'pendiente' ? 'pendiente' : 'vencida';
+  } else {
+    p = await db.prepare('SELECT * FROM packs WHERE id = ?').bind(String(d.gc || '')).first();
+    if (!p || !d.k || p.clave !== String(d.k)) throw err('Este link de gift card no es válido. Escríbenos por WhatsApp.');
+    estado = p.estado === 'activo' ? 'pagada' : p.estado === 'pendiente' ? 'pendiente' : 'vencida';
+  }
+  if (!p || !esGift(p)) throw err('No encontramos esta gift card.');
+  if (estado !== 'pagada') return { ok: true, estado };
+  const k = (await packsLista(db)).find(x => x.id === p.id) || { quedan: 1, vencido: false, vence: p.vence };
+  const de = (/^Gift card de ([^·]+)/.exec(p.nota || '') || [, ''])[1].trim();
+  return { ok: true, estado, codigo: p.id, nombre: p.nombre, de, personas: p.personas, vence: k.vence, venceLarga: fechaLarga(k.vence), usada: k.quedan <= 0, vencida: !!k.vencido, agendar: linkPack(p), ver: linkRegalo(p) };
+}
+/** Tengo una gift card (Isidora 21-12): con el código impreso en la tarjeta se agenda en /reservar, sin llamar. Devuelve su link de pack. */
+async function giftCodigo(env, d) {
+  const db = env.DB; await packTabla(db);
+  let c = String(d.codigo || '').toUpperCase().replace(/\s+/g, '').replace(/^GC(?=[A-Z])/, 'GC-');
+  if (!/^GC-/.test(c)) c = 'GC-' + c;
+  const p = /^GC-[A-Z0-9]{2,16}$/.test(c) && await db.prepare("SELECT * FROM packs WHERE id = ? AND estado = 'activo'").bind(c).first();
+  if (!p) throw err('No encontramos esa gift card. Revisa el código (empieza con GC-).');
+  const k = (await packsLista(db)).find(x => x.id === p.id);
+  if (!k) throw err('No encontramos esa gift card. Revisa el código (empieza con GC-).');
+  if (k.quedan <= 0) throw err('Esta gift card ya se usó para agendar una clase.');
+  if (k.vencido) throw err('Esta gift card venció el ' + fechaLarga(k.vence) + '.');
+  return { ok: true, pack: p.id, k: p.clave };
+}
+/** Correo a quien compró la gift card: la tarjeta para descargar o compartir y el link para agendar. */
+async function correoRegalo(env, p, L) {
+  const de = String(L.nombre || '').split(' ')[0], vence = fechaLarga(p.vence), boton = (href, txt, fondo) => '<a href="' + href + '" style="display:block;text-align:center;text-decoration:none;background:' + fondo + ';color:#fff;font-weight:700;font-size:16px;padding:14px 18px;border-radius:999px;margin:12px 0 0">' + txt + '</a>';
+  const filas = '<p style="margin:0 0 16px;font-size:16px;line-height:1.5">Hola ' + esc(de) + ', gracias por regalar una clase de surf. Esta es la gift card para <b>' + esc(p.nombre) + '</b>.</p>' +
+    filaC('Código', p.id) + filaC('Vale por', 'Clase particular para ' + p.personas + (p.personas === 1 ? ' persona' : ' personas')) + filaC('Válida hasta', vence) +
+    boton(linkRegalo(p), 'Ver y descargar la gift card', '#2C2C2B') +
+    '<p style="margin:22px 0 0;font-size:16px;line-height:1.5"><b>Para agendar la clase</b><br>Comparte este link con ' + esc(p.nombre.split(' ')[0]) + ': ahí elige el día y la hora, sin pagar nada más.</p>' + boton(linkPack(p), 'Agendar la clase', '#0f6e74');
+  const tel = String(p.telefono || L.telefono || '').replace(/\D/g, ''), wa = tel.length >= 8 ? 'https://wa.me/' + (tel.length === 9 ? '56' + tel : tel) + '?text=' + encodeURIComponent('¡Hola ' + de + '! Te escribimos de Storm Surf Academy 🌊 Gracias por comprar la gift card para ' + p.nombre + '. Aquí puedes verla y descargarla: ' + linkRegalo(p) + ' · Para agendar la clase: ' + linkPack(p) + ' · Vale hasta el ' + vence + '.') : '';
+  // copia oculta a contacto@ (Isidora 22-12: ver que al comprador le llegó su gift card)
+  return enviarCorreo(env, { to: p.correo, bcc: 'contacto@stormsurf.cl', wa, subject: 'Tu gift card Storm para ' + p.nombre + ' 🎁', html: cajaCorreo('¡Tu gift card está lista! 🎁', filas, 'La clase dura 1 hora y 30 minutos, con tabla, traje e instructor, en Playa de Matanzas. Se puede usar hasta el ' + esc(vence) + '.'),
+    body: 'Tu gift card Storm\n\nPara: ' + p.nombre + '\nCódigo: ' + p.id + '\nClase particular para ' + p.personas + (p.personas === 1 ? ' persona' : ' personas') + '\nVálida hasta: ' + vence + '\n\nVer y descargar la gift card: ' + linkRegalo(p) + '\nAgendar la clase: ' + linkPack(p) + '\n\nEquipo Storm' });
+}
+
 // ---------- Bono a favor (Isidora 19-12) ----------
 // Cuando un cliente ya pagó y al cambiar la clase sobra plata, esa plata le queda como bono para su próxima clase.
 // Nace de dos formas: 'favor' (bajaron personas en una clase pagada: lo que sobra) o 'cancelada' (se canceló una clase pagada
@@ -1413,6 +1515,15 @@ async function bonosLista(db) {
   for (let i = 0; i < refs.length; i += 50) {
     const parte = refs.slice(i, i + 50);
     (await db.prepare('SELECT ref, estado, fecha, hora FROM reservas WHERE ref IN (' + parte.map(() => '?').join(',') + ')').bind(...parte).all()).results.forEach(r => { est[r.ref] = r.estado; info[r.ref] = { fecha: r.fecha, hora: r.hora }; });
+  }
+  // Isidora (25-12): el bono también se usa en rentas (R-…) y en la tienda (V-…). Vale mientras la renta o la venta no se borre.
+  const otros = refs.filter(x => /^[RV]-/.test(x));
+  if (otros.length) {
+    for (let i = 0; i < otros.length; i += 50) {
+      const parte = otros.slice(i, i + 50), qs = parte.map(() => '?').join(',');
+      (await db.prepare("SELECT id, estado, fecha, hora, 'renta' que FROM rentas WHERE id IN (" + qs + ") UNION ALL SELECT id, estado, fecha, hora, 'tienda' que FROM ventas WHERE id IN (" + qs + ')').bind(...parte, ...parte).all()).results
+        .forEach(r => { est[r.id] = r.estado === 'activa' ? 'pagada' : 'borrada'; info[r.id] = { fecha: r.fecha, hora: r.hora, que: r.que }; });
+    }
   }
   const hoy = ahoraChile().fecha;
   return bs.map(b => {
@@ -1459,6 +1570,14 @@ async function bonoDeCancelada(db, q, r) {
   return { id, monto };
 }
 /** Usar un bono en una clase nueva: descuenta del total lo que alcance. Devuelve { total, usado }. */
+/** El bono a favor que se quiere usar (activo, con saldo y sin vencer). */
+async function bonoUsable(db, id, siQueda) {
+  const b = (await bonosLista(db)).find(x => x.id === String(id || ''));
+  if (!b) throw err('No encontramos ese bono.');
+  if (b.vencido) throw err('Ese bono venció el ' + fechaLarga(b.vence) + '.');
+  if (!(b.quedan > 0)) { if (siQueda) return null; throw err('A ese bono ya no le queda saldo.'); }
+  return b;
+}
 async function usarBono(db, id, ref, total) {
   const b = (await bonosLista(db)).find(x => x.id === String(id || ''));
   if (!b) throw err('No encontramos ese bono.');
@@ -1605,24 +1724,28 @@ async function crearRenta(env, q, d, yo) {
   if (!tablas && !fibras && !trajes) throw err('Elige tabla soft, tabla de fibra o traje.');
   const tiempo = d.tiempo === 'dia' ? 'dia' : d.tiempo === 'medio' ? 'medio' : ''; if (!tiempo) throw err('Elige medio día o día completo.');
   const dias = tiempo === 'dia' ? Math.max(1, Math.min(14, Math.floor(Number(d.dias) || 1))) : 1;
-  const pago = RENTA_PAGOS.includes(d.pago) ? d.pago : ''; if (!pago) throw err('Elige cómo pagó.');
   const hora = normHora(d.hora) || t.hora;
-  const monto = d.monto != null && d.monto !== '' ? Math.max(0, Math.round(Number(String(d.monto).replace(/\D/g, '')) || 0)) : dias * (tablas * PRECIO_RENTA.tablas[tiempo] + fibras * PRECIO_RENTA.fibras[tiempo] + trajes * PRECIO_RENTA.trajes[tiempo]);
+  let monto = d.monto != null && d.monto !== '' ? Math.max(0, Math.round(Number(String(d.monto).replace(/\D/g, '')) || 0)) : dias * (tablas * PRECIO_RENTA.tablas[tiempo] + fibras * PRECIO_RENTA.fibras[tiempo] + trajes * PRECIO_RENTA.trajes[tiempo]);
+  // Isidora (25-12): el bono a favor del cliente también paga rentas. La renta guarda solo lo que se cobra (el bono ya se contó cuando se pagó).
+  const bono = d.bono ? await bonoUsable(db, d.bono, true) : null, conBono = bono ? Math.min(bono.quedan, monto) : 0;
+  monto -= conBono;
+  const pago = bono && conBono && !monto ? 'Bono' : RENTA_PAGOS.includes(d.pago) || (bono && d.pago === 'Bono') ? d.pago : ''; if (!pago) throw err(bono ? 'Elige cómo paga lo que falta.' : 'Elige cómo pagó.');
   if (pago === 'Link de pago' && !monto) throw err('Escribe cuánto se cobra.');
   const id = nuevoId('R', t);
-  const telefono = String(d.telefono || '').trim().slice(0, 30);
+  const telefono = String(d.telefono || '').trim().slice(0, 30), nota = [String(d.nota || '').trim(), conBono ? 'Bono a favor ' + clp(conBono) : ''].filter(Boolean).join(' · ').slice(0, 300);
   await db.prepare('INSERT INTO rentas (id, creada_ms, fecha, hora, nombre, telefono, tablas, fibras, trajes, tiempo, dias, pago, nota, por, monto, pagado) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-    .bind(id, Date.now(), t.fecha, hora, nombre, telefono, tablas, fibras, trajes, tiempo, dias, pago, String(d.nota || '').trim().slice(0, 300), yo, monto, VENTA_PAGOS.includes(pago) ? t.fecha : '').run();
+    .bind(id, Date.now(), t.fecha, hora, nombre, telefono, tablas, fibras, trajes, tiempo, dias, pago, nota, yo, monto, VENTA_PAGOS.includes(pago) || pago === 'Bono' ? t.fecha : '').run();
+  if (conBono) await usarBono(db, bono.id, id, conBono);
   await guardarCliente(db, nombre, telefono, 'renta', t.fecha);
   await anotar(db, q, 'renta ' + nombre + ' ' + tablas + 'S ' + fibras + 'F ' + trajes + 'J ' + tiempo + (dias > 1 ? ' ' + dias + 'd' : ''));
   return id;
 }
 /** Rentas armadas en el carro (todavía sin guardar): se revisan todas antes de guardar ninguna. */
 const rentasCarro = d => (Array.isArray(d.nuevasRentas) ? d.nuevasRentas : []).slice(0, 10);
-async function guardarRentasCarro(env, q, d, pago, yo) {
+async function guardarRentasCarro(env, q, d, pago, yo, bono) {
   const L = rentasCarro(d); if (!L.length) return [];
   for (const r of L) { if (nombrePropio(r.nombre).length < 2) throw err('Falta el nombre en la renta nueva.'); if (!(Number(r.tablas) || Number(r.fibras) || Number(r.trajes)) || !['medio', 'dia'].includes(r.tiempo)) throw err('Revisa la renta nueva: qué se lleva y cuánto tiempo.'); }
-  const ids = []; for (const r of L) ids.push(await crearRenta(env, q, Object.assign({}, r, { pago }), yo));
+  const ids = []; for (const r of L) ids.push(await crearRenta(env, q, Object.assign({}, r, { pago, bono: bono ? bono.id : '' }), yo));
   return ids;
 }
 /** Isidora (30-11): editar una renta que está afuera: qué se lleva, tiempo y días, nombre, WhatsApp, nota, total y cómo paga.
@@ -1709,7 +1832,9 @@ async function tiendaLista(env, q) {
   const ventas = (await db.prepare("SELECT * FROM ventas WHERE estado = 'activa' AND fecha >= ? ORDER BY creada_ms DESC LIMIT 500").bind(desde).all()).results
     .map(x => ({ id: x.id, fecha: x.fecha, hora: x.hora, detalle: x.detalle, area: x.area, monto: x.monto, pago: x.pago, por: x.por }));
   const productos = (await db.prepare('SELECT * FROM productos WHERE activo = 1 ORDER BY orden, nombre').all()).results.map(x => ({ id: x.id, nombre: x.nombre, precio: x.precio }));
-  return { ventas, productos, precios: PRECIO_RENTA, admin: q.rol === 'admin', links: await linksLista(db), verano: await veranoLista(db) };
+  // Bonos a favor con saldo (Isidora 25-12): se usan también en rentas y tienda
+  const bonos = (await bonosLista(db)).filter(b => b.quedan > 0 && !b.vencido).map(b => ({ id: b.id, nombre: b.nombre, telefono: b.telefono, quedan: b.quedan, vence: b.vence }));
+  return { ventas, productos, precios: PRECIO_RENTA, admin: q.rol === 'admin', links: await linksLista(db), verano: await veranoLista(db), bonos };
 }
 /** Venta de tienda o cobro por daño, anotada al cobrar. Productos: solo administradores los cambian. */
 async function tiendaAccion(env, q, d) {
@@ -1718,7 +1843,8 @@ async function tiendaAccion(env, q, d) {
   const t = ahoraChile(), op = d.op || 'ver', num = v => Math.max(0, Math.round(Number(String(v == null ? '' : v).replace(/\D/g, '')) || 0));
   let nuevas = [], finanzas = null;
   if (op === 'venta') {
-    const pago = VENTA_PAGOS.includes(d.pago) ? d.pago : ''; if (!pago) throw err('Elige cómo pagó.');
+    const bono = d.bono ? await bonoUsable(db, d.bono) : null; // Isidora (25-12): el bono a favor del cliente también paga la tienda y las rentas
+    let pago = VENTA_PAGOS.includes(d.pago) || (bono && d.pago === 'Bono') ? d.pago : ''; if (!pago) throw err('Elige cómo pagó.');
     const prods = (await db.prepare('SELECT * FROM productos').all()).results, lineas = [];
     (Array.isArray(d.items) ? d.items : []).forEach(i => { const p = prods.find(x => x.id === String(i.id)), n = Math.min(50, Math.floor(Number(i.cant) || 0)); if (p && n > 0) lineas.push({ detalle: (n > 1 ? n + ' × ' : '') + p.nombre, monto: p.precio * n, area: 'tienda' }); });
     const otro = num(d.otroMonto); if (otro) lineas.push({ detalle: String(d.otroDetalle || '').trim().slice(0, 80) || 'Otro producto', monto: otro, area: 'tienda' });
@@ -1729,8 +1855,21 @@ async function tiendaAccion(env, q, d) {
     if (otras.some(o => o.tipo !== 'renta')) throw err('Las clases se cobran aparte, desde la clase (no junto con rentas y tienda).');
     const partes = lineas.map(l => Object.assign({ tipo: 'tienda' }, l)).concat(otras.map(o => ({ tipo: o.tipo, id: o.id, detalle: o.detalle, monto: o.monto })));
     if (!partes.length && !rentasCarro(d).length) throw err('Elige qué se cobra.');
+    if (bono) { // lo que paga el bono y lo que falta (si no falta nada, todo queda pagado con el bono)
+      const total = partes.reduce((t, p) => t + p.monto, 0) + rentasCarro(d).reduce((t, r) => t + num(r.monto), 0), falta = total - Math.min(bono.quedan, total);
+      if (!falta) pago = 'Bono'; else if (pago === 'Bono') throw err('El bono no alcanza: elige cómo paga lo que falta (' + clp(falta) + ').');
+    }
     const yo = await quienNombre(env, q.email);
-    nuevas = await guardarRentasCarro(env, q, d, pago, yo); // las rentas armadas en el carro se guardan ya pagadas con esta forma de pago
+    nuevas = await guardarRentasCarro(env, q, d, pago, yo, bono); // las rentas armadas en el carro se guardan ya pagadas con esta forma de pago
+    if (bono) { // lo que queda del bono paga lo demás del carro, en orden; cada cosa guarda solo lo que se cobró
+      let resto = ((await bonosLista(db)).find(x => x.id === bono.id) || { quedan: 0 }).quedan;
+      for (const p of partes) {
+        const usa = Math.min(resto, p.monto); if (!usa) continue;
+        if (p.tipo === 'tienda') { p.vid = nuevoId('V', t); p.detalle += ' · bono a favor ' + clp(usa); }
+        p.monto -= usa; resto -= usa; if (!p.monto) p.medio = 'Bono';
+        await usarBono(db, bono.id, p.vid || p.id, usa);
+      }
+    }
     if (otras.length) { // si estaban en un link esperando pago, ese link se anula (ya se pagó aquí)
       await linkTabla(db);
       const viejos = (await db.prepare("SELECT * FROM links WHERE estado = 'pendiente'").all()).results.filter(L => partesDe(L).some(p => p.id && ids.has(p.id)));
@@ -1923,7 +2062,7 @@ async function linkOpciones(env) {
 }
 async function linksLista(db) {
   await linkTabla(db);
-  return (await db.prepare("SELECT * FROM links WHERE por != ? AND (estado = 'pendiente' OR (estado = 'pagada' AND pagado_ms > ?)) ORDER BY creada_ms DESC LIMIT 50").bind(LINK_WEB, Date.now() - 2 * 86400000).all()).results
+  return (await db.prepare("SELECT * FROM links WHERE por NOT IN (?, ?) AND (estado = 'pendiente' OR (estado = 'pagada' AND pagado_ms > ?)) ORDER BY creada_ms DESC LIMIT 50").bind(LINK_WEB, LINK_GIFT, Date.now() - 2 * 86400000).all()).results
     .map(L => ({ ref: L.ref, fecha: L.fecha, hora: L.hora, nombre: L.nombre, telefono: L.telefono, total: L.total, estado: L.estado, medio: L.medio, link: L.link, por: L.por, partes: partesDe(L).map(p => p.detalle) }));
 }
 async function mpOrden(env, ref, total, titulo, items, vuelta, correo) {
@@ -2029,8 +2168,9 @@ async function revisarLink(env, L, ctx) {
 async function anotarPartes(env, partes, medio, por, ctx, enLinea) {
   const db = env.DB, t = ahoraChile(), st = [], packs = []; await colCobrada(db);
   for (const p of partes) {
-    if (p.tipo === 'tienda') st.push(db.prepare('INSERT INTO ventas (id, creada_ms, fecha, hora, detalle, area, monto, pago, por) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(nuevoId('V', t), Date.now(), t.fecha, t.hora, p.detalle, p.area || 'tienda', p.monto, medio, por));
-    else if (p.tipo === 'renta') st.push(db.prepare("UPDATE rentas SET pago = ?, monto = ?, pagado = ? WHERE id = ? AND pago IN ('Falta pagar', 'Link de pago')").bind(medio, p.monto, t.fecha, p.id));
+    if (p.tipo === 'tienda') st.push(db.prepare('INSERT INTO ventas (id, creada_ms, fecha, hora, detalle, area, monto, pago, por) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(p.vid || nuevoId('V', t), Date.now(), t.fecha, t.hora, p.detalle, p.area || 'tienda', p.monto, p.medio || medio, por));
+    else if (p.tipo === 'renta') st.push(db.prepare("UPDATE rentas SET pago = ?, monto = ?, pagado = ? WHERE id = ? AND pago IN ('Falta pagar', 'Link de pago')").bind(p.medio || medio, p.monto, t.fecha, p.id));
+    else if (p.tipo === 'gift') st.push(db.prepare("UPDATE packs SET estado = 'activo', medio = ?, fecha_pago = ?, vence = ? WHERE id = ? AND estado = 'pendiente'").bind(medio, t.fecha, sumarMeses(t.fecha, GIFT_MESES), p.id)); // gift card de la web: vale 6 meses desde que se paga
     else if (p.tipo === 'clase') {
       const r = await db.prepare('SELECT * FROM reservas WHERE ref = ?').bind(p.id).first(); if (!r) continue;
       if (r.estado === 'pagada' && r.medio !== 'Por pagar') { const sl = saldosDe(r); sl.forEach(x => { if (!x.medio) { x.medio = medio; x.pagado = t.fecha; } }); st.push(db.prepare('UPDATE reservas SET saldos = ? WHERE ref = ?').bind(JSON.stringify(sl), r.ref)); }
@@ -2054,6 +2194,12 @@ async function confirmarLink(env, L, medio, monto, ctx) {
   await anotarPartes(env, partes, medio, 'Link de pago', ctx, true);
   if (L.por === LINK_WEB) return 'pagada'; // cada clase ya avisó como reserva nueva
   const a = await ajustes(db);
+  if (L.por === LINK_GIFT) { // gift card de la web: correo con la tarjeta a quien la compró y aviso a las administradoras
+    const id = (partes.find(x => x.tipo === 'gift') || {}).id, p = id && await db.prepare('SELECT * FROM packs WHERE id = ?').bind(id).first();
+    if (p) { await guardarCliente(db, p.nombre, '', 'gift card', t.fecha).catch(e => console.error(e)); tarea(ctx, correoRegalo(env, p, L)); }
+    tarea(ctx, enviarPush(env, a.admins, 'Compraron una gift card 🎁 ' + clp(L.total), (p ? 'Para ' + p.nombre + ' · ' : '') + 'de ' + L.nombre + ' · ' + medio, '', PANEL));
+    return 'pagada';
+  }
   tarea(ctx, enviarPush(env, a.admins, 'Pagaron un link 💳 ' + clp(L.total), (L.nombre ? L.nombre + ' · ' : '') + partes.map(p => p.detalle).join(', ').slice(0, 160)));
   return 'pagada';
 }
@@ -2158,6 +2304,50 @@ async function tuuControl(env, mes) {
     if (r && r.dt === x.dt && r.de === x.de) revisados.push(Object.assign(x, { revisado: r }));
     else malos.push(Object.assign(x, { maquina: det[x.fecha] || [], anotado: (p[x.fecha] || {}).pos || [] })); });
   return { desde: PANEL_DESDE, dias, malos, revisados };
+}
+/** Isidora (19-12): "me falta ver qué se vende cada día". Lo vendido cada día del mes, por tipo (clases, packs, rentas, tienda, academias)
+ *  y por forma de pago (online, POS, efectivo, transferencia). Lo de la recepción y los links sale de lo anotado en el Panel;
+ *  lo pagado online de las academias (Anual, Adultos, Verano) sale de sus boletas Webpay y de los comprobantes de transferencia.
+ *  Cuenta el día en que entró la plata (no el día de la clase). No cuenta lo que falta pagar. */
+const VD_GRUPO = m => m === 'POS' ? 'pos' : m === 'Efectivo' ? 'efectivo' : m === 'Transferencia' || m === 'Factura' ? 'transferencia' : /^(Webpay|Mercado Pago|Flow)/.test(String(m || '')) ? 'online' : '';
+const VD_ACAD = ref => /^AA-/.test(ref) ? 'anual' : /^AD-/.test(ref) ? 'adultos' : /^AV-/.test(ref) ? 'verano' : '';
+async function ventasDias(env, mes) {
+  const db = env.DB, hoy = ahoraChile().fecha, desde = mes + '-01', hasta = mes + '-31' < hoy ? mes + '-31' : hoy, dias = {};
+  if (!COBROS_TABLAS_OK) { await Promise.all([rnTablas(db), packTabla(db), colCobrada(db), veranoTabla(db), bonoTabla(db)]); COBROS_TABLAS_OK = true; }
+  const add = (f, tipo, medio, monto, que, hora) => { const g = VD_GRUPO(medio); monto = Math.round(Number(monto) || 0); if (!g || !monto || !f || f < desde || f > hasta || f < PANEL_DESDE) return;
+    const x = dias[f] = dias[f] || { fecha: f, total: 0, tipos: {}, medios: {}, lista: [], verano: 0, veranoLista: [] };
+    // Isidora (19-12): el Verano es un fondo aparte (como en Mi año): no suma en las ventas del día ni del mes, se muestra al lado.
+    if (tipo === 'verano') { x.verano += monto; x.veranoLista.push({ tipo, medio: g, monto, que: String(que || '').trim(), hora: hora || '' }); return; }
+    x.total += monto; x.tipos[tipo] = (x.tipos[tipo] || 0) + monto; x.medios[g] = (x.medios[g] || 0) + monto; x.lista.push({ tipo, medio: g, monto, que: String(que || '').trim(), hora: hora || '' }); };
+  const lejos = sumarDias(desde, -120); // una diferencia de clase se puede cobrar meses después de anotada la clase
+  const vacio = { results: [] }, q1 = (sql, ...b) => db.prepare(sql).bind(...b).all().catch(() => vacio);
+  const [res, pks, ren, ven, ver, bol, com] = (await Promise.all([
+    q1("SELECT ref, nombre, fecha, creada, cobrada, total, medio, saldos FROM reservas WHERE estado = 'pagada' AND " + CLASE_FP + " >= ?", lejos),
+    q1("SELECT id, fecha_pago, total, medio, nombre FROM packs WHERE estado = 'activo' AND fecha_pago >= ? AND fecha_pago <= ?", desde, hasta),
+    q1("SELECT " + RENTA_FP + " fp, fecha, hora, monto, pago, nombre FROM rentas WHERE estado = 'activa' AND " + RENTA_FP + " >= ? AND " + RENTA_FP + " <= ?", desde, hasta),
+    q1("SELECT fecha, hora, monto, pago, detalle, area FROM ventas WHERE estado = 'activa' AND fecha >= ? AND fecha <= ?", desde, hasta),
+    q1("SELECT fecha, hora, monto, pago, detalle FROM verano_cobros WHERE estado = 'activa' AND fecha >= ? AND fecha <= ?", desde, hasta),
+    q1("SELECT ref, monto, fecha, info, creada_ms FROM boletas WHERE fecha >= ? AND fecha <= ?", desde, hasta),
+    q1("SELECT ref, monto, creada_ms FROM comprobantes WHERE creada_ms >= ?", diaUTC(desde) - 86400000)
+  ])).map(x => x.results || []);
+  res.forEach(r => { const sl = saldosDe(r), cl = 'Clase ' + (r.nombre || '') + ' (' + String(r.fecha || '').slice(8) + '/' + String(r.fecha || '').slice(5, 7) + ')';
+    add(diaCobro(r), 'clases', r.medio, (r.total || 0) - sl.reduce((t, x) => t + (x.monto || 0), 0), cl, diaCobro(r) === String(r.creada || '').slice(0, 10) ? String(r.creada || '').slice(11, 16) : '');
+    sl.forEach(x => add(x.pagado, 'clases', x.medio, x.monto, cl + ' · diferencia')); });
+  pks.forEach(k => add(k.fecha_pago, 'clases', k.medio, k.total, (esGift(k) ? 'Gift card ' : 'Pack ') + (k.nombre || '')));
+  (await bonosPartes(db).catch(() => [])).forEach(p => add(p.fecha, 'clases', p.medio, p.monto, p.que));
+  ren.forEach(x => add(x.fp, 'rentas', x.pago, x.monto, 'Renta ' + (x.nombre || ''), x.fp === x.fecha ? x.hora : ''));
+  ven.forEach(x => add(x.fecha, x.area === 'renta' ? 'rentas' : x.area === 'anual' ? 'anual' : 'tienda', x.pago, x.monto, x.detalle || 'Tienda', x.hora));
+  ver.forEach(x => add(x.fecha, 'verano', x.pago, x.monto, x.detalle || 'Academia de Verano', x.hora));
+  bol.forEach(b => { const t = VD_ACAD(b.ref); if (!t) return; let i = {}; try { i = JSON.parse(b.info || '{}') || {}; } catch (_) {}
+    add(b.fecha, t, 'Webpay', b.monto, ({ anual: 'Academia Anual', adultos: 'Academia Adultos', verano: 'Academia de Verano' })[t] + (i.nombre ? ' · ' + i.nombre : ''), b.creada_ms ? ahoraChile(b.creada_ms).hora : ''); });
+  const visto = new Set(); // un comprobante subido dos veces para el mismo pago cuenta una vez
+  com.sort((a, b) => b.creada_ms - a.creada_ms).forEach(c => { const t = VD_ACAD(c.ref); if (!t || visto.has(c.ref)) return; visto.add(c.ref); const a = ahoraChile(c.creada_ms);
+    add(a.fecha, t, 'Transferencia', c.monto, ({ anual: 'Academia Anual', adultos: 'Academia Adultos', verano: 'Academia de Verano' })[t] + ' · comprobante', a.hora); });
+  const lista = Object.values(dias).sort((a, b) => a.fecha < b.fecha ? 1 : -1);
+  const orden = (a, b) => (b.hora || '').localeCompare(a.hora || '') || b.monto - a.monto;
+  lista.forEach(x => { x.lista.sort(orden); x.veranoLista.sort(orden); });
+  const sumar = k => lista.reduce((o, x) => { Object.keys(x[k]).forEach(t => o[t] = (o[t] || 0) + x[k][t]); return o; }, {});
+  return { mes, hoy, desde: PANEL_DESDE, total: lista.reduce((t, x) => t + x.total, 0), verano: lista.reduce((t, x) => t + x.verano, 0), tipos: sumar('tipos'), medios: sumar('medios'), dias: lista };
 }
 async function revisadosTabla(db) { await db.prepare("CREATE TABLE IF NOT EXISTS cuadres (fecha TEXT PRIMARY KEY, dt INTEGER NOT NULL DEFAULT 0, de INTEGER NOT NULL DEFAULT 0, nota TEXT NOT NULL DEFAULT '', por TEXT NOT NULL DEFAULT '', ms INTEGER NOT NULL DEFAULT 0)").run(); }
 async function revisadosDe(db, desde, hasta) {
@@ -2426,14 +2616,16 @@ async function editar(env, q, d, ctx) {
   const lista = (await instructores(db)).map(i => i.nombre);
   if (ins.some(i => !lista.includes(i))) throw err('Ese instructor no está en la Escuela.');
   const fijo = r.estado === 'pagada' || r.estado === 'revisar' ? 0 : Date.now() + a.retencionMin * 60000;
-  const st = [db.prepare('DELETE FROM bloques WHERE ref = ?').bind(r.ref)];
-  ins.forEach(i => bloquesDe(hora, durDe(a, r)).forEach(b => st.push(db.prepare('INSERT INTO bloques (instructor, fecha, hora, ref, hasta) VALUES (?, ?, ?, ?, ?)').bind(i, fecha, b, r.ref, fijo))));
+  const st = [db.prepare('DELETE FROM bloques WHERE ref = ?').bind(r.ref)], fz = forzados(d);
+  // quien ya estaba en la clase a esa misma hora la conserva (pudo quedar puesto "igual" encima de otra)
+  if (fecha === r.fecha && hora === r.hora) enClase(r).forEach(i => fz.add(i));
+  ins.forEach(i => bloquesDe(hora, durDe(a, r)).forEach(b => st.push(insBloque(db, fz.has(i)).bind(i, fecha, b, r.ref, fijo))));
   const estadoNuevo = r.estado === 'revisar' && /instructor/.test(r.nota) ? 'pagada' : r.estado;
   let viejo = null; try { viejo = JSON.parse(r.pagos || 'null'); } catch (_) {}
   const pagos = repartirPago(a, await tarifas(db), r.personas, r.menores, r.ninos || 0, ins, manualDe(viejo), r.nivel);
   const ay = Object.assign({}, (viejo || {})._ayudantes || {}); ins.forEach(i => delete ay[i]); // si el ayudante pasa a instructor, queda solo como instructor
   if (Object.keys(ay).length) pagos._ayudantes = ay;
-  Object.keys(ay).forEach(i => bloquesDe(hora, durDe(a, r)).forEach(b => st.push(db.prepare('INSERT INTO bloques (instructor, fecha, hora, ref, hasta) VALUES (?, ?, ?, ?, ?)').bind(i, fecha, b, r.ref, fijo))));
+  Object.keys(ay).forEach(i => bloquesDe(hora, durDe(a, r)).forEach(b => st.push(insBloque(db, fz.has(i)).bind(i, fecha, b, r.ref, fijo))));
   st.push(db.prepare('UPDATE reservas SET fecha = ?, hora = ?, instructores = ?, estado = ?, pagos = ?, pago_instructor = ?, recordatorio = CASE WHEN fecha = ? THEN recordatorio ELSE 0 END WHERE ref = ?').bind(fecha, hora, JSON.stringify(ins), estadoNuevo, JSON.stringify(pagos), sumaPagos(pagos), fecha, r.ref));
   try { await db.batch(st); }
   catch (x) { if (/UNIQUE|constraint/i.test(String(x.message))) throw err(Object.keys(ay).length ? 'Ese instructor o el ayudante ya tiene otra clase a esa hora.' : 'Ese instructor ya tiene otra clase a esa hora.'); throw x; }
@@ -2497,7 +2689,9 @@ async function datos(env, q, d) {
   if (dur !== (Number(r.duracion) || 0)) {
     const fijo = pagaAhora || r.estado === 'pagada' || r.estado === 'revisar' || aMano(r) ? 0 : Date.now() + a.retencionMin * 60000;
     st.push(db.prepare('DELETE FROM bloques WHERE ref = ?').bind(r.ref));
-    enClase(r).forEach(i => bloquesDe(r.hora, dur || a.duracion).forEach(b => st.push(db.prepare('INSERT INTO bloques (instructor, fecha, hora, ref, hasta) VALUES (?, ?, ?, ?, ?)').bind(i, r.fecha, b, r.ref, fijo))));
+    // el rato que ya era de la clase se mantiene aunque se haya puesto "igual" encima de otra; solo lo nuevo se revisa
+    const yaEra = new Set(bloquesDe(r.hora, durDe(a, r)));
+    enClase(r).forEach(i => bloquesDe(r.hora, dur || a.duracion).forEach(b => st.push(insBloque(db, yaEra.has(b)).bind(i, r.fecha, b, r.ref, fijo))));
   }
   st.push(db.prepare('UPDATE reservas SET nombre = ?, telefono = ?, correo = ?, comentario = ?, personas = ?, menores = ?, total = ?, medio = ?, duracion = ?, pagos = ?, pago_instructor = ?, fichas_papel = ?, saldos = ? WHERE ref = ?')
     .bind(nombre, d.telefono != null ? String(d.telefono).trim() : r.telefono, d.correo != null ? norm(d.correo) : r.correo, d.comentario != null ? String(d.comentario).trim().slice(0, 500) : r.comentario,
@@ -2534,7 +2728,7 @@ async function ayudante(env, q, d, ctx) {
     const pago = q.rol === 'admin' && d.pago != null && String(d.pago).trim() !== '' ? Math.round(Number(String(d.pago).replace(/\D/g, '')) || 0) : PAGO_AYUDANTE;
     ay[nombre] = pago;
     const b0 = await db.prepare('SELECT hasta FROM bloques WHERE ref = ? LIMIT 1').bind(r.ref).first();
-    bloquesDe(r.hora, durDe(a, r)).forEach(b => st.push(db.prepare('INSERT INTO bloques (instructor, fecha, hora, ref, hasta) VALUES (?, ?, ?, ?, ?)').bind(nombre, r.fecha, b, r.ref, b0 ? b0.hasta : 0)));
+    bloquesDe(r.hora, durDe(a, r)).forEach(b => st.push(insBloque(db, forzados(d).has(nombre)).bind(nombre, r.fecha, b, r.ref, b0 ? b0.hasta : 0)));
   }
   if (Object.keys(ay).length) p._ayudantes = ay; else delete p._ayudantes;
   st.push(db.prepare('UPDATE reservas SET pagos = ?, pago_instructor = ? WHERE ref = ?').bind(JSON.stringify(p), sumaPagos(p), r.ref));
@@ -2645,6 +2839,7 @@ async function manual(env, q, d, ctx) {
   const t = ahoraChile();
   const r = { ref: nuevaRef(), creada: t.fecha + ' ' + t.hora, creada_ms: Date.now(), estado: conLink ? 'pendiente' : 'pagada', fecha, hora, personas, menores, ninos, instructores: ins, nombre,
     telefono: String(d.telefono || '').trim(), correo: norm(d.correo), comentario: String(d.comentario || '').trim().slice(0, 500), total, pagoManual, medio, duracion, nota: 'Agregada a mano por ' + q.email };
+  r.forzar = new Set([...forzados(d)].filter(i => elegidos.includes(i)));
   if (pack) {
     if (pack.nuevo) pack = await crearPack(db, a, q, { nombre, telefono: r.telefono, correo: r.correo, personas, total, medio });
     r.pack = pack.id; Object.assign(r, clasePack(pack));
@@ -3246,6 +3441,10 @@ export async function onRequest(context) {
     if (acc === 'disponibilidad') return json(await disponibilidad(env.DB, d));
     if (acc === 'reservar') return json(Array.isArray(d.turnos) && d.turnos.length > 1 ? await reservarVarias(env, d, context) : await reservar(env, d, context));
     if (acc === 'pack-ver') return json(await packVer(env, d));
+    if (acc === 'regalo-info') return json(await regaloInfo(env));
+    if (acc === 'regalo') return json(await regaloComprar(env, d));
+    if (acc === 'gift-codigo') return json(await giftCodigo(env, d));
+    if (acc === 'regalo-ver') return json(await regaloVer(env, d, context));
     if (acc === 'estado') return json(await estado(env, d, context));
     if (acc === 'ficha') return json(await fichaVer(env, d));
     if (acc === 'ficha-guardar') return json(await fichasGuardar(env, d, request, [{ n: d.n, datos: d.datos, firma: d.firma }]));
@@ -3273,6 +3472,7 @@ export async function onRequest(context) {
     if (acc === 'link') return json(await linkAccion(env, q, d, context));
     if (acc === 'cierre') return json(await cierreAccion(env, q, d));
     if (acc === 'verano') return json(await veranoAccion(env, q, d));
+    if (acc === 'ventas-dias') { if (q.rol !== 'admin') throw err('Solo administradores.'); return json(Object.assign({ ok: true }, await ventasDias(env, /^\d{4}-\d{2}$/.test(String(d.mes || '')) ? d.mes : ahoraChile().fecha.slice(0, 7)))); }
     if (acc === 'tuu-control') { if (q.rol !== 'admin') throw err('Solo administradores.'); return json(Object.assign({ ok: true }, await tuuControl(env, /^\d{4}-\d{2}$/.test(String(d.mes || '')) ? d.mes : ahoraChile().fecha.slice(0, 7)))); }
     if (acc === 'notas') return json(await notasAccion(env, q, d, context));
     if (acc === 'checklist') return json(await checklistAccion(env, q, d));

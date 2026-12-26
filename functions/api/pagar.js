@@ -236,7 +236,9 @@ async function ordenDe(env, id, sig) {
   const o = 'https://app.stormsurf.cl';
   return { id, external_reference: L.ref, status: L.estado === 'pagada' ? 'processed' : 'created', total_amount: String(L.total), description: 'Storm' + (L.nombre ? ' · ' + L.nombre : ''),
     items: [{ title: ps.map(x => x.tipo === 'clase' ? 'Clase de surf' : x.tipo === 'renta' ? 'Renta' : x.detalle).join(' + ').slice(0, 120) || 'Pago Storm', quantity: 1, unit_price: String(L.total) }],
-    config: { online: L.por === 'Reserva web' ? { success_url: o + '/reservar/?ref=' + encodeURIComponent(L.ref) + '&pago=ok', failure_url: o + '/reservar/?ref=' + encodeURIComponent(L.ref) + '&pago=error' } : { success_url: o + '/pagar/?listo=link', failure_url: o + '/pagar/?listo=error' } } };
+    config: { online: L.por === 'Reserva web' ? { success_url: o + '/reservar/?ref=' + encodeURIComponent(L.ref) + '&pago=ok', failure_url: o + '/reservar/?ref=' + encodeURIComponent(L.ref) + '&pago=error' }
+      : L.por === 'Gift card web' ? { success_url: o + '/regalo/?ref=' + encodeURIComponent(L.ref) + '&pago=ok', failure_url: o + '/regalo/?ref=' + encodeURIComponent(L.ref) + '&pago=error' } // gift card comprada en /regalo
+      : { success_url: o + '/pagar/?listo=link', failure_url: o + '/pagar/?listo=error' } } };
 }
 /** Verano (Isidora 3-12): la inscripción ya no crea una orden en Mercado Pago (se quedaba pegada en "Preparando pago").
  *  /pagar/?o=AV-... lee el monto y el estado en la planilla Verano (accion 'orden') y se paga con Webpay o Transferencia. */
