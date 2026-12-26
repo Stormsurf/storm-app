@@ -796,7 +796,7 @@
       const c = cacheLeer('finanzas@' + mes), antes = FIN;
       if(c){ FIN = c; fMes = c.mes; try{ pintarFinanzas(); }catch(x){ console.warn('mes guardado', x); FIN = antes; fMes = antes.mes; } }
       if(FIN.mes !== mes){
-        pane.innerHTML = `<div class='pn-gm'>${(FIN.meses || []).map(m => `<button class='pn-gbtn${m===mes?' on':''}' data-fmes='${esc(m)}'>${esc(mesCorto(m))}</button>`).join('')}</div><p class='pn-sub' style='margin:4px 2px 10px'>Cargando ${esc(cap(mes))}… con poca señal puede tardar un poco.</p>${SK(1)}${SK(1)}`;
+        pane.innerHTML = `<div class='pn-gm'>${(FIN.meses || []).map(m => `<button class='pn-gbtn${m===mes?' on':''}' data-fmes='${esc(m)}'>${esc(mesCorto(m))}</button>`).join('')}</div><p class='pn-sub' style='margin:4px 2px 10px'>Cargando ${esc(mes)}… con poca señal puede tardar un poco.</p>${SK(1)}${SK(1)}`;
         pane.querySelectorAll('[data-fmes]').forEach(b => b.onclick = () => cargarFinanzas(b.dataset.fmes));
       }
     }
