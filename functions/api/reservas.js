@@ -125,6 +125,10 @@ const enIngles = r => !!r && /en ingl[eé]s/i.test(r.nota || '');
 const BRING = ['Swimsuit (to wear under the wetsuit)', 'Towel', 'Sunscreen', 'Water bottle', 'Comfortable clothes for after the lesson'];
 /** Duración de una reserva: la propia (anotadas a mano, ej. 1 hora) o la general */
 const durDe = (a, r) => Number(r && r.duracion) || a.duracion;
+/** Instructores que Isidora eligió "igual" aunque estén ocupados (Isidora 26-12: decisión interna, ej. llega al final de su otra clase).
+ *  Para ellos el bloque se inserta con OR IGNORE: si ya está tomado por otra clase, esa lo sigue teniendo y estadoAgenda igual lo ve ocupado. */
+const forzados = d => new Set(Array.isArray(d && d.forzar) ? d.forzar.map(String) : []);
+const insBloque = (db, igual) => db.prepare('INSERT' + (igual ? ' OR IGNORE' : '') + ' INTO bloques (instructor, fecha, hora, ref, hasta) VALUES (?, ?, ?, ?, ?)');
 const bloquesDe = (hora, duracion) => { const ini = Math.floor(aMin(hora) / BLOQUE) * BLOQUE, n = Math.ceil(duracion / BLOQUE); return Array.from({ length: n }, (_, k) => deMin(ini + k * BLOQUE)); };
 
 // ---------- lectura ----------
@@ -304,6 +308,10 @@ async function estadoAgenda(db, a, desde, hasta) {
   const semana = {}; sem.results.forEach(r => { (semana[r.instructor] = semana[r.instructor] || {})[r.dia] = parseLista(r.horas); });
   const excep = {}; exc.results.forEach(r => { excep[r.instructor + '|' + r.fecha + '|' + r.hora] = !!r.libre; });
   const ocupado = new Set(blo.results.map(r => r.instructor + '|' + r.fecha + '|' + r.hora));
+  // Una clase puesta "igual" encima de otra no tiene todos sus bloques (la llave única): se suman desde las clases mismas,
+  // así si se cancela la otra, ese rato sigue tomado para la web.
+  const vivas = await db.prepare("SELECT fecha, hora, duracion, instructores, pagos, nota, estado FROM reservas WHERE fecha BETWEEN ? AND ? AND estado IN ('pagada', 'revisar', 'pendiente')").bind(desde, hasta).all();
+  vivas.results.filter(r => r.estado !== 'pendiente' || aMano(r)).forEach(r => enClase(r).forEach(i => bloquesDe(r.hora, durDe(a, r)).forEach(b => ocupado.add(i + '|' + r.fecha + '|' + b))));
   const disponible = (inst, fecha, hora) => {
     const k = inst + '|' + fecha + '|';
     if ((k + hora) in excep) return excep[k + hora];
@@ -461,7 +469,8 @@ async function guardarReserva(db, a, r, hastaMs) {
   const st = [db.prepare(`INSERT INTO reservas (ref, creada, creada_ms, estado, fecha, hora, personas, menores, ninos, instructores, nombre, telefono, correo, comentario, total, pago_instructor, medio, orden_mp, nota, clave, pagos, duracion, nivel)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(r.ref, r.creada, r.creada_ms, r.estado, r.fecha, r.hora, r.personas, r.menores, r.ninos || 0, JSON.stringify(r.instructores),
       r.nombre, r.telefono, r.correo, r.comentario, r.total, r.pago_instructor, r.medio, r.orden_mp || '', r.nota || '', r.clave || (r.clave = nuevaClave()), JSON.stringify(r.pagos), Number(r.duracion) || 0, r.nivel || '')];
-  r.instructores.forEach(i => bloquesDe(r.hora, durDe(a, r)).forEach(b => st.push(db.prepare('INSERT INTO bloques (instructor, fecha, hora, ref, hasta) VALUES (?, ?, ?, ?, ?)').bind(i, r.fecha, b, r.ref, hastaMs))));
+  const fz = r.forzar || new Set();
+  r.instructores.forEach(i => bloquesDe(r.hora, durDe(a, r)).forEach(b => st.push(insBloque(db, fz.has(i)).bind(i, r.fecha, b, r.ref, hastaMs))));
   if (r.pack) st.push(db.prepare('UPDATE reservas SET pack = ? WHERE ref = ?').bind(r.pack, r.ref));
   await db.batch(st);
 }
@@ -2607,14 +2616,16 @@ async function editar(env, q, d, ctx) {
   const lista = (await instructores(db)).map(i => i.nombre);
   if (ins.some(i => !lista.includes(i))) throw err('Ese instructor no está en la Escuela.');
   const fijo = r.estado === 'pagada' || r.estado === 'revisar' ? 0 : Date.now() + a.retencionMin * 60000;
-  const st = [db.prepare('DELETE FROM bloques WHERE ref = ?').bind(r.ref)];
-  ins.forEach(i => bloquesDe(hora, durDe(a, r)).forEach(b => st.push(db.prepare('INSERT INTO bloques (instructor, fecha, hora, ref, hasta) VALUES (?, ?, ?, ?, ?)').bind(i, fecha, b, r.ref, fijo))));
+  const st = [db.prepare('DELETE FROM bloques WHERE ref = ?').bind(r.ref)], fz = forzados(d);
+  // quien ya estaba en la clase a esa misma hora la conserva (pudo quedar puesto "igual" encima de otra)
+  if (fecha === r.fecha && hora === r.hora) enClase(r).forEach(i => fz.add(i));
+  ins.forEach(i => bloquesDe(hora, durDe(a, r)).forEach(b => st.push(insBloque(db, fz.has(i)).bind(i, fecha, b, r.ref, fijo))));
   const estadoNuevo = r.estado === 'revisar' && /instructor/.test(r.nota) ? 'pagada' : r.estado;
   let viejo = null; try { viejo = JSON.parse(r.pagos || 'null'); } catch (_) {}
   const pagos = repartirPago(a, await tarifas(db), r.personas, r.menores, r.ninos || 0, ins, manualDe(viejo), r.nivel);
   const ay = Object.assign({}, (viejo || {})._ayudantes || {}); ins.forEach(i => delete ay[i]); // si el ayudante pasa a instructor, queda solo como instructor
   if (Object.keys(ay).length) pagos._ayudantes = ay;
-  Object.keys(ay).forEach(i => bloquesDe(hora, durDe(a, r)).forEach(b => st.push(db.prepare('INSERT INTO bloques (instructor, fecha, hora, ref, hasta) VALUES (?, ?, ?, ?, ?)').bind(i, fecha, b, r.ref, fijo))));
+  Object.keys(ay).forEach(i => bloquesDe(hora, durDe(a, r)).forEach(b => st.push(insBloque(db, fz.has(i)).bind(i, fecha, b, r.ref, fijo))));
   st.push(db.prepare('UPDATE reservas SET fecha = ?, hora = ?, instructores = ?, estado = ?, pagos = ?, pago_instructor = ?, recordatorio = CASE WHEN fecha = ? THEN recordatorio ELSE 0 END WHERE ref = ?').bind(fecha, hora, JSON.stringify(ins), estadoNuevo, JSON.stringify(pagos), sumaPagos(pagos), fecha, r.ref));
   try { await db.batch(st); }
   catch (x) { if (/UNIQUE|constraint/i.test(String(x.message))) throw err(Object.keys(ay).length ? 'Ese instructor o el ayudante ya tiene otra clase a esa hora.' : 'Ese instructor ya tiene otra clase a esa hora.'); throw x; }
@@ -2678,7 +2689,9 @@ async function datos(env, q, d) {
   if (dur !== (Number(r.duracion) || 0)) {
     const fijo = pagaAhora || r.estado === 'pagada' || r.estado === 'revisar' || aMano(r) ? 0 : Date.now() + a.retencionMin * 60000;
     st.push(db.prepare('DELETE FROM bloques WHERE ref = ?').bind(r.ref));
-    enClase(r).forEach(i => bloquesDe(r.hora, dur || a.duracion).forEach(b => st.push(db.prepare('INSERT INTO bloques (instructor, fecha, hora, ref, hasta) VALUES (?, ?, ?, ?, ?)').bind(i, r.fecha, b, r.ref, fijo))));
+    // el rato que ya era de la clase se mantiene aunque se haya puesto "igual" encima de otra; solo lo nuevo se revisa
+    const yaEra = new Set(bloquesDe(r.hora, durDe(a, r)));
+    enClase(r).forEach(i => bloquesDe(r.hora, dur || a.duracion).forEach(b => st.push(insBloque(db, yaEra.has(b)).bind(i, r.fecha, b, r.ref, fijo))));
   }
   st.push(db.prepare('UPDATE reservas SET nombre = ?, telefono = ?, correo = ?, comentario = ?, personas = ?, menores = ?, total = ?, medio = ?, duracion = ?, pagos = ?, pago_instructor = ?, fichas_papel = ?, saldos = ? WHERE ref = ?')
     .bind(nombre, d.telefono != null ? String(d.telefono).trim() : r.telefono, d.correo != null ? norm(d.correo) : r.correo, d.comentario != null ? String(d.comentario).trim().slice(0, 500) : r.comentario,
@@ -2715,7 +2728,7 @@ async function ayudante(env, q, d, ctx) {
     const pago = q.rol === 'admin' && d.pago != null && String(d.pago).trim() !== '' ? Math.round(Number(String(d.pago).replace(/\D/g, '')) || 0) : PAGO_AYUDANTE;
     ay[nombre] = pago;
     const b0 = await db.prepare('SELECT hasta FROM bloques WHERE ref = ? LIMIT 1').bind(r.ref).first();
-    bloquesDe(r.hora, durDe(a, r)).forEach(b => st.push(db.prepare('INSERT INTO bloques (instructor, fecha, hora, ref, hasta) VALUES (?, ?, ?, ?, ?)').bind(nombre, r.fecha, b, r.ref, b0 ? b0.hasta : 0)));
+    bloquesDe(r.hora, durDe(a, r)).forEach(b => st.push(insBloque(db, forzados(d).has(nombre)).bind(nombre, r.fecha, b, r.ref, b0 ? b0.hasta : 0)));
   }
   if (Object.keys(ay).length) p._ayudantes = ay; else delete p._ayudantes;
   st.push(db.prepare('UPDATE reservas SET pagos = ?, pago_instructor = ? WHERE ref = ?').bind(JSON.stringify(p), sumaPagos(p), r.ref));
@@ -2826,6 +2839,7 @@ async function manual(env, q, d, ctx) {
   const t = ahoraChile();
   const r = { ref: nuevaRef(), creada: t.fecha + ' ' + t.hora, creada_ms: Date.now(), estado: conLink ? 'pendiente' : 'pagada', fecha, hora, personas, menores, ninos, instructores: ins, nombre,
     telefono: String(d.telefono || '').trim(), correo: norm(d.correo), comentario: String(d.comentario || '').trim().slice(0, 500), total, pagoManual, medio, duracion, nota: 'Agregada a mano por ' + q.email };
+  r.forzar = new Set([...forzados(d)].filter(i => elegidos.includes(i)));
   if (pack) {
     if (pack.nuevo) pack = await crearPack(db, a, q, { nombre, telefono: r.telefono, correo: r.correo, personas, total, medio });
     r.pack = pack.id; Object.assign(r, clasePack(pack));
