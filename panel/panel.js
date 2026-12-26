@@ -790,11 +790,22 @@
     const pane = app.querySelector("[data-pane='finanzas']"); if(!pane) return;
     // Isidora (30-11): Plata se quedaba cargando. Si la copia guardada en el teléfono no se puede mostrar, se descarta y se sigue cargando.
     if(!FIN && !mes){ FIN = cacheLeer('finanzas'); if(FIN){ fMes = FIN.mes; try{ pintarFinanzas(); }catch(x){ console.warn('finanzas guardadas', x); FIN = null; fMes = ''; } } }
-    if(!FIN || (mes && mes !== FIN.mes)) pane.innerHTML = `${SK(1)}${SK(1)}`;
+    // Isidora (26-12): al tocar otro mes (ej. noviembre) con poca señal, la pantalla quedaba en blanco sin los meses.
+    // Ahora: si ese mes ya se vio en este teléfono se muestra al tiro; si no, los meses quedan arriba con "Cargando…".
+    if(mes && FIN && mes !== FIN.mes){
+      const c = cacheLeer('finanzas@' + mes), antes = FIN;
+      if(c){ FIN = c; fMes = c.mes; try{ pintarFinanzas(); }catch(x){ console.warn('mes guardado', x); FIN = antes; fMes = antes.mes; } }
+      if(FIN.mes !== mes){
+        pane.innerHTML = `<div class='pn-gm'>${(FIN.meses || []).map(m => `<button class='pn-gbtn${m===mes?' on':''}' data-fmes='${esc(m)}'>${esc(mesCorto(m))}</button>`).join('')}</div><p class='pn-sub' style='margin:4px 2px 10px'>Cargando ${esc(cap(mes))}… con poca señal puede tardar un poco.</p>${SK(1)}${SK(1)}`;
+        pane.querySelectorAll('[data-fmes]').forEach(b => b.onclick = () => cargarFinanzas(b.dataset.fmes));
+      }
+    }
+    else if(!FIN) pane.innerHTML = `${SK(1)}${SK(1)}`;
+    if(FIN && FIN.demo){ if(mes && FIN.mes !== mes){ const d = Object.assign({}, FIN, {mes, movs: FIN.movs.filter(m => m.mes === mes)}); setTimeout(() => { FIN = d; fMes = mes; pintarFinanzas(); pane.querySelectorAll('input, .pn-ntgo').forEach(x => x.disabled = true); }, 2500); } return; } // vista previa: simula la espera
     let listo = false;
     const v0 = fVer; // Isidora (19-12): si se anota algo mientras esto carga, lo que llega viene sin lo anotado: no pisar la pantalla
     if(!mes) rapidaPrimero('finanzas', 'finanzas', () => listo, d => { if(escribiendo(pane) || fVer !== v0) return; FIN = conPendientes(d); fMes = d.mes; pintarFinanzas(); }, () => !!pane.querySelector('.pn-skc'));
-    try{ let d = await post(Object.assign({}, auth, {accion:'finanzas', mes: mes || fMes}), 45000); listo = true; if(fBorrando || (fVer !== v0 && !mes)) return; d = conPendientes(d); const igual = FIN && JSON.stringify(FIN) === JSON.stringify(d); FIN = d; fMes = FIN.mes; if(!igual && !escribiendo(pane)) pintarFinanzas(); cacheGuardar('finanzas', d); }
+    try{ let d = await post(Object.assign({}, auth, {accion:'finanzas', mes: mes || fMes}), 45000); listo = true; if(fBorrando || (fVer !== v0 && !mes)) return; d = conPendientes(d); const igual = FIN && JSON.stringify(FIN) === JSON.stringify(d); FIN = d; fMes = FIN.mes; if(!igual && !escribiendo(pane)) pintarFinanzas(); cacheGuardar('finanzas', d); if(d && d.mes) cacheGuardar('finanzas@' + d.mes, d); }
     catch(x){ falloCarga(pane, 'las finanzas', () => cargarFinanzas(mes), x); }
   }
   let fBorrados = [], fBorrando = 0, fVer = 0, fRepetido = '';
