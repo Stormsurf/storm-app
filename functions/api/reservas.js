@@ -15,6 +15,7 @@
  */
 import { reintentarBoletas, boletasMes, foliosExentos } from './pagar.js';
 import { responder, NO_ESTA } from '../lib/dudas.js';
+import { conSello } from '../lib/sello.js';
 
 const TZ = 'America/Santiago';
 const MP_API = 'https://api.mercadopago.com';
@@ -1082,10 +1083,10 @@ async function quien(env, d) {
   const edad = Date.now() / 1000 - Number(d.ts);
   if (!(edad < SESION_DIAS * 86400 && edad > -600) || await firmar(env.CLAVE_WEB, d.email, d.ts) !== String(d.firma).toLowerCase()) throw err('Tu sesión expiró. Vuelve a entrar.');
   const email = norm(d.email), a = await ajustes(env.DB);
-  if ((a.admins || []).map(norm).includes(email)) return { email, rol: 'admin', yo: '' };
-  if ((a.recepcion || []).map(norm).includes(email)) return { email, rol: 'recepcion', yo: '' };
+  if ((a.admins || []).map(norm).includes(email)) return { email, rol: 'admin', yo: '', sello: Number(a.sello) || 0 };
+  if ((a.recepcion || []).map(norm).includes(email)) return { email, rol: 'recepcion', yo: '', sello: Number(a.sello) || 0 };
   const ins = await instructores(env.DB), yo = ins.find(i => norm(i.correo) === email);
-  if (yo) return { email, rol: 'instructor', yo: yo.nombre };
+  if (yo) return { email, rol: 'instructor', yo: yo.nombre, sello: Number(a.sello) || 0 };
   throw err('Tu correo no está en la Escuela. Pídele a Isidora que lo agregue en Agenda Storm > Ajustes.');
 }
 const anotar = (db, q, que) => db.prepare('INSERT INTO registro (ms, quien, que) VALUES (?, ?, ?)').bind(Date.now(), q.email, que).run();
@@ -3387,7 +3388,12 @@ async function tuuAsignar(env, q, d) {
 }
 
 // ---------- entrada ----------
+// Isidora (27-12): todo lo que se guarda deja el sello de cambios al día (functions/lib/sello.js).
 export async function onRequest(context) {
+  const s = conSello(context);
+  try { return await atender(s.context); } finally { s.cerrar(); }
+}
+async function atender(context) {
   const { request, env } = context;
   const url = new URL(request.url);
   // En la vista previa (*.storm-app.pages.dev) los links de pago, ficha y Agenda apuntan a la misma vista previa
@@ -3458,6 +3464,8 @@ export async function onRequest(context) {
     // Vista previa sin código de la Agenda (Isidora 13-12): solo mirar, en *.storm-app.pages.dev. Sin clientes ni plata: solo horarios del equipo.
     if (acc === 'escuela' && d.demo === '1' && /\.storm-app\.pages\.dev$/.test(url.hostname)) return json(await agendaDemo(env, d));
     const q = await quien(env, d);
+    // Isidora (27-12): la recepción pregunta cada 30 s solo si algo cambió (sale de la misma lectura de la sesión).
+    if (acc === 'sello') return json({ ok: true, sello: q.sello });
     if (acc === 'fichas') return json(await fichasLeer(env, q, d));
     if (acc === 'ficha-vigente') return json(await fichaVigentePanel(env, q, d));
     if (acc === 'escuela') return json(await panel(env, q));

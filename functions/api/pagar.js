@@ -27,6 +27,7 @@
  *   Con Webpay activo, /pagar ofrece SOLO Webpay (Isidora 24-11): todo lo online entra por un solo código de comercio,
  *   que se declara exento de IVA. Por eso el link de pago es solo para clases: rentas y tienda (con IVA) se cobran con POS.
  */
+import { conSello } from '../lib/sello.js';
 
 const MP_API = 'https://api.mercadopago.com';
 const ANUAL = 'https://script.google.com/macros/s/AKfycbyFZiJBhEoWR3-mekjXfea3O0BbDItazLHQRUkCpWOUZOwJ4612kgiGsg4ocWpGBgO3/exec';  // Anual y Adultos
@@ -366,7 +367,12 @@ async function revisarFlow(env, token, origen) {
   return { st, o, pagado: true };
 }
 
+// Isidora (27-12): los pagos que se guardan dejan el sello de cambios al día (functions/lib/sello.js).
 export async function onRequest(context) {
+  const s = conSello(context);
+  try { return await atender(s.context); } finally { s.cerrar(); }
+}
+async function atender(context) {
   const { request } = context;
   const url = new URL(request.url);
   // Vista previa (*.storm-app.pages.dev) sin llaves de Transbank: Webpay en modo prueba (datos públicos de prueba, no cobra de verdad)

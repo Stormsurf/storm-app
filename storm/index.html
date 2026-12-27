@@ -428,8 +428,16 @@ main .pn{max-width:1440px}
     // pinta solo si no hay nada a medio hacer. Si hay una versión nueva de la app, se recarga sola cuando se puede.
     let pendHoy = false;
     const alDiaPintar = () => { if(pendHoy && area === 'hoy' && sePuede()){ pendHoy = false; pintarHoy(); } };
+    // Isidora (27-12, límite diario de la base): cada 30 s solo pregunta si algo cambió (un dato chico); trae todo
+    // solo si cambió algo, si no se pudo preguntar, o cada 5 min por si acaso.
+    let selloVisto = null, todoMs = 0;
+    const sello = () => fetch('/api/reservas', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({}, auth, { accion: 'sello' })) })
+      .then(r => r.json()).then(d => d && d.ok && d.sello ? d.sello : null).catch(() => null);
     const alDia = async () => {
       if(!auth || !root.querySelector('.sp-app')) return;
+      const s = await sello();
+      if(s && s === selloVisto && Date.now() - todoMs < 5 * 60000) return;
+      selloVisto = s; todoMs = Date.now();
       const [e] = await Promise.all([StormEscuela.refrescar(sePuede), rnCargar(sePuede), ckMontado ? StormCheck.sync() : null]);
       if(e) pendHoy = true;
       alDiaPintar();
