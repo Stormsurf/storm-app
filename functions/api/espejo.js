@@ -35,6 +35,7 @@ export async function onRequestPost({ request, env }) {
       if (!/^[a-z0-9-]{1,40}$/.test(String(d.clave || '')) || !d.datos) return json({ ok: false, error: 'Datos' }, 400);
       await tabla(db);
       await db.prepare('INSERT OR REPLACE INTO espejo (clave, datos, ms) VALUES (?, ?, ?)').bind(d.clave, JSON.stringify(d.datos), Date.now()).run();
+      await db.prepare("INSERT OR REPLACE INTO ajustes (clave, valor) VALUES ('sello', ?)").bind(String(Date.now())).run().catch(() => {}); // la recepción ve el cambio (Isidora 27-12)
       return json({ ok: true });
     }
     // Lectura: misma sesión del Panel (correo + firma CLAVE_WEB).

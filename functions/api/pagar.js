@@ -27,6 +27,7 @@
  *   Con Webpay activo, /pagar ofrece SOLO Webpay (Isidora 24-11): todo lo online entra por un solo código de comercio,
  *   que se declara exento de IVA. Por eso el link de pago es solo para clases: rentas y tienda (con IVA) se cobran con POS.
  */
+import { conSello } from '../lib/sello.js';
 
 const MP_API = 'https://api.mercadopago.com';
 const ANUAL = 'https://script.google.com/macros/s/AKfycbyFZiJBhEoWR3-mekjXfea3O0BbDItazLHQRUkCpWOUZOwJ4612kgiGsg4ocWpGBgO3/exec';  // Anual y Adultos
@@ -236,7 +237,9 @@ async function ordenDe(env, id, sig) {
   const o = 'https://app.stormsurf.cl';
   return { id, external_reference: L.ref, status: L.estado === 'pagada' ? 'processed' : 'created', total_amount: String(L.total), description: 'Storm' + (L.nombre ? ' · ' + L.nombre : ''),
     items: [{ title: ps.map(x => x.tipo === 'clase' ? 'Clase de surf' : x.tipo === 'renta' ? 'Renta' : x.detalle).join(' + ').slice(0, 120) || 'Pago Storm', quantity: 1, unit_price: String(L.total) }],
-    config: { online: L.por === 'Reserva web' ? { success_url: o + '/reservar/?ref=' + encodeURIComponent(L.ref) + '&pago=ok', failure_url: o + '/reservar/?ref=' + encodeURIComponent(L.ref) + '&pago=error' } : { success_url: o + '/pagar/?listo=link', failure_url: o + '/pagar/?listo=error' } } };
+    config: { online: L.por === 'Reserva web' ? { success_url: o + '/reservar/?ref=' + encodeURIComponent(L.ref) + '&pago=ok', failure_url: o + '/reservar/?ref=' + encodeURIComponent(L.ref) + '&pago=error' }
+      : L.por === 'Gift card web' ? { success_url: o + '/regalo/?ref=' + encodeURIComponent(L.ref) + '&pago=ok', failure_url: o + '/regalo/?ref=' + encodeURIComponent(L.ref) + '&pago=error' } // gift card comprada en /regalo
+      : { success_url: o + '/pagar/?listo=link', failure_url: o + '/pagar/?listo=error' } } };
 }
 /** Verano (Isidora 3-12): la inscripción ya no crea una orden en Mercado Pago (se quedaba pegada en "Preparando pago").
  *  /pagar/?o=AV-... lee el monto y el estado en la planilla Verano (accion 'orden') y se paga con Webpay o Transferencia. */
@@ -364,7 +367,12 @@ async function revisarFlow(env, token, origen) {
   return { st, o, pagado: true };
 }
 
+// Isidora (27-12): los pagos que se guardan dejan el sello de cambios al día (functions/lib/sello.js).
 export async function onRequest(context) {
+  const s = conSello(context);
+  try { return await atender(s.context); } finally { s.cerrar(); }
+}
+async function atender(context) {
   const { request } = context;
   const url = new URL(request.url);
   // Vista previa (*.storm-app.pages.dev) sin llaves de Transbank: Webpay en modo prueba (datos públicos de prueba, no cobra de verdad)

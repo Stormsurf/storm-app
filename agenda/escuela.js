@@ -130,6 +130,10 @@
     .es-cols>.pn-card{break-inside:avoid;display:inline-block;width:100%}
   }
   .es-chip.on{background:#0f6e74;border-color:#0f6e74;color:#fff}
+  .es-chip.es-oc small{display:block;margin:2px 0 0;font-size:1.05rem}
+  .es-chip.es-oc{border-style:dashed;color:#9a978f;background:#f7f6f3}.es-chip.es-oc small{color:#b4541f;opacity:1}
+  .es-chip.es-oc.arm{border:1.5px solid #d9822b;background:#fff4e8;color:var(--ink)}
+  .es-chip.es-oc.on{background:#0f6e74;border:1.5px solid #d9822b;color:#fff}.es-chip.es-oc.on small{color:#ffd9b0}
   .es-chip small{opacity:.65;margin-left:4px}
   .es-dia{margin:18px 0 6px;font-size:1.3rem;font-weight:700;letter-spacing:.03em;text-transform:uppercase;color:#0f6e74}
   .es-r{background:#fff;border:1px solid var(--line);border-radius:16px;padding:14px;margin-top:8px}
@@ -337,7 +341,7 @@
   `;
 
   let mesVer = '';
-  let linkNuevo = null, E = null, auth = null, pane = null, sub = 'dia', diaVer = '', manualPre = null, filtroIns = '', verPasadas = false, abierta = '', modo = '', sel = [], sumarIns = false, msg = '', calIns = '', calDesde = '', manualOn = false, ajTab = '', vista = null, pila = [], cobroLink = null;
+  let linkNuevo = null, E = null, auth = null, pane = null, sub = 'dia', diaVer = '', manualPre = null, filtroIns = '', verPasadas = false, abierta = '', modo = '', sel = [], forz = [], armado = '', sumarIns = false, msg = '', calIns = '', calDesde = '', manualOn = false, ajTab = '', vista = null, pila = [], cobroLink = null;
   const KEY = 'storm-agenda-datos';
 
   async function post(body) {
@@ -384,6 +388,32 @@
   // está en la clase: como instructor o como ayudante (Isidora 6-12)
   const va = (r, n) => r.instructores.includes(n) || (r.ayudantes || []).includes(n);
   const reservaEn = (inst, fecha, hora) => E.reservas.find(r => r.fecha === fecha && va(r, inst) && Math.abs(aMin(r.hora) - aMin(hora)) < E.duracion);
+  // Isidora (26-12): quien está ocupado sale "No disponible" (con qué y hasta qué hora). Tocándolo 2 veces se usa igual: es decisión de ella
+  // (ej. termina su otra clase a las 11 y a los clientes los visten y preparan mientras tanto).
+  function noDispo(inst, fecha, hora, dur, ref) {
+    const ini = aMin(hora), f = ini + (Number(dur) || E.duracion), d = dsem(fecha);
+    const c = E.reservas.find(r => r.ref !== ref && r.fecha === fecha && r.estado !== 'cancelada' && va(r, inst) && aMin(r.hora) < f && aMin(r.hora) + (r.duracion || E.duracion) > ini);
+    if (c) return 'en clase hasta las ' + fin(c.hora, c.duracion);
+    const o = (E.ocupaciones || []).find(o => leToca(o, inst) && caeEl(o, fecha, d) && aMin(o.desde) < f && aMin(o.hasta) > ini);
+    return o ? (o.motivo || 'Ocupado') + (o.hasta < '23:00' ? ' hasta las ' + o.hasta : '') : '';
+  }
+  const ocTxt = (oc, on, arm) => on ? 'No disponible · lo usas igual' : arm ? 'Toca otra vez para usarlo igual' : 'No disponible · ' + oc;
+  // primer toque a alguien ocupado solo avisa; el segundo lo elige
+  function segundoToque(b) {
+    if (!b.classList.contains('es-oc') || b.classList.contains('arm')) { b.classList.remove('arm'); return true; }
+    b.parentNode.querySelectorAll('.arm').forEach(x => x.classList.remove('arm'));
+    b.classList.add('arm'); pintaOc(); return false;
+  }
+  // Nueva clase y Ayudante: pinta "No disponible" según el día, hora y duración que hay en pantalla
+  function pintaOc() {
+    const c = pane && pane.querySelector('[data-nf]');
+    if (c) { const f = c.querySelector('[name=fecha]').value, h = c.querySelector('[name=hora]').value, dur = c.querySelector('[name=duracion]').value;
+      c.querySelectorAll('[data-mi]').forEach(b => { const oc = f && h ? noDispo(b.dataset.mi, f, h, dur, '') : ''; b.classList.toggle('es-oc', !!oc); if (!oc) b.classList.remove('arm');
+        b.innerHTML = esc(b.dataset.mi) + (oc ? '<small>' + esc(ocTxt(oc, b.classList.contains('on'), b.classList.contains('arm'))) + '</small>' : ''); }); }
+    const r = abierta && E.reservas.find(x => x.ref === abierta);
+    if (r && pane) pane.querySelectorAll('[data-ays]').forEach(b => { const oc = noDispo(b.dataset.ays, r.fecha, r.hora, r.duracion, r.ref); if (!oc) return;
+      b.innerHTML = esc(b.dataset.ays) + '<small>' + esc(ocTxt(oc, b.classList.contains('on'), b.classList.contains('arm'))) + '</small>'; });
+  }
 
   // A mano se puede anotar a cualquier hora (cada 30 min, 7:00 a 19:30), no solo los bloques de la web
   const horasMano = () => { const l = new Set(E.horarios); for (let m = 7 * 60; m <= 19 * 60 + 30; m += 30) l.add(String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0')); return [...l].sort(); };
@@ -570,8 +600,8 @@
       const n = r.instructores.length;
       return `<div class='es-caja es-ed'><p class='es-edp'>Toca ${n === 1 ? 'al nuevo instructor' : 'a los nuevos instructores'} de esta clase. El que elijas reemplaza al anterior.</p>
         <div class='es-mchips'>${E.instructores.filter(i => i.activo).map(i => {
-          const otra = reservaEn(i.nombre, r.fecha, r.hora), oc = otraCosa(i.nombre, r.fecha, r.hora), ocup = (otra && otra.ref !== r.ref) || !!oc;
-          return `<button class='es-chip${sel.includes(i.nombre) ? ' on' : ''}' data-sel='${esc(i.nombre)}'${ocup ? ' disabled style="opacity:.4"' : ''}>${esc(i.nombre)}${ocup ? '<small>' + esc(oc || 'ocupado') + '</small>' : !dispo(i.nombre, r.fecha, r.hora) ? '<small>no marcó disponible</small>' : ''}</button>`; }).join('')}</div>
+          const oc = noDispo(i.nombre, r.fecha, r.hora, r.duracion, r.ref), on = sel.includes(i.nombre), arm = armado === i.nombre;
+          return `<button class='es-chip${on ? ' on' : ''}${oc ? ' es-oc' : ''}${arm ? ' arm' : ''}' data-sel='${esc(i.nombre)}'>${esc(i.nombre)}${oc ? '<small>' + esc(ocTxt(oc, on, arm)) + '</small>' : !dispo(i.nombre, r.fecha, r.hora) ? '<small>no marcó disponible</small>' : ''}</button>`; }).join('')}</div>
         <p class='es-edp' style='margin-top:6px'>${sumarIns ? 'Toca a quienes quieras sumar.' : `<button class='pn-link' data-sumarins>Sumar otro instructor</button>`}</p>
         ${pie('ins', 'Guardar' + (sel.length && sel.length !== n ? ' (' + sel.length + ' instructor' + (sel.length === 1 ? '' : 'es') + ')' : ''))}</div>`;
     }
@@ -606,15 +636,15 @@
         ${ya.map(n => `<div class='es-ayl'><span><b>${esc(n)}</b>${esAdm ? `<small>${clp(pa[n] || 0)} por la clase</small>` : ''}</span><button class='es-ayq' data-ayq='${esc(n)}'>Quitar</button></div>`).join('')}
         <p class='es-edp'>Toca a alguien del equipo o escribe su nombre.</p>
         <div class='es-mchips'>${E.instructores.filter(i => i.activo && !r.instructores.includes(i.nombre) && !ya.includes(i.nombre)).map(i => {
-          const otra = reservaEn(i.nombre, r.fecha, r.hora), oc = otraCosa(i.nombre, r.fecha, r.hora), ocup = (otra && otra.ref !== r.ref) || !!oc;
-          return `<button class='es-chip' data-ays='${esc(i.nombre)}'${ocup ? ' disabled style="opacity:.4"' : ''}>${esc(i.nombre)}${ocup ? '<small>' + esc(oc || 'ocupado') + '</small>' : ''}</button>`; }).join('')}</div>
+          const oc = noDispo(i.nombre, r.fecha, r.hora, r.duracion, r.ref);
+          return `<button class='es-chip${oc ? ' es-oc' : ''}' data-ays='${esc(i.nombre)}'>${esc(i.nombre)}${oc ? '<small>' + esc(ocTxt(oc)) + '</small>' : ''}</button>`; }).join('')}</div>
         <label><span class='es-lb'>Nombre del ayudante</span><input class='es-in' name='ayNombre' autocomplete='off'></label>
         ${esAdm ? `<label><span class='es-lb'>Pago por la clase</span><input class='es-in' name='ayPago' inputmode='numeric' value='10.000'></label>` : `<p class='es-edp'>Se le pagan $10.000 por la clase.</p>`}
         ${pie('ayud', 'Sumar ayudante')}</div>`;
     }
     if (modo === 'cancelar') { const bo = bonoOrigen(r), pg = pagadoDe(r) - (bo ? bo.usado : 0);
       return `<div class='es-caja es-ed'><p class='es-edp' style='font-size:1.5rem;color:var(--ink)'>¿Cancelar la clase de <b>${esc(r.nombre)}</b>? El horario queda libre.${r.pack ? ' La clase vuelve a su pack.' : ''}${bonoUsado(r) ? ' El bono que usó vuelve a su bono.' : ''}</p>
-        ${pg > 0 ? `<label class='es-pkz'><span class='es-rx'><b>Dejar lo pagado como bono a favor</b><small>Le quedan ${clp(pg)} para su próxima clase (vale 6 meses)${bo && bo.quedan ? ', incluidos los ' + clp(bo.quedan) + ' que ya tenía a favor de esta clase' : ''}. Si le devuelves la plata, apágalo${r.medio === 'Mercado Pago' ? ' y devuélvela desde Mercado Pago' : ''}.</small></span><span class='es-sw'><input type='checkbox' data-cbono checked><span class='es-tg'></span></span></label>` : ''}
+        ${pg > 0 ? `<label class='es-pkz'><span class='es-rx'><b>Dejar lo pagado como bono a favor</b><small>Le quedan ${clp(pg)} a favor para clases, rentas o tienda (vale 6 meses)${bo && bo.quedan ? ', incluidos los ' + clp(bo.quedan) + ' que ya tenía a favor de esta clase' : ''}. Si le devuelves la plata, apágalo${r.medio === 'Mercado Pago' ? ' y devuélvela desde Mercado Pago' : ''}.</small></span><span class='es-sw'><input type='checkbox' data-cbono checked><span class='es-tg'></span></span></label>` : ''}
         ${pie('cancelar', 'Sí, cancelar clase', ' rojo')}</div>`; }
     return '';
   }
@@ -645,7 +675,7 @@
         const base = (r.total || 0) - r.saldos.reduce((t, x) => t + (x.monto || 0), 0);
         if (r.medio !== 'Por pagar' && r.medio !== 'Pack') pago = fila('$', 'Pagó · ' + medioTxt(r.medio), clp(base), { ic: 'ok' });
         r.saldos.forEach((x, i) => {
-          if (x.medio === 'favor') { const bo = bonoOrigen(r); pago += fila('$', 'Quedó como bono a favor', clp(-x.monto) + ' para su próxima clase' + (bo ? ' · ' + (bo.vencido ? 'venció' : 'vence') + ' el ' + esc(fcorta(bo.vence)) : ''), esCliente(r) ? { tag: 'button', at: `data-cliv='${esc(r.nombre)}'`, ic: 'ok' } : { ic: 'ok' }); return; }
+          if (x.medio === 'favor') { const bo = bonoOrigen(r); pago += fila('$', 'Quedó como bono a favor', clp(-x.monto) + ' a favor (clases, rentas o tienda)' + (bo ? ' · ' + (bo.vencido ? 'venció' : 'vence') + ' el ' + esc(fcorta(bo.vence)) : ''), esCliente(r) ? { tag: 'button', at: `data-cliv='${esc(r.nombre)}'`, ic: 'ok' } : { ic: 'ok' }); return; }
           pago += fila('$', x.medio ? 'Diferencia pagada · ' + medioTxt(x.medio) : 'Diferencia por cobrar', clp(x.monto), { ic: x.medio ? 'ok' : 'pend' });
           if (!x.medio && viva) pago += `<div class='es-rpago'><span>¿Ya pagó la diferencia? Toca cómo:</span>${botones(`data-saldo='${esc(r.ref)}' data-i='${i}'`)}</div>`;
         });
@@ -721,11 +751,11 @@
   function bonoGrupo(c) {
     return bonosDeCliente(c).filter(b => b.quedan > 0).map(b => {
       const de = b.origenClase ? (b.tipo === 'cancelada' ? 'Clase cancelada del ' : 'Le sobró de la clase del ') + fcorta(b.origenClase.fecha) : b.tipo === 'cancelada' ? 'Clase cancelada' : 'Le sobró de una clase';
-      const usos = (b.usos || []).map(u => 'Usó ' + clp(u.monto) + (u.fecha ? ' en la clase del ' + fcorta(u.fecha) : ''));
+      const usos = (b.usos || []).map(u => 'Usó ' + clp(u.monto) + (u.fecha ? (u.que === 'renta' ? ' en una renta el ' : u.que === 'tienda' ? ' en la tienda el ' : ' en la clase del ') + fcorta(u.fecha) : ''));
       return grupo('Bono a favor', [
         `<div class='es-row'><i class='es-ri ${b.vencido ? 'gris' : 'ok'}'>$</i><span class='es-rx'><b>${clp(b.quedan)} a favor</b><small>${esc(de)}${usos.length ? '<br>' + esc(usos.join(' · ')) : ''}<br><span style='color:${b.vencido ? '#b5662b' : '#0f6e74'}'>${b.vencido ? 'Venció' : 'Vence'} el ${esc(fcorta(b.vence))}</span></small></span></div>`,
         bonoEditar === b.id ? `<div class='es-rpago'><span>Vale hasta:</span><input type='date' data-bnfecha value='${esc(b.vence)}' style='flex:1;min-width:0;border:1.5px solid #e0a03a;border-radius:999px;padding:9px 14px;font:inherit;font-size:1.4rem'><button data-bnvence='${esc(b.id)}'>Guardar</button></div>`
-          : fila(ICO_S.cal, 'Cambiar hasta cuándo vale', 'Se usa sola al agendarle su próxima clase', { tag: 'button', at: `data-bned='${esc(b.id)}'` }),
+          : fila(ICO_S.cal, 'Cambiar hasta cuándo vale', 'Se usa al agendarle una clase o al cobrarle rentas o tienda', { tag: 'button', at: `data-bned='${esc(b.id)}'` }),
         fila(ICO_S.borrar, 'Anular bono', 'Si le devolviste la plata o fue un error', { tag: 'button', at: `data-bnanular='${esc(b.id)}'`, ic: 'mal', cl: 'rojo' })]);
     }).join('');
   }
@@ -917,7 +947,7 @@
       const on = bz.querySelector('[data-bnu]').checked, total = +String(tot.value).replace(/\D/g, '') || 0, usa = Math.min(bono.quedan, total), falta = total - usa;
       bin.value = on ? bono.id : '';
       bnn.hidden = !on;
-      bnn.innerHTML = !on ? '' : falta > 0 ? `Se descuentan <b>${clp(usa)}</b> de su bono. Queda por cobrar <b>${clp(falta)}</b>: abajo eliges cómo lo paga.` : `La clase queda pagada con su bono (se usan ${clp(usa)}${bono.quedan - usa > 0 ? '; le quedan ' + clp(bono.quedan - usa) + ' para otra clase' : ''}).`;
+      bnn.innerHTML = !on ? '' : falta > 0 ? `Se descuentan <b>${clp(usa)}</b> de su bono. Queda por cobrar <b>${clp(falta)}</b>: abajo eliges cómo lo paga.` : `La clase queda pagada con su bono (se usan ${clp(usa)}${bono.quedan - usa > 0 ? '; le quedan ' + clp(bono.quedan - usa) + ' a favor' : ''}).`;
       pg.querySelector('[data-pkm]').style.display = on && falta <= 0 ? 'none' : '';
       pg.querySelector('[data-pka]').style.display = on && falta <= 0 ? 'none' : '';
     };
@@ -1296,10 +1326,11 @@
     $$('[data-nueva]').forEach(b => b.onclick = () => { if (sub === 'dia' && diaVer && diaVer !== E.hoy) manualPre = { fecha: diaVer }; manualOn = true; msg = ''; pintar(); });
     const fondo = $('[data-fondo]'); if (fondo) fondo.onclick = e => { if (e.target === fondo) { manualOn = false; pintar(); } };
     $$('[data-salir]').forEach(b => b.onclick = () => { const o = document.getElementById('pn-out'); if (o) o.click(); });
-    $$('[data-abre]').forEach(b => b.onclick = () => { abierta = b.dataset.abre; modo = b.dataset.modo; msg = ''; sel = (E.reservas.find(r => r.ref === abierta) || {}).instructores.slice(); sumarIns = false; pintar(); const ed = pane.querySelector('.es-ed'); if (ed) { const g = ed.previousElementSibling || ed; g.scrollIntoView({ block: 'start', behavior: 'smooth' }); } });
+    $$('[data-abre]').forEach(b => b.onclick = () => { abierta = b.dataset.abre; modo = b.dataset.modo; msg = ''; sel = (E.reservas.find(r => r.ref === abierta) || {}).instructores.slice(); forz = []; armado = ''; sumarIns = false; pintar(); const ed = pane.querySelector('.es-ed'); if (ed) { const g = ed.previousElementSibling || ed; g.scrollIntoView({ block: 'start', behavior: 'smooth' }); } });
     $$('[data-cerrar]').forEach(b => b.onclick = () => { abierta = ''; modo = ''; pintar(); });
     // Ayudante: tocar a alguien del equipo escribe su nombre; Quitar lo saca de la clase
-    $$('[data-ays]').forEach(b => b.onclick = () => { const i = pane.querySelector('[name=ayNombre]'); i.value = b.dataset.ays; $$('[data-ays]').forEach(x => x.classList.toggle('on', x === b)); });
+    $$('[data-ays]').forEach(b => b.onclick = () => { const i = pane.querySelector('[name=ayNombre]');
+      if (!b.classList.contains('on') && !segundoToque(b)) return; i.value = b.dataset.ays; $$('[data-ays]').forEach(x => x.classList.toggle('on', x === b)); pintaOc(); });
     { const i = pane.querySelector('[name=ayNombre]'); if (i) i.oninput = () => $$('[data-ays]').forEach(x => x.classList.toggle('on', x.dataset.ays === i.value.trim())); }
     $$('[data-ayq]').forEach(b => b.onclick = () => { const r = E.reservas.find(x => x.ref === abierta), n = b.dataset.ayq; accion({ accion: 'ayudante', ref: abierta, nombre: n, quitar: true }, b).then(ok => { if (ok) { msg = n + ' ya no está de ayudante en la clase de ' + (r ? r.nombre : '') + '.'; pintar(); } }); });
     $$('[data-sumarins]').forEach(b => b.onclick = () => { sumarIns = true; pintar(); });
@@ -1307,14 +1338,16 @@
       // Cambiar instructor: el nuevo reemplaza al anterior (la clase sigue con la misma cantidad de instructores).
       // Solo con "Sumar otro instructor" se agregan más.
       const v = b.dataset.sel, r = E.reservas.find(x => x.ref === abierta), n = Math.max(1, (r && r.instructores.length) || 1);
-      if (sel.includes(v)) sel = sel.filter(x => x !== v);
-      else { sel.push(v); if (!sumarIns) while (sel.length > n) sel.shift(); }
+      if (!sel.includes(v) && b.classList.contains('es-oc') && armado !== v) { armado = v; pintar(); return; }
+      armado = '';
+      if (sel.includes(v)) { sel = sel.filter(x => x !== v); forz = forz.filter(x => x !== v); }
+      else { sel.push(v); if (b.classList.contains('es-oc')) forz.push(v); if (!sumarIns) while (sel.length > n) sel.shift(); }
       pintar();
     });
     const go = $('[data-go]');
     if (go) go.onclick = () => {
       const r = E.reservas.find(x => x.ref === abierta);
-      if (go.dataset.go === 'ins') accion({ accion: 'editar', ref: abierta, instructores: sel }, go).then(ok => { if (ok) { msg = 'Listo: ' + r.nombre + ' ahora tiene clase con ' + sel.join(' y ') + '.'; pintar(); } });
+      if (go.dataset.go === 'ins') accion({ accion: 'editar', ref: abierta, instructores: sel, forzar: forz.filter(x => sel.includes(x)) }, go).then(ok => { if (ok) { msg = 'Listo: ' + r.nombre + ' ahora tiene clase con ' + sel.join(' y ') + '.'; pintar(); } });
       if (go.dataset.go === 'mover') { const f = $('#es-mf').value, hh = $('#es-mh').value; accion({ accion: 'editar', ref: abierta, fecha: f, hora: hh }, go).then(ok => { if (ok) { msg = 'Listo: clase de ' + r.nombre + ' movida al ' + flarga(f) + ' a las ' + hh + '. Avísale por WhatsApp.'; pintar(); } }); }
       if (go.dataset.go === 'datos') {
         const b = go.closest('.es-datos'), v = { accion: 'datos', ref: abierta };
@@ -1324,10 +1357,11 @@
       if (go.dataset.go === 'ayud') {
         const b = go.closest('.es-ayud'), n = b.querySelector('[name=ayNombre]').value.trim(), pg = b.querySelector('[name=ayPago]');
         if (n.length < 2) { go.previousElementSibling.textContent = 'Toca a alguien o escribe el nombre del ayudante.'; return; }
-        accion({ accion: 'ayudante', ref: abierta, nombre: n, ...(pg ? { pago: pg.value.trim() } : {}) }, go).then(ok => { if (ok) { msg = 'Listo: ' + n + ' quedó de ayudante en la clase de ' + r.nombre + '.'; pintar(); } });
+        const fz = [...b.querySelectorAll('[data-ays].on.es-oc')].map(x => x.dataset.ays).filter(x => x === n);
+        accion({ accion: 'ayudante', ref: abierta, nombre: n, forzar: fz, ...(pg ? { pago: pg.value.trim() } : {}) }, go).then(ok => { if (ok) { msg = 'Listo: ' + n + ' quedó de ayudante en la clase de ' + r.nombre + '.'; pintar(); } });
       }
       if (go.dataset.go === 'cancelar') { const cb = go.closest('.es-ed').querySelector('[data-cbono]'), bono = !!(cb && cb.checked);
-        accion({ accion: 'cancelar', ref: abierta, bono }, go).then(ok => { if (ok) { msg = 'Clase de ' + r.nombre + ' cancelada.' + (E.bono ? ' Le quedó un bono a favor de ' + clp(E.bono.monto) + ' para su próxima clase.' : ''); pintar(); } }); }
+        accion({ accion: 'cancelar', ref: abierta, bono }, go).then(ok => { if (ok) { msg = 'Clase de ' + r.nombre + ' cancelada.' + (E.bono ? ' Le quedó un bono a favor de ' + clp(E.bono.monto) + ' para clases, rentas o tienda.' : ''); pintar(); } }); }
     };
     $$('[data-saldo]').forEach(b => b.onclick = () => { const r = E.reservas.find(x => x.ref === b.dataset.saldo); accion({ accion: 'saldo', ref: b.dataset.saldo, i: +b.dataset.i, medio: b.dataset.m }, b).then(ok => { if (ok) { msg = (r ? r.nombre + ': ' : '') + 'diferencia pagada con ' + b.textContent + '.'; pintar(); } }); });
     // Editar: al cambiar personas o niños, el total sube o baja según la tabla (mantiene descuentos) y avisa la diferencia por cobrar
@@ -1338,7 +1372,7 @@
       let escrito = false;
       const sl = r.saldos || [], pagado = (r.total || 0) - sl.filter(x => !x.medio || x.medio === 'favor').reduce((t, x) => t + (x.monto || 0), 0);
       const avisar = () => { const d = (+String(tot.value).replace(/[^0-9]/g, '') || 0) - pagado; dif.hidden = !(pagada && d !== 0);
-        dif.innerHTML = d > 0 ? `Ya pagó ${clp(pagado)}. La diferencia de <b>${clp(d)}</b> queda por cobrar aparte: después tocas cómo la pagó.` : `Ya pagó ${clp(pagado)}. Le quedan <b>${clp(-d)}</b> como bono a favor para su próxima clase (no se cobra nada).`; };
+        dif.innerHTML = d > 0 ? `Ya pagó ${clp(pagado)}. La diferencia de <b>${clp(d)}</b> queda por cobrar aparte: después tocas cómo la pagó.` : `Ya pagó ${clp(pagado)}. Le quedan <b>${clp(-d)}</b> como bono a favor para clases, rentas o tienda (no se cobra nada).`; };
       const recalc = () => { if (escrito) return; const d = cotiza(per.value, men.value).precio - cotiza(r.personas, r.menores || 0).precio; tot.value = Math.max(0, (r.total || 0) + d); avisar(); };
       tot.addEventListener('input', () => { escrito = true; avisar(); });
       per.addEventListener('input', recalc); men.addEventListener('input', recalc);
@@ -1373,7 +1407,7 @@
     $$('[data-fvig]').forEach(b => b.onclick = () => { const i = pane.querySelector(`[data-fvdoc='${b.dataset.fvig}']`), v = i ? i.value.trim() : ''; if (!v) { if (i) i.focus(); return; }
       accion({ accion: 'ficha-vigente', ref: b.dataset.fvig, documento: v }, b).then(ok => { if (ok) { msg = E.aviso || 'Ficha agregada.'; pintar(); } }); });
     $$('[data-papel]').forEach(c => c.onchange = () => accion({ accion: 'datos', ref: c.dataset.papel, fichasPapel: c.checked ? 1 : 0 }, null).then(ok => { if (ok) { msg = c.checked ? 'Fichas en papel anotadas.' : 'Listo.'; pintar(); } }));
-    $$('[data-mi]').forEach(b => b.onclick = () => { b.classList.toggle('on'); const card = b.closest('.es-pg, .pn-card'), n = card.querySelectorAll('[data-mi].on').length, ni = card.querySelector('[name=nInstructores]'); if (ni && n > +ni.value) ni.value = n; });
+    $$('[data-mi]').forEach(b => b.onclick = () => { if (!b.classList.contains('on') && !segundoToque(b)) return; b.classList.toggle('on'); pintaOc(); const card = b.closest('.es-pg, .pn-card'), n = card.querySelectorAll('[data-mi].on').length, ni = card.querySelector('[name=nInstructores]'); if (ni && n > +ni.value) ni.value = n; });
     const nomIn = $('[name=nombre][list=es-clientes]');
     if (nomIn) nomIn.onchange = () => { const c = (E.clientes || []).find(x => x.nombre.toLowerCase() === nomIn.value.trim().toLowerCase()); if (!c) return; const f = nomIn.closest('.pn-card, .es-gcv'); if (!f) return; const t = f.querySelector('[name=telefono]'), m = f.querySelector('[name=correo]'); if (t && !t.value) t.value = c.telefono; if (m && !m.value) m.value = c.correo; };
     $$('[data-dv]').forEach(b => b.onclick = () => { diaVer = b.dataset.dv === 'hoy' ? E.hoy : sumar(diaVer, +b.dataset.dv); mesVer = ''; pintar(); });
@@ -1381,6 +1415,8 @@
     $$('[data-dr]').forEach(b => b.onclick = () => abrir({ t: 'clase', ref: b.dataset.dr }));
     $$('[data-dn]').forEach(b => b.onclick = () => { if (b.classList.contains('no') && !confirm(b.dataset.dn + ' no marcó disponible a esa hora. ¿Anotar igual?')) return; manualPre = { fecha: diaVer, hora: b.dataset.dh, ins: b.dataset.dn }; manualOn = true; pintar(); });
     if (manualPre) { const c = pgN; if (c) { if (manualPre.fecha) c.querySelector('[name=fecha]').value = manualPre.fecha; if (manualPre.hora) c.querySelector('[name=hora]').value = manualPre.hora; const ch = manualPre.ins && c.querySelector(`[data-mi="${CSS.escape(manualPre.ins)}"]`); if (ch) ch.classList.add('on'); if (manualPre.cliente) { hojaCliente(c)(manualPre.cliente); } } manualPre = null; }
+    // Nueva clase: los ocupados se marcan según el día, la hora y la duración elegidos
+    if (pgN) { pgN.querySelectorAll('[name=fecha],[name=hora],[name=duracion]').forEach(i => i.addEventListener('change', pintaOc)); pintaOc(); }
     $$('[data-psw]').forEach(b => b.onclick = () => { psLunes = sumar(PS.lunes, +b.dataset.psw); psAbierto = ''; cargarPagos(); });
     $$('[data-psa]').forEach(b => b.onclick = () => { psAbierto = psAbierto === b.dataset.psa ? '' : b.dataset.psa; pintar(); });
     $$('[data-psr]').forEach(b => b.onclick = () => { PS = null; cargarPagos(); });
@@ -1403,7 +1439,7 @@
     if (mg) mg.onclick = () => {
       const c = mg.closest('.es-pg'), v = {}; c.querySelectorAll('[name]').forEach(i => v[i.name] = i.type === 'checkbox' ? i.checked : i.value.trim());
       const elegidos = [...c.querySelectorAll('[data-mi].on')].map(b => b.dataset.mi);
-      const body = Object.assign({ accion: 'manual' }, v, { instructores: elegidos });
+      const body = Object.assign({ accion: 'manual' }, v, { instructores: elegidos, forzar: [...c.querySelectorAll('[data-mi].on.es-oc')].map(b => b.dataset.mi) });
       if (v.pack && c._mas && c._mas.length) { if (c._mas.some(x => !x.fecha)) { c.querySelector('.es-err').textContent = 'Elige el día de cada clase del pack.'; return; } body.mas = c._mas.map(x => ({ fecha: x.fecha, hora: x.hora, personas: x.personas })); }
       if (!v.nombre) { c.querySelector('.es-err').textContent = 'Elige o crea el cliente.'; return; }
       accion(body, mg).then(ok => { if (ok) { manualOn = false; vista = null; pila = []; const pm = E.packMas; msg = E.nuevoLink ? '' : (pm ? (pm.ok + 1) + ' clases de ' + v.nombre + ' guardadas' : 'Clase de ' + v.nombre + ' guardada') + (v.pack === 'nuevo' ? ' y pack vendido' : v.pack ? ' con su pack' : '') + '.' + (pm && pm.fallas.length ? ' No se pudo agendar: ' + pm.fallas.join(', ') + ' (ese horario se tomó). Agéndala aparte.' : ''); c._mas = []; linkNuevo = E.nuevoLink || null; sub = 'reservas'; pintar(); window.scrollTo({ top: 0, behavior: 'smooth' }); } });

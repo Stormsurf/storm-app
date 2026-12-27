@@ -790,11 +790,22 @@
     const pane = app.querySelector("[data-pane='finanzas']"); if(!pane) return;
     // Isidora (30-11): Plata se quedaba cargando. Si la copia guardada en el teléfono no se puede mostrar, se descarta y se sigue cargando.
     if(!FIN && !mes){ FIN = cacheLeer('finanzas'); if(FIN){ fMes = FIN.mes; try{ pintarFinanzas(); }catch(x){ console.warn('finanzas guardadas', x); FIN = null; fMes = ''; } } }
-    if(!FIN || (mes && mes !== FIN.mes)) pane.innerHTML = `${SK(1)}${SK(1)}`;
+    // Isidora (26-12): al tocar otro mes (ej. noviembre) con poca señal, la pantalla quedaba en blanco sin los meses.
+    // Ahora: si ese mes ya se vio en este teléfono se muestra al tiro; si no, los meses quedan arriba con "Cargando…".
+    if(mes && FIN && mes !== FIN.mes){
+      const c = cacheLeer('finanzas@' + mes), antes = FIN;
+      if(c){ FIN = c; fMes = c.mes; try{ pintarFinanzas(); }catch(x){ console.warn('mes guardado', x); FIN = antes; fMes = antes.mes; } }
+      if(FIN.mes !== mes){
+        pane.innerHTML = `<div class='pn-gm'>${(FIN.meses || []).map(m => `<button class='pn-gbtn${m===mes?' on':''}' data-fmes='${esc(m)}'>${esc(mesCorto(m))}</button>`).join('')}</div><p class='pn-sub' style='margin:4px 2px 10px'>Cargando ${esc(mes)}… con poca señal puede tardar un poco.</p>${SK(1)}${SK(1)}`;
+        pane.querySelectorAll('[data-fmes]').forEach(b => b.onclick = () => cargarFinanzas(b.dataset.fmes));
+      }
+    }
+    else if(!FIN) pane.innerHTML = `${SK(1)}${SK(1)}`;
+    if(FIN && FIN.demo){ if(mes && FIN.mes !== mes){ const d = Object.assign({}, FIN, {mes, movs: FIN.movs.filter(m => m.mes === mes)}); setTimeout(() => { FIN = d; fMes = mes; pintarFinanzas(); pane.querySelectorAll('input, .pn-ntgo').forEach(x => x.disabled = true); }, 2500); } return; } // vista previa: simula la espera
     let listo = false;
     const v0 = fVer; // Isidora (19-12): si se anota algo mientras esto carga, lo que llega viene sin lo anotado: no pisar la pantalla
     if(!mes) rapidaPrimero('finanzas', 'finanzas', () => listo, d => { if(escribiendo(pane) || fVer !== v0) return; FIN = conPendientes(d); fMes = d.mes; pintarFinanzas(); }, () => !!pane.querySelector('.pn-skc'));
-    try{ let d = await post(Object.assign({}, auth, {accion:'finanzas', mes: mes || fMes}), 45000); listo = true; if(fBorrando || (fVer !== v0 && !mes)) return; d = conPendientes(d); const igual = FIN && JSON.stringify(FIN) === JSON.stringify(d); FIN = d; fMes = FIN.mes; if(!igual && !escribiendo(pane)) pintarFinanzas(); cacheGuardar('finanzas', d); }
+    try{ let d = await post(Object.assign({}, auth, {accion:'finanzas', mes: mes || fMes}), 45000); listo = true; if(fBorrando || (fVer !== v0 && !mes)) return; d = conPendientes(d); const igual = FIN && JSON.stringify(FIN) === JSON.stringify(d); FIN = d; fMes = FIN.mes; if(!igual && !escribiendo(pane)) pintarFinanzas(); cacheGuardar('finanzas', d); if(d && d.mes) cacheGuardar('finanzas@' + d.mes, d); }
     catch(x){ falloCarga(pane, 'las finanzas', () => cargarFinanzas(mes), x); }
   }
   let fBorrados = [], fBorrando = 0, fVer = 0, fRepetido = '';
@@ -1719,7 +1730,7 @@
     const k = 'verano|' + a.nombre, falta = autDe('verano', a.nombre) === null;
     const abierta = vAbierto === a.nombre || vCambio === a.nombre || ntAbierta === a.nombre || autAbierta === k;
     const tel = (admin || rec) && wa(a.telefono), nNotas = notasDe(a.nombre).length;
-    const sub = [edadTxt(a.edad), !vSem || vSem === 'todas' ? semanasTxt(a.semanas) : MES_SEM[vSem] ? (w => w.length === 4 ? 'mes completo' : (w.length === 1 ? 'semana ' : 'semanas ') + w.map(x => x.slice(1)).join(', '))(a.semanas.filter(x => MES_SEM[vSem].includes(x)).sort()) : '', a.tabla && a.traje ? 'tabla y traje' : a.tabla ? 'tabla' : a.traje ? 'traje' : ''].filter(Boolean).map(esc).join(' · ');
+    const sub = [edadTxt(a.edad), !vSem || vSem === 'todas' ? semanasTxt(a.semanas) : MES_SEM[vSem] ? (w => w.length === 4 ? 'mes completo' : (w.length === 1 ? 'semana ' : 'semanas ') + w.map(x => x.slice(1)).join(', '))(a.semanas.filter(x => MES_SEM[vSem].includes(x)).sort()) : '', (([t, r]) => t && r ? 'tabla y traje' : t ? 'tabla' : r ? 'traje' : '')(vSem && !MES_SEM[vSem] && vSem !== 'todas' ? [conTabla(a, vSem), conTraje(a, vSem)] : [a.tabla, a.traje])].filter(Boolean).map(esc).join(' · ');
     const dato = (t, v) => v ? `<div><small>${t}</small><span>${v}</span></div>` : '';
     return `<div class='pn-vf${abierta ? ' on' : ''}' data-autrow='${esc(k)}' data-vq='${esc(nk(a.nombre))}'>
       <button class='pn-vfh' data-vab='${esc(a.nombre)}' aria-expanded='${abierta}'><span class='pn-vav' data-niv='${esc(a.nivel)}'>${iniciales(a.nombre)}</span>
@@ -1876,6 +1887,44 @@
     const T = Date.UTC(2027, 0, 5, 13) - Date.now(), D0 = Date.now; Date.now = () => D0() + T;
     como('diego');
   }
+  // ---------- Tablas y trajes por semana (Isidora 20-12) ----------
+  // Por semana: cuántas tablas y trajes hay que tener listos y qué niños los arriendan (todos los niveles). Con el mes elegido, una línea por semana.
+  // tablaSem/trajeSem: semanas en que arrienda (programa Verano 20-dic). Sin eso, se usa "arrienda" en todas sus semanas.
+  let vEqAb = false;
+  const conTabla = (a, s) => a.tablaSem ? a.tablaSem.includes(s) : !!a.tabla && a.semanas.includes(s);
+  const conTraje = (a, s) => a.trajeSem ? a.trajeSem.includes(s) : !!a.traje && a.semanas.includes(s);
+  const nTxt = (n, uno, varios) => n + ' ' + (n === 1 ? uno : varios);
+  function vEquipo(v){
+    const al = v.alumnos || [], ord = (a, b) => NIV.indexOf(a.nivel) - NIV.indexOf(b.nivel) || a.nombre.localeCompare(b.nombre);
+    if(MES_SEM[vSem]){
+      const filas = v.semanas.filter(s => MES_SEM[vSem].includes(s.id)).map(s => { const t = al.filter(a => conTabla(a, s.id)).length, r = al.filter(a => conTraje(a, s.id)).length;
+        return `<button class='pn-veqs' data-vs='${s.id}'><b>Semana ${esc(s.id.slice(1))}</b><small>${esc(s.fechas)}</small><span>${nTxt(t, 'tabla', 'tablas')} · ${nTxt(r, 'traje', 'trajes')}</span><i>›</i></button>`; }).join('');
+      return `<div class='pn-card pn-veq'><h3>Tablas y trajes por semana</h3><p class='pn-sub'>Toca una semana para ver los nombres.</p>${filas}</div>`;
+    }
+    if(!vSem || vSem === 'todas') return '';
+    const s = vSem, ninos = al.filter(a => conTabla(a, s) || conTraje(a, s)).sort(ord);
+    const t = ninos.filter(a => conTabla(a, s)).length, r = ninos.filter(a => conTraje(a, s)).length;
+    return `<div class='pn-card pn-veq${vEqAb ? ' on' : ''}'><button class='pn-veqh' data-veq aria-expanded='${vEqAb}'><span><b>Tablas y trajes</b><small>Semana ${esc(s.slice(1))} · todos los niveles</small></span>
+        <span class='pn-veqn'><b>${t}</b> ${t === 1 ? 'tabla' : 'tablas'}</span><span class='pn-veqn'><b>${r}</b> ${r === 1 ? 'traje' : 'trajes'}</span><i>›</i></button>
+      ${vEqAb ? (ninos.length ? `<div class='pn-veql'>${ninos.map(a => `<div><i data-niv='${esc(a.nivel)}'></i><b>${esc(a.nombre)}</b><small>${esc(a.nivel)}</small><span>${conTabla(a, s) && conTraje(a, s) ? 'Tabla y traje' : conTabla(a, s) ? 'Tabla' : 'Traje'}</span></div>`).join('')}</div>`
+        : `<p class='pn-empty'>Nadie arrienda tabla ni traje esta semana.</p>`) : ''}</div>`;
+  }
+  // Vista previa sin código (Isidora 20-12): ?demo=1&vista=equipo. Niños de ejemplo, como lo ve la recepción (sin plata). No guarda nada.
+  function demoEquipo(el){
+    VM_DEMO = true; app = el; acad = 'verano'; pintarVerano.aut = 1;
+    const S = (...n) => n.map(x => 's' + x), E = S(1, 2, 3, 4);
+    const ninos = [['Agustín Pérez','Federados',E,[],[]],['Florencia Rojas','Avanzado',S(1,2),S(1,2),S(1,2)],['Martina Soto','Avanzado',E,[],E],['Lucas Vera','Intermedio',S(1,3),S(1),S(1,3)],
+      ['Benjamín Silva','Intermedio',E,E,E],['Sofía Reyes','Progress',E,E,[]],['Vicente Torres','Iniciante',S(1,2,5),S(1,2,5),S(1,2,5)],['Josefa Muñoz','Iniciante',S(2,3),S(2,3),S(2,3)],
+      ['Tomás Díaz','Iniciante',S(1),[],S(1)],['Emilia Contreras','Kids',S(1,5),[],S(1,5)],['Amanda Fuentes','Kids',E,[],E],['Pedro Lagos','Progress',S(5,6,7,8),S(5,6,7,8),[]]];
+    const fechas = {s1:'4 al 8 ene', s2:'11 al 15 ene', s3:'18 al 22 ene', s4:'25 al 29 ene', s5:'1 al 5 feb', s6:'8 al 12 feb', s7:'15 al 19 feb', s8:'22 al 26 feb'};
+    const alumnos = ninos.map(([nombre, nivel, semanas, tablaSem, trajeSem]) => ({nombre, nivel, semanas, tablaSem, trajeSem, tabla:!!tablaSem.length, traje:!!trajeSem.length, edad:'11', salud:''}));
+    VER = {ok:true, rol:'instructor', recepcion:true, miGrupo:[], mensajes:[], total:alumnos.length, tablas:alumnos.filter(a => a.tabla).length, trajes:alumnos.filter(a => a.traje).length,
+      niveles:NIV.map(n => ({nivel:n, n:alumnos.filter(a => a.nivel === n).length})).filter(x => x.n), aCargo:{},
+      semanas:Object.keys(INI_SEM).map(id => ({id, nombre:'Semana ' + id.slice(1), fechas:fechas[id], n:alumnos.filter(a => a.semanas.includes(id)).length})), alumnos};
+    vSem = 's1'; vEqAb = true;
+    el.innerHTML = `<div class='pn-vdemo'><p>Vista previa con niños de ejemplo · no se guarda nada.</p></div><div class='pn-verano'></div>`;
+    pintarVerano(el.querySelector('.pn-verano'));
+  }
   function pintarVerano(pane){
     const v = VER, admin = v.rol !== 'instructor', rec = !admin && !!v.recepcion; // rec: la recepción ve contactos del apoderado, nunca montos ni pagos
     if(!vSem){ // parte en la semana de hoy (Verano 2027: semana 1 = lunes 4 de enero); si no, la primera con niños
@@ -1897,6 +1946,7 @@
       <div class='pn-vsm'><small>Febrero</small><button class='pn-vsc pn-vsc--todo${vSem === 'feb' ? ' on' : ''}' data-vs='feb'>Todo</button>${v.semanas.filter(s => MES_SEM.feb.includes(s.id)).map(chipSem).join('')}</div>
     </div>
     <p class='pn-vsemt'>${sem ? `<b>${esc(sem.nombre)}</b> · ${esc(sem.fechas)} · ${enSem.length} niño${enSem.length === 1 ? '' : 's'}${sem.cupo ? ' de ' + sem.cupo : ''}` : MES_SEM[vSem] ? `<b>Todo ${vSem === 'ene' ? 'enero' : 'febrero'}</b> · ${enSem.length} niño${enSem.length === 1 ? '' : 's'}` : `<b>Todo el verano</b> · ${v.total} niños`}</p>
+    ${vEquipo(v)}
     <div class='pn-vniv'><button class='${vNiv ? '' : 'on'}' data-vn=''>Todos<small>${enSem.length}</small></button>${vOrden.map(n => { const c = enSem.filter(a => a.nivel === n).length;
       return c ? `<button class='${vNiv === n ? 'on' : ''}' data-vn='${esc(n)}'><i data-niv='${esc(n)}'></i>${esc(n)}${mio(n, vMios) ? ' ★' : ''}<small>${c}</small></button>` : ''; }).join('')}</div>
     <div class='pn-card'><h3>${vNiv ? esc(vNiv) : 'Todos los niveles'}<span class='pn-count'>${lista.length}</span></h3>
@@ -1914,7 +1964,8 @@
     pane.innerHTML = h;
     const vf = pane.querySelector('[data-vfin]'); if(vf) vf.onclick = irAFinanzasVerano;
     bindVm(pane, v, () => pintarVerano(pane));
-    pane.querySelectorAll('[data-vs]').forEach(b => b.onclick = () => { vSem = b.dataset.vs; pintarVerano(pane); });
+    pane.querySelectorAll('[data-vs]').forEach(b => b.onclick = () => { const deMes = b.classList.contains('pn-veqs'); vSem = b.dataset.vs; if(deMes) vEqAb = true; pintarVerano(pane); });
+    const eq = pane.querySelector('[data-veq]'); if(eq) eq.onclick = () => { vEqAb = !vEqAb; pintarVerano(pane); };
     const vb = pane.querySelector('[data-vbus]'); if(vb) vb.oninput = () => { const t = nk(vb.value); pane.querySelectorAll('[data-vq]').forEach(r => { r.hidden = !!t && !r.dataset.vq.split(' ').some(w => w.startsWith(t)) && !r.dataset.vq.includes(t); }); pane.querySelectorAll('.pn-grp').forEach(g => { g.hidden = !g.querySelector('[data-vq]:not([hidden])'); }); };
     pane.querySelectorAll('[data-vab]').forEach(b => b.onclick = () => { const n = b.dataset.vab, ab = b.parentNode.classList.contains('on'); vAbierto = ab ? '' : n; if(ab){ if(vCambio === n) vCambio = ''; if(ntAbierta === n) ntAbierta = ''; if(autAbierta === 'verano|' + n) autAbierta = ''; } pintarVerano(pane); });
     pane.querySelectorAll('[data-vn]').forEach(b => b.onclick = () => { vNiv = b.dataset.vn; pintarVerano(pane); });
@@ -2159,6 +2210,7 @@
       },
       montar(el, a){ app = el; auth = a; load(); },
       demoAvisos: el => demoAvisos(el),
+      demoEquipo: el => demoEquipo(el), // vista previa sin código: tablas y trajes por semana (Verano)
       demoPlata: el => demoPlata(el), // vista previa sin código: gastos grandes aparte
       demoSueldos: el => demoSueldos(el), // vista previa sin código: sueldos de Verano // vista previa sin código: avisos con fotos (Verano)
       ir(x){ acad = x; try{ sessionStorage.setItem(KEY + '-acad', x); }catch(_){} if(app && app.querySelector('.pn-sw')) mostrarAcad(); },
