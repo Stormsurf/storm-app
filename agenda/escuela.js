@@ -417,7 +417,7 @@
 
   // A mano se puede anotar a cualquier hora (cada 30 min, 7:00 a 19:30), no solo los bloques de la web
   const horasMano = () => { const l = new Set(E.horarios); for (let m = 7 * 60; m <= 19 * 60 + 30; m += 30) l.add(String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0')); return [...l].sort(); };
-  const msgLink = L => 'Hola ' + L.nombre.split(' ')[0] + '! Te dejo el link para pagar tu clase de surf con Storm: ' + flarga(L.fecha).toLowerCase() + ' a las ' + L.hora + ', ' + L.personas + (L.personas === 1 ? ' persona' : ' personas') + ', ' + clp(L.total) + '. Al pagar te llega el comprobante y la ficha para llenar.\n' + L.url;
+  const msgLink = L => 'Hola ' + L.nombre.split(' ')[0] + '! Te dejo el link para pagar tu clase de surf con Storm: ' + flarga(L.fecha).toLowerCase() + ' a las ' + L.hora + ', ' + L.personas + (L.personas === 1 ? ' persona' : ' personas') + (L.instructores > 1 ? ' con ' + L.instructores + ' instructores' : '') + ', ' + clp(L.total) + '. Al pagar te llega el comprobante y la ficha para llenar.\n' + L.url;
   const sv = d => `<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'>${d}</svg>`;
   const ICO = {
     dia: sv("<rect x='3.5' y='5' width='17' height='15' rx='3'/><path d='M3.5 10h17M8 3v4M16 3v4'/>"),
@@ -527,15 +527,25 @@
   const MEDIOS = [['POS', 'POS'], ['Transferencia', 'Transferencia'], ['Efectivo', 'Efectivo'], ['Factura', 'Factura'], ['Mercado Pago', 'Reserva online'], ['Por pagar', 'Aún no paga']];
   const medioTxt = m => m === 'Mercado Pago' ? 'Reserva online' : m === 'Flow' ? 'Reserva online (Flow)' : /^Webpay/.test(m) ? 'Reserva online (' + m + ')' : m;
   // tabla de precios (igual que el servidor): máximo 4 personas y 2 menores de 8 por instructor (Armada); de 5 a 8 adultos, precio por persona
-  function cotiza(p, m) {
+  // n0: instructores elegidos a mano. Si son más que los de la tabla, la clase se divide en más grupos y cada uno se cobra como una clase de su tamaño
+  function cotiza(p, m, n0) {
     const a = E.ajustes || {}, g = [];
     p = Math.max(1, Math.floor(+p || 1)); m = Math.max(0, Math.min(p, Math.floor(+m || 0)));
     if (p > (a.maxWeb || 8) && !m) g.push(p); // grupo grande: total a mano
-    else for (let n = Math.max(1, Math.ceil(p / 4), Math.floor(m / 2)); ; n++) { const x = Array.from({ length: n }, (_, i) => [Math.floor(p / n) + (i < p % n ? 1 : 0), Math.floor(m / n) + (i < m % n ? 1 : 0)]); if (x.every(([t, k]) => t <= 4 && (k <= 2 || (k === 3 && t === 3)))) { x.forEach(([t]) => g.push(t)); break; } }
+    else for (let n = Math.max(1, Math.ceil(p / 4), Math.floor(m / 2), Math.min(p, Math.floor(+n0 || 0))); ; n++) { const x = Array.from({ length: n }, (_, i) => [Math.floor(p / n) + (i < p % n ? 1 : 0), Math.floor(m / n) + (i < m % n ? 1 : 0)]); if (x.every(([t, k]) => t <= 4 && (k <= 2 || (k === 3 && t === 3)))) { x.forEach(([t]) => g.push(t)); break; } }
     const pp = p >= 5 && p <= (a.maxWeb || 8) ? Number(a.porPersona) || 25000 : 0, extra = pp ? Math.max(0, g.length - Math.ceil(p / 4)) : 0; // + porPersona por cada instructor de más que piden los niños
     const precios = g.map(x => pp ? x * pp : Number((a.precios || {})[x]) || 0); if (extra) precios.push(extra * pp);
     return { ins: g.length, precio: precios.every(Boolean) ? precios.reduce((t, x) => t + x, 0) : 0 };
   }
+  // Cuántos instructores se pueden elegir (Isidora 28-12, igual que el servidor): 1 a 4 personas, 1 (2 si hay niños menores de 8); 5 o más, 2 o más
+  function tope(p, m) {
+    p = Math.max(1, Math.floor(+p || 1)); m = Math.max(0, Math.floor(+m || 0));
+    const min = cotiza(p, m).ins; return { min, max: p <= 4 ? Math.max(min, m > 0 ? 2 : 1) : 99 };
+  }
+  const topeTxt = (p, m) => { const t = tope(p, m); p = Math.max(1, Math.floor(+p || 1)); return t.max === 99 ? `${p} personas: ${t.min} instructores o más` : t.max === 1 ? '1 a 4 personas: 1 instructor (2 si hay niños)' : `con niños: hasta ${t.max} instructores`; };
+  // Lo que cambia el precio con más instructores que los de la tabla
+  const difIns = (p, m, n) => { const t = tope(p, m), base = cotiza(p, m).precio, con = cotiza(p, m, n).precio; return n > t.min && base && con > base ? `Con ${n} instructores la clase sale <b>${clp(con)}</b>: ${clp(base)} con ${t.min} + <b>${clp(con - base)}</b> por ${n - t.min === 1 ? 'el instructor extra' : 'los ' + (n - t.min) + ' instructores extra'}.` : ''; };
+  const ordenOn = card => { const o = (card._orden || []).filter(x => x.classList.contains('on')); return o.concat([...card.querySelectorAll('[data-mi].on')].filter(x => !o.includes(x))); };
   const faltaCobrar = r => (r.saldos || []).filter(x => !x.medio).reduce((t, x) => t + (x.monto || 0), 0);
   // Lo que falta cobrar de una clase (igual que en el servidor). Las que se están pagando en la web en este momento no cuentan.
   const debeDe = r => r.estado === 'cancelada' || r.pack || r.medio === 'Pack' ? 0 : r.estado === 'pendiente' ? (/^Agregada a mano/.test(r.nota || '') ? r.total || 0 : 0) : r.medio === 'Por pagar' ? r.total || 0 : faltaCobrar(r);
@@ -597,12 +607,18 @@
     if (abierta !== r.ref) return '';
     const pie = (go, txt, cl = '') => `<p class='es-err vivo'></p><button class='es-big${cl}' data-go='${go}'${go === 'ins' && !sel.length ? ' disabled' : ''}>${txt}</button><button class='es-no' data-cerrar>${go === 'cancelar' ? 'No, volver' : 'Cancelar'}</button>`;
     if (modo === 'ins') {
-      const n = r.instructores.length;
+      const n = r.instructores.length, tp = tope(r.personas, r.menores || 0), cuesta = r.total != null && !esGift(r.pack);
+      const dif = sel.length && sel.length !== n && cuesta ? cotiza(r.personas, r.menores || 0, sel.length).precio - cotiza(r.personas, r.menores || 0, n).precio : 0;
+      const pagada = r.estado === 'pagada' && r.medio !== 'Por pagar';
+      const difTxt = !dif ? '' : r.estado === 'pendiente' ? `Esta clase espera su pago por link: para ${sel.length > n ? 'sumar' : 'sacar'} un instructor, cancélala y anótala de nuevo.`
+        : dif > 0 ? `Con ${sel.length} instructores la clase sube a <b>${clp((r.total || 0) + dif)}</b> (+${clp(dif)} por el instructor extra)${pagada ? ': la diferencia queda por cobrar aparte.' : '.'}`
+        : `Con ${sel.length} instructor${sel.length === 1 ? '' : 'es'} la clase baja a <b>${clp(Math.max(0, (r.total || 0) + dif))}</b>${pagada ? ': le quedan ' + clp(-dif) + ' como bono a favor.' : '.'}`;
       return `<div class='es-caja es-ed'><p class='es-edp'>Toca ${n === 1 ? 'al nuevo instructor' : 'a los nuevos instructores'} de esta clase. El que elijas reemplaza al anterior.</p>
         <div class='es-mchips'>${E.instructores.filter(i => i.activo).map(i => {
           const oc = noDispo(i.nombre, r.fecha, r.hora, r.duracion, r.ref), on = sel.includes(i.nombre), arm = armado === i.nombre;
           return `<button class='es-chip${on ? ' on' : ''}${oc ? ' es-oc' : ''}${arm ? ' arm' : ''}' data-sel='${esc(i.nombre)}'>${esc(i.nombre)}${oc ? '<small>' + esc(ocTxt(oc, on, arm)) + '</small>' : !dispo(i.nombre, r.fecha, r.hora) ? '<small>no marcó disponible</small>' : ''}</button>`; }).join('')}</div>
-        <p class='es-edp' style='margin-top:6px'>${sumarIns ? 'Toca a quienes quieras sumar.' : `<button class='pn-link' data-sumarins>Sumar otro instructor</button>`}</p>
+        <p class='es-edp' style='margin-top:6px'>${sumarIns ? (tp.max === 99 ? 'Toca a quienes quieras sumar.' : `Toca a quien quieras sumar (máximo ${tp.max}).`) : sel.length < tp.max ? `<button class='pn-link' data-sumarins>Sumar otro instructor</button>` : `<small>${r.personas <= 4 && !r.menores ? 'De 1 a 4 personas va 1 instructor. Con niños menores de 8 pueden ir 2.' : 'Esta clase ya tiene el máximo de instructores.'}</small>`}</p>
+        ${difTxt ? `<p class='es-edp es-dif'>${difTxt}</p>` : ''}
         ${pie('ins', 'Guardar' + (sel.length && sel.length !== n ? ' (' + sel.length + ' instructor' + (sel.length === 1 ? '' : 'es') + ')' : ''))}</div>`;
     }
     if (modo === 'mover') return `<div class='es-caja es-ed'><div class='es-2'><label><span class='es-lb'>Nuevo día</span><input class='es-in' type='date' id='es-mf' value='${r.fecha}'></label>
@@ -654,7 +670,7 @@
   function paginaClase(r, admin) {
     const E0 = estadoDe(r), nf = (r.fichas || []).length, viva = r.estado !== 'cancelada';
     const pide = 'Hola ' + r.nombre.split(' ')[0] + ', antes de la clase de surf necesitamos la ficha de cada participante (2 minutos): ' + (r.linkFicha || '');
-    const ml = r.linkPago ? msgLink({ nombre: r.nombre, fecha: r.fecha, hora: r.hora, personas: r.personas, total: r.total, url: r.linkPago }) : '';
+    const ml = r.linkPago ? msgLink({ nombre: r.nombre, fecha: r.fecha, hora: r.hora, personas: r.personas, instructores: r.instructores.length, total: r.total, url: r.linkPago }) : '';
     let h = `<div class='es-pg'>${cabeza('Clase')}<div class='es-pgb'>`;
     const esCli = admin && (E.clientes || []).some(c => c.nombre === r.nombre);
     h += `<div class='es-hero'>${avatar(r.nombre, 'xl')}<div><b${esCli ? ` class='es-tapn' data-cliv='${esc(r.nombre)}'` : ''}>${esc(r.nombre)}${esCli ? ' <span>›</span>' : ''}</b><small>${esc(flarga(r.fecha))} · ${esc(r.hora)} a ${fin(r.hora, r.duracion)}</small></div></div>`;
@@ -878,12 +894,12 @@
       <div class='es-3'><label><span class='es-lb'>Personas</span><input class='es-in' type='number' name='personas' min='1' value='2' inputmode='numeric'></label>
         <label><span class='es-lb'>Niños &lt;8</span><input class='es-in' type='number' name='menores' min='0' value='0' inputmode='numeric'></label>
         <label><span class='es-lb'>Duración</span><select class='es-in' name='duracion'><option value='60'>1 h</option><option value='90' selected>1 h 30</option><option value='120'>2 h</option></select></label></div>
-      <span class='es-lb'>Instructores <small>· si no eliges, la app elige entre los libres</small></span>
+      <span class='es-lb'>Instructores <small data-tope>· ${topeTxt(2, 0)}. Si no eliges, la app elige entre los libres</small></span>
       <div class='es-mchips'>${n.map(i => `<button type='button' class='es-chip' data-mi='${esc(i.nombre)}'>${esc(i.nombre)}</button>`).join('')}</div>
       <div class='es-caja'><b>Pago</b><input type='hidden' name='pack' value=''><input type='hidden' name='bono' value=''><div data-pkz></div><div data-bnz></div>
         <div class='es-2' data-pkh><label><span class='es-lb' data-pkl>Total a cobrar</span><input class='es-in' name='total' inputmode='numeric' value='${(cotiza(2, 0).precio || '')}' data-auto='1'></label>
           <label><span class='es-lb'>N° instructores</span><input class='es-in' type='number' name='nInstructores' min='1' value='${cotiza(2, 0).ins}' inputmode='numeric' data-auto='1'></label></div>
-        <p class='es-dif' data-bnn hidden></p>
+        <p class='es-edp es-dif' data-insdif hidden></p><p class='es-dif' data-bnn hidden></p>
         <label data-pkm><span class='es-lb'>¿Cómo paga?</span><select class='es-in' name='medio'>${MEDIOS.filter(m => m[0] !== 'Mercado Pago').map(([v, t]) => `<option value='${v}'${v === 'Por pagar' ? ' selected' : ''}>${v === 'Por pagar' ? 'Aún no paga' : 'Ya pagó con ' + t}</option>`).join('')}<option value='Link de pago' data-link>Aún no paga: mandarle link de pago</option></select></label>
         <label class='es-chk' data-pka><input type='checkbox' name='avisar'>Si ya pagó, mandarle el comprobante por correo</label></div>
       <label><span class='es-lb'>Nota interna</span><textarea class='es-in' name='comentario' rows='2' placeholder='Solo la ve el equipo'></textarea></label>
@@ -1341,7 +1357,7 @@
       if (!sel.includes(v) && b.classList.contains('es-oc') && armado !== v) { armado = v; pintar(); return; }
       armado = '';
       if (sel.includes(v)) { sel = sel.filter(x => x !== v); forz = forz.filter(x => x !== v); }
-      else { sel.push(v); if (b.classList.contains('es-oc')) forz.push(v); if (!sumarIns) while (sel.length > n) sel.shift(); }
+      else { sel.push(v); if (b.classList.contains('es-oc')) forz.push(v); const mx = sumarIns && r ? tope(r.personas, r.menores || 0).max : n; while (sel.length > mx) sel.shift(); }
       pintar();
     });
     const go = $('[data-go]');
@@ -1407,7 +1423,13 @@
     $$('[data-fvig]').forEach(b => b.onclick = () => { const i = pane.querySelector(`[data-fvdoc='${b.dataset.fvig}']`), v = i ? i.value.trim() : ''; if (!v) { if (i) i.focus(); return; }
       accion({ accion: 'ficha-vigente', ref: b.dataset.fvig, documento: v }, b).then(ok => { if (ok) { msg = E.aviso || 'Ficha agregada.'; pintar(); } }); });
     $$('[data-papel]').forEach(c => c.onchange = () => accion({ accion: 'datos', ref: c.dataset.papel, fichasPapel: c.checked ? 1 : 0 }, null).then(ok => { if (ok) { msg = c.checked ? 'Fichas en papel anotadas.' : 'Listo.'; pintar(); } }));
-    $$('[data-mi]').forEach(b => b.onclick = () => { if (!b.classList.contains('on') && !segundoToque(b)) return; b.classList.toggle('on'); pintaOc(); const card = b.closest('.es-pg, .pn-card'), n = card.querySelectorAll('[data-mi].on').length, ni = card.querySelector('[name=nInstructores]'); if (ni && n > +ni.value) ni.value = n; });
+    $$('[data-mi]').forEach(b => b.onclick = () => { if (!b.classList.contains('on') && !segundoToque(b)) return;
+      const card = b.closest('.es-pg, .pn-card'), per = card.querySelector('[name=personas]'), men = card.querySelector('[name=menores]');
+      if (!b.classList.contains('on') && per) { // Isidora 28-12: tope de instructores; el nuevo reemplaza al primero que se eligió
+        const mx = tope(per.value, men && men.value).max, on = ordenOn(card);
+        if (on.length >= mx) on.slice(0, on.length - mx + 1).forEach(x => x.classList.toggle('on', false)); }
+      b.classList.toggle('on'); card._orden = ordenOn(card).filter(x => x !== b).concat(b.classList.contains('on') ? [b] : []);
+      pintaOc(); const n = card.querySelectorAll('[data-mi].on').length, ni = card.querySelector('[name=nInstructores]'); if (ni && n > +ni.value) ni.value = n; if (card._re) card._re(); });
     const nomIn = $('[name=nombre][list=es-clientes]');
     if (nomIn) nomIn.onchange = () => { const c = (E.clientes || []).find(x => x.nombre.toLowerCase() === nomIn.value.trim().toLowerCase()); if (!c) return; const f = nomIn.closest('.pn-card, .es-gcv'); if (!f) return; const t = f.querySelector('[name=telefono]'), m = f.querySelector('[name=correo]'); if (t && !t.value) t.value = c.telefono; if (m && !m.value) m.value = c.correo; };
     $$('[data-dv]').forEach(b => b.onclick = () => { diaVer = b.dataset.dv === 'hoy' ? E.hoy : sumar(diaVer, +b.dataset.dv); mesVer = ''; pintar(); });
@@ -1428,12 +1450,21 @@
       b.disabled = true; b.textContent = '…'; cargarPagos({ marcarClase: { instructor: b.dataset.psi, ref: b.dataset.psc, pagado: b.dataset.pv === '1' } }); });
     const mc = pgN;
     if (mc) {
-      const re = () => { const c = cotiza(mc.querySelector('[name=personas]').value, mc.querySelector('[name=menores]').value), t = mc.querySelector('[name=total]'), n = mc.querySelector('[name=nInstructores]');
-        const pk = mc.querySelector('[name=pack]').value;
-        if (t.dataset.auto) t.value = pk === 'nuevo' ? (mc._precioMix ? mc._precioMix(mc.querySelector('[name=personas]').value) : precioPack(mc.querySelector('[name=personas]').value)) : (c.precio || ''); t.placeholder = c.precio ? '' : 'escribe el total (grupo grande)';
-        if (n.dataset.auto) n.value = Math.max(c.ins, mc.querySelectorAll('[data-mi].on').length); };
+      const re = () => { const p = mc.querySelector('[name=personas]').value, m = mc.querySelector('[name=menores]').value, t = mc.querySelector('[name=total]'), n = mc.querySelector('[name=nInstructores]');
+        const pk = mc.querySelector('[name=pack]').value, tp = tope(p, m);
+        // Isidora 28-12: nunca más instructores que el tope (si bajan las personas o los niños, sale el último elegido) ni menos que los de la tabla
+        const on = ordenOn(mc); on.slice(tp.max).forEach(x => x.classList.toggle('on', false)); mc._orden = on.slice(0, tp.max);
+        const elegidos = Math.min(on.length, tp.max);
+        if (n.dataset.auto) n.value = Math.max(tp.min, elegidos); else n.value = Math.min(tp.max, Math.max(tp.min, elegidos, +n.value || 1));
+        n.max = tp.max === 99 ? '' : tp.max;
+        const ni = Math.max(tp.min, +n.value || 1), c = cotiza(p, m, ni);
+        if (t.dataset.auto) t.value = pk === 'nuevo' ? (mc._precioMix ? mc._precioMix(p) : precioPack(p)) : (c.precio || ''); t.placeholder = c.precio ? '' : 'escribe el total (grupo grande)';
+        const tx = mc.querySelector('[data-tope]'); if (tx) tx.textContent = '· ' + topeTxt(p, m) + '. Si no eliges, la app elige entre los libres';
+        const dz = mc.querySelector('[data-insdif]'), dh = pk ? '' : difIns(p, m, ni); if (dz) { dz.hidden = !dh; dz.innerHTML = dh; } };
+      mc._re = re; re();
       mc.querySelectorAll('[name=personas],[name=menores]').forEach(i => i.addEventListener('input', re));
       mc.querySelectorAll('[name=total],[name=nInstructores]').forEach(i => i.addEventListener('input', () => { delete i.dataset.auto; }));
+      mc.querySelector('[name=nInstructores]').addEventListener('change', re);
     }
     const mg = $('[data-manual-go]');
     if (mg) mg.onclick = () => {

@@ -178,19 +178,32 @@ const MEDIOS = ['POS', 'Transferencia', 'Efectivo', 'Factura', 'Por pagar', 'Mer
 /** Reparte la clase entre instructores (Isidora 25-11): máximo 4 personas y máximo 2 menores de 8 por instructor;
  *  un grupo de solo 3 niños puede ir con 1 instructor. Los niños se reparten entre todos los instructores.
  *  Ej.: 3 niños = 1; 2 niños + 2 adultos = 1 (4); 4 niños = 2+2; 6 con 4 niños = 3+3; 8 con 6 niños = 3+3+2. */
-function armarGrupos(p, k, c) {
+function armarGrupos(p, k, c, nMin) {
   c = c || 0;
-  for (let n = Math.max(1, Math.ceil(p / MAX_GRUPO), Math.floor(k / MAX_MENORES), Math.ceil(c / MAX_NINOS)); ; n++) {
+  for (let n = Math.max(1, Math.ceil(p / MAX_GRUPO), Math.floor(k / MAX_MENORES), Math.ceil(c / MAX_NINOS), Math.min(p, Math.floor(Number(nMin) || 0))); ; n++) {
     const g = Array.from({ length: n }, (_, i) => ({ personas: Math.floor(p / n) + (i < p % n ? 1 : 0), k: Math.floor(k / n) + (i < k % n ? 1 : 0) }));
     if (g.every(x => x.personas <= MAX_GRUPO && (x.k <= MAX_MENORES || (x.k === 3 && x.personas === 3)))) return g;
   }
 }
-function cotizar(a, personas, menores, ninos, nivel) {
+/** Cuántos instructores se pueden elegir (Isidora 28-12): de 1 a 4 personas va 1 (o 2 si hay niños menores de 8);
+ *  de 5 o más van 2 o más. Nunca menos de los que pide la tabla. */
+function topeInstructores(a, personas, menores, ninos, nivel) {
+  const min = cotizar(a, personas, menores, ninos, nivel).instructores;
+  return { min, max: personas <= MAX_GRUPO ? Math.max(min, menores > 0 ? 2 : 1) : Infinity };
+}
+function revisarInstructores(a, n, personas, menores, ninos, nivel) {
+  const t = topeInstructores(a, personas, menores, ninos, nivel);
+  if (n > t.max) throw err(personas <= MAX_GRUPO && !menores ? 'De 1 a 4 personas va 1 instructor. Con niños menores de 8 pueden ir 2.' : 'Para ' + personas + ' personas pueden ir hasta ' + t.max + ' instructores.');
+  return t;
+}
+/** nIns: instructores elegidos a mano. Si son más que los de la tabla, la clase se divide en más grupos y cada grupo se cobra
+ *  como una clase de su tamaño (igual que cuando los niños piden otro instructor); de 5 a 8, se suma porPersona por cada uno de más. */
+function cotizar(a, personas, menores, ninos, nivel, nIns) {
   personas = Math.floor(Number(personas)); menores = Math.floor(Number(menores) || 0); ninos = Math.floor(Number(ninos) || 0);
   const inter = nivel === 'intermedio'; if (inter) { menores = 0; ninos = 0; personas = Math.min(personas, maxInter(a)); }
   if (!(personas >= 1)) throw err('Elige cuántas personas son.');
   if (menores < 0 || ninos < 0 || menores + ninos > personas) throw err('Revisa cuántos son niños.');
-  const grupos = personas > a.maxWeb && !menores && !ninos ? [{ personas, k: 0 }] : armarGrupos(personas, menores, ninos); // grupo grande anotado a mano: un solo grupo (total a mano)
+  const grupos = personas > a.maxWeb && !menores && !ninos ? [{ personas, k: 0 }] : armarGrupos(personas, menores, ninos, nIns); // grupo grande anotado a mano: un solo grupo (total a mano)
   let precio = 0, pago = 0;
   const pp = !inter && personas >= 5 && personas <= a.maxWeb ? Number(a.porPersona) || AJUSTES_BASE.porPersona : 0; // 5 a 8: precio por persona
   const extra = pp ? Math.max(0, grupos.length - Math.ceil(personas / MAX_GRUPO)) : 0; // instructores de más que piden los niños: se cobra porPersona por cada uno
@@ -440,7 +453,7 @@ async function tarifas(db) {
 function repartirPago(a, tar, personas, menores, ninos, ins, pagoManual, nivel) {
   const out = {};
   if (pagoManual != null) { ins.forEach(n => out[n] = pagoManual); out._manual = 1; return out; } // escrito a mano: es lo que gana CADA instructor
-  const c = cotizar(a, personas, menores, ninos, nivel);
+  const c = cotizar(a, personas, menores, ninos, nivel, menores > 0 && personas <= MAX_GRUPO ? ins.length : 0); // 2º instructor por los niños: cada uno toma su grupo
   ins.forEach((n, k) => {
     const g = c.grupos[k], clave = g && g.personas <= 5 ? g.personas : 'grupo', t = tar[n] || {};
     // Clase Intermedio (Isidora 17-12): se paga con su propia tabla (Ajustes > Precios), igual para Diego y Francisco
@@ -2613,9 +2626,18 @@ async function editar(env, q, d, ctx) {
   if (!r) throw err('No encontramos la reserva.');
   const fecha = d.fecha ? String(d.fecha) : r.fecha, hora = d.hora ? normHora(d.hora) : r.hora;
   if (!esFecha(fecha) || !hora) throw err('Revisa el día y la hora.');
-  const ins = Array.isArray(d.instructores) && d.instructores.length ? d.instructores.map(String) : parseLista(r.instructores);
+  const ins = Array.isArray(d.instructores) && d.instructores.length ? [...new Set(d.instructores.map(String))] : parseLista(r.instructores);
   const lista = (await instructores(db)).map(i => i.nombre);
   if (ins.some(i => !lista.includes(i))) throw err('Ese instructor no está en la Escuela.');
+  // Isidora 28-12: si cambia cuántos instructores van, se revisa el tope y la diferencia de precio queda por cobrar (o a favor)
+  const nAntes = parseLista(r.instructores).length, menores = r.menores || 0;
+  let total = r.total, saldos = null;
+  if (ins.length !== nAntes) {
+    if (ins.length > nAntes) revisarInstructores(a, ins.length, r.personas, menores, r.ninos || 0, r.nivel);
+    const dif = esGift(r.pack) ? 0 : cotizar(a, r.personas, menores, r.ninos || 0, r.nivel, ins.length).precio - cotizar(a, r.personas, menores, r.ninos || 0, r.nivel, nAntes).precio;
+    if (dif && r.estado === 'pendiente') throw err('Esta clase espera su pago por link. Cancélala y anótala de nuevo con ' + ins.length + ' instructor' + (ins.length === 1 ? '' : 'es') + '.');
+    if (dif) { total = Math.max(0, (r.total || 0) + dif); saldos = saldosNuevos(r, total); }
+  }
   const fijo = r.estado === 'pagada' || r.estado === 'revisar' ? 0 : Date.now() + a.retencionMin * 60000;
   const st = [db.prepare('DELETE FROM bloques WHERE ref = ?').bind(r.ref)], fz = forzados(d);
   // quien ya estaba en la clase a esa misma hora la conserva (pudo quedar puesto "igual" encima de otra)
@@ -2628,9 +2650,11 @@ async function editar(env, q, d, ctx) {
   if (Object.keys(ay).length) pagos._ayudantes = ay;
   Object.keys(ay).forEach(i => bloquesDe(hora, durDe(a, r)).forEach(b => st.push(insBloque(db, fz.has(i)).bind(i, fecha, b, r.ref, fijo))));
   st.push(db.prepare('UPDATE reservas SET fecha = ?, hora = ?, instructores = ?, estado = ?, pagos = ?, pago_instructor = ?, recordatorio = CASE WHEN fecha = ? THEN recordatorio ELSE 0 END WHERE ref = ?').bind(fecha, hora, JSON.stringify(ins), estadoNuevo, JSON.stringify(pagos), sumaPagos(pagos), fecha, r.ref));
+  if (total !== r.total) st.push(db.prepare('UPDATE reservas SET total = ?, saldos = ? WHERE ref = ?').bind(total, JSON.stringify(saldos || saldosDe(r)), r.ref));
   try { await db.batch(st); }
   catch (x) { if (/UNIQUE|constraint/i.test(String(x.message))) throw err(Object.keys(ay).length ? 'Ese instructor o el ayudante ya tiene otra clase a esa hora.' : 'Ese instructor ya tiene otra clase a esa hora.'); throw x; }
-  await anotar(db, q, 'editar ' + r.ref + ' → ' + fecha + ' ' + hora + ' ' + ins.join(', '));
+  if (total !== r.total && r.estado === 'pagada' && r.medio !== 'Por pagar' && !r.pack) { const fav = (saldos || []).find(x => x.medio === 'favor'); await bonoFavor(db, r, r.nombre, r.telefono, r.correo, fav ? -fav.monto : 0); }
+  await anotar(db, q, 'editar ' + r.ref + ' → ' + fecha + ' ' + hora + ' ' + ins.join(', ') + (total !== r.total ? ' total ' + total : ''));
   if ((r.estado === 'pagada' || r.estado === 'revisar') && !(await avisoEsperando(db, r.ref))) { // si su aviso aún espera, sale después con los datos nuevos
     const antes = parseLista(r.instructores), nuevos = ins.filter(i => !antes.includes(i)), salen = antes.filter(i => !ins.includes(i));
     const cuando = diaCorto(fecha) + ' · ' + hora, movida = fecha !== r.fecha || hora !== r.hora;
@@ -2644,6 +2668,20 @@ async function editar(env, q, d, ctx) {
     })());
   }
   return panel(env, q);
+}
+/** Saldos de una clase ya pagada cuando cambia su total: lo ya pagado se compara con el total nuevo; si falta, queda UNA diferencia
+ *  por cobrar; si sobra, queda "a favor del cliente" (nunca un cobro). */
+function saldosNuevos(r, total) {
+  let saldos = saldosDe(r);
+  if (r.estado === 'pagada' && r.medio !== 'Por pagar' && (total !== r.total || saldos.length)) {
+    const base = (r.total || 0) - saldos.reduce((t, x) => t + (x.monto || 0), 0);
+    const cobradas = saldos.filter(x => x.medio && x.medio !== 'favor'), pagado = base + cobradas.reduce((t, x) => t + (x.monto || 0), 0);
+    const antes = saldos.find(x => !x.medio);
+    saldos = cobradas.slice();
+    if (total > pagado) saldos.push({ monto: total - pagado, medio: '', fecha: antes ? antes.fecha : ahoraChile().fecha });
+    else if (total < pagado) saldos.push({ monto: total - pagado, medio: 'favor', fecha: ahoraChile().fecha });
+  }
+  return saldos;
 }
 /** Editar los datos de una clase ya anotada: cliente, personas, total, medio, pago instructor y duración (día/hora/instructor van por "editar"). */
 async function datos(env, q, d) {
@@ -2670,15 +2708,7 @@ async function datos(env, q, d) {
   // Clase ya pagada y sube el total (sumaron personas): la diferencia queda por cobrar aparte, sin tocar el pago original.
   // Se recalcula cada vez: lo ya pagado (pago original + diferencias cobradas) se compara con el total nuevo.
   // Si falta, queda UNA diferencia por cobrar; si sobra, queda "a favor del cliente" (nunca un cobro).
-  let saldos = saldosDe(r);
-  if (r.estado === 'pagada' && r.medio !== 'Por pagar' && (total !== r.total || saldos.length)) {
-    const base = (r.total || 0) - saldos.reduce((t, x) => t + (x.monto || 0), 0);
-    const cobradas = saldos.filter(x => x.medio && x.medio !== 'favor'), pagado = base + cobradas.reduce((t, x) => t + (x.monto || 0), 0);
-    const antes = saldos.find(x => !x.medio);
-    saldos = cobradas.slice();
-    if (total > pagado) saldos.push({ monto: total - pagado, medio: '', fecha: antes ? antes.fecha : ahoraChile().fecha });
-    else if (total < pagado) saldos.push({ monto: total - pagado, medio: 'favor', fecha: ahoraChile().fecha });
-  }
+  const saldos = saldosNuevos(r, total);
   const pagaAhora = r.estado === 'pendiente' && MEDIOS.includes(d.medio) && !['Mercado Pago', 'Por pagar'].includes(d.medio) && (d.medio !== r.medio || !!d.pagada);
   // Isidora (30-11): se cobra ahora (estaba 'Por pagar' o esperando pago): cuenta hoy en el cuadre, no el día en que se anotó. Si vuelve a 'Por pagar', sin día.
   await colCobrada(db);
@@ -2791,10 +2821,11 @@ async function manual(env, q, d, ctx) {
   const menores = Math.max(0, Math.min(personas, Math.floor(Number(d.menores) || 0)));
   const ninos = Math.max(0, Math.min(personas - menores, Math.floor(Number(d.ninos) || 0)));
   const nombre = nombrePropio(d.nombre); if (nombre.length < 2) throw err('Escribe el nombre del cliente.');
-  const c = cotizar(a, personas, menores, ninos); // más de 5 adultos: sin precio de tabla (escribe el total), pago instructor = grupo
-  let total = d.total === '' || d.total == null ? c.precio : Math.round(Number(String(d.total).replace(/\D/g, '')) || 0);
   const elegidos = Array.isArray(d.instructores) ? [...new Set(d.instructores.map(String).filter(Boolean))] : [];
-  const nIns = Math.max(c.instructores, Math.floor(Number(d.nInstructores) || 0), elegidos.length);
+  const nIns = Math.max(cotizar(a, personas, menores, ninos).instructores, Math.floor(Number(d.nInstructores) || 0), elegidos.length);
+  revisarInstructores(a, nIns, personas, menores, ninos); // Isidora 28-12: 1 a 4 personas, 1 instructor (2 con niños); 5 o más, 2 o más
+  const c = cotizar(a, personas, menores, ninos, '', nIns); // más de 5 adultos: sin precio de tabla (escribe el total), pago instructor = grupo
+  let total = d.total === '' || d.total == null ? c.precio : Math.round(Number(String(d.total).replace(/\D/g, '')) || 0);
   // Si van más instructores que los de la tabla (grupo grande), cada uno se paga como grupo
   const pagoManual = d.pagoInstructor === '' || d.pagoInstructor == null ? null : Math.round(Number(String(d.pagoInstructor).replace(/\D/g, '')) || 0);
   // Pack (Isidora 16-11): 'nuevo' = vende un pack ahora y esta es su 1ª clase; o el id de un pack que ya tiene. La clase va en $0 con medio 'Pack'.
@@ -2866,7 +2897,7 @@ async function manual(env, q, d, ctx) {
     const o = await crearOrden(env, r);
     if (!o) { await db.batch([db.prepare('DELETE FROM bloques WHERE ref = ?').bind(r.ref), db.prepare("UPDATE reservas SET estado = 'cancelada', nota = 'Mercado Pago no respondió' WHERE ref = ?").bind(r.ref)]); throw err('Mercado Pago no respondió. Intenta de nuevo.'); }
     const out = await panel(env, q);
-    out.nuevoLink = { ref: r.ref, url: linkStorm(o.url), nombre: r.nombre, telefono: r.telefono, fecha, hora, personas, total };
+    out.nuevoLink = { ref: r.ref, url: linkStorm(o.url), nombre: r.nombre, telefono: r.telefono, fecha, hora, personas, total, instructores: ins.length };
     return out;
   }
   if (d.avisar && r.correo) tarea(ctx, avisarReserva(env, Object.assign({}, r, { instructores: JSON.stringify(ins) }), a));
