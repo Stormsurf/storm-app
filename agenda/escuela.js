@@ -542,7 +542,7 @@
     p = Math.max(1, Math.floor(+p || 1)); m = Math.max(0, Math.floor(+m || 0));
     const min = cotiza(p, m).ins; return { min, max: p <= 4 ? Math.max(min, m > 0 ? 2 : 1) : 99 };
   }
-  const topeTxt = (p, m) => { const t = tope(p, m); p = Math.max(1, Math.floor(+p || 1)); return t.max === 99 ? `${p} personas: ${t.min} instructores o más` : t.max === 1 ? '1 a 4 personas: 1 instructor (2 si hay niños)' : `con niños: hasta ${t.max} instructores`; };
+  const topeTxt = (p, m) => { const t = tope(p, m); p = Math.max(1, Math.floor(+p || 1)); return t.max === 99 ? `${p} personas: ${t.min} instructores o más` : t.max === 1 ? '1 a 4 personas: 1 instructor (2 si hay niños)' : `con niños: 1 o ${t.max} instructores`; };
   // Lo que cambia el precio con más instructores que los de la tabla
   const difIns = (p, m, n) => { const t = tope(p, m), base = cotiza(p, m).precio, con = cotiza(p, m, n).precio; return n > t.min && base && con > base ? `Con ${n} instructores la clase sale <b>${clp(con)}</b>: ${clp(base)} con ${t.min} + <b>${clp(con - base)}</b> por ${n - t.min === 1 ? 'el instructor extra' : 'los ' + (n - t.min) + ' instructores extra'}.` : ''; };
   const ordenOn = card => { const o = (card._orden || []).filter(x => x.classList.contains('on')); return o.concat([...card.querySelectorAll('[data-mi].on')].filter(x => !o.includes(x))); };
