@@ -43,7 +43,9 @@ const AJUSTES_BASE = {
   cierreNoche: '20:00',  // las de la mañana se reservan hasta esta hora del día anterior
   // Temporada alta (Isidora 5-12: desde el 28 de diciembre siempre hay gente en la escuela, hasta fin del Verano): todos los días se reserva hasta
   // minHoras antes, sin el cierre de la noche. Sin fechas = sin temporada alta. (dias: días de la semana con la misma regla; hoy ninguno, el resto del año va el botón "En la escuela")
-  mismoDia: { dias: [], desde: '2026-12-28', hasta: '2027-02-26' },
+  // Isidora (28-12): en temporada alta las clases que parten antes de las 12:30 (manana: 8:00, 9:30 y 11:00) se reservan hasta cierreNoche del día
+  // anterior (muy encima para el instructor); de las 12:30 en adelante, hasta minHoras antes. "Por ahora", hasta tener claro qué día trabaja cada instructor.
+  mismoDia: { dias: [], desde: '2026-12-28', hasta: '2027-02-26', manana: '12:30' },
   // Isidora (5-12): cuando un instructor está en la escuela (lo prende él o la recepción en la Agenda), la web deja reservar con él hasta
   // escuela.minHoras antes, solo ese día y solo clases que terminan antes de que se vaya. Lo prendido se guarda en 'enEscuela' { fecha, lista: { nombre: 'se va a las' } }.
   escuela: { minHoras: 1, seVa: '16:30', minPegada: 2 }, // minPegada: la hora después de una clase pagada se abre sola hasta 2 h antes (Isidora 7-12: en el agua no sabe que tendrá otra)
@@ -347,6 +349,8 @@ function permitido(a, fecha, hora, ahora = ahoraChile()) {
   if (clase - ya < a.minHoras * 60) return false;
   if (clase > minLocal(sumarDias(ahora.fecha, a.diasAdelante), '23:59')) return false;
   if (!mismoDiaLibre(a, fecha) && aMin(hora) < aMin(a.horaTarde) && ya > minLocal(sumarDias(fecha, -1), a.cierreNoche)) return false;
+  // temporada alta: la mañana (antes de mismoDia.manana) se reserva hasta cierreNoche del día anterior (Isidora 28-12); el resto, hasta minHoras antes
+  if (mismoDiaLibre(a, fecha) && aMin(hora) < aMin((a.mismoDia || {}).manana || AJUSTES_BASE.mismoDia.manana) && ya > minLocal(sumarDias(fecha, -1), a.cierreNoche)) return false;
   return true;
 }
 /** ¿Con quiénes se puede reservar ese horario ahora? null = con todos (regla normal); lista = solo con los que están en la escuela; [] = con nadie.
