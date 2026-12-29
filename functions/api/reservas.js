@@ -2472,7 +2472,7 @@ async function cierresDe(db, desde, hasta) {
 }
 /** Lo que debería haber en la caja al cerrar el día `fecha` (ahora = en este momento, para un retiro).
  *  Parte del último cierre en que se contó toda la caja (antes de ese día; o ese mismo día si es "ahora"), o del monto inicial que dio Isidora. */
-async function cajaEsperada(db, fecha, ahora) {
+async function cajaEsperada(db, fecha, ahora, recerrar) {
   await cierreListo(db);
   const ult = await db.prepare('SELECT fecha, ms, contado, por FROM cierres WHERE total = 1 AND fecha ' + (ahora ? '<=' : '<') + ' ? ORDER BY fecha DESC LIMIT 1').bind(fecha).first();
   let base = null, desde = '', baseMs = 0, de = null;
@@ -2483,7 +2483,7 @@ async function cajaEsperada(db, fecha, ahora) {
     base = ini.monto; desde = ini.fecha; baseMs = ini.ms - 1; de = { tipo: 'inicio', fecha: ini.fecha, por: ini.por, monto: ini.queda };
   }
   // Isidora (29-12): en un día ya cerrado solo cuenta lo anotado antes de cerrar (lo de después pasa al día siguiente).
-  const cerro = ahora ? null : await db.prepare('SELECT ms FROM cierres WHERE fecha = ?').bind(fecha).first(), hastaMs = cerro ? cerro.ms : 9e15;
+  const cerro = ahora || recerrar ? null : await db.prepare('SELECT ms FROM cierres WHERE fecha = ?').bind(fecha).first(), hastaMs = cerro ? cerro.ms : 9e15;
   const [cob, movs] = await Promise.all([
     desde <= fecha ? cobrosPanel(db, desde, fecha) : {},
     db.prepare("SELECT * FROM caja_mov WHERE estado = 'activa' AND tipo IN ('gasto', 'retiro') AND ms > ? AND ms <= ? AND fecha <= ? ORDER BY ms").bind(baseMs, hastaMs, fecha).all()
@@ -2565,6 +2565,7 @@ async function cierreAccion(env, q, d) {
   if (d.op === 'cerrar') {
     const contado = pesos(d.contado);
     if (d.contado == null || String(d.contado).trim() === '') throw err('Escribe cuánta plata en efectivo hay en la caja (todo lo que hay).');
+    if (await db.prepare('SELECT 1 FROM cierres WHERE fecha = ?').bind(fecha).first()) caja = await cajaEsperada(db, fecha, false, true); // cerrar de nuevo: cuenta también lo anotado después del cierre anterior
     const yo = await quienNombre(env, q.email), nota = String(d.nota || '').trim().slice(0, 300), esp = caja.esperado;
     await db.prepare('INSERT OR REPLACE INTO cierres (fecha, ms, por, tarjeta, tuu, efectivo, contado, transferencia, nota, caja, total) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)').bind(fecha, Date.now(), yo, p.tarjeta, tuu, p.efectivo, contado, p.transferencia, nota, esp == null ? -1 : esp).run();
     const dt = tuu - p.tarjeta, de = esp == null ? 0 : contado - esp;
