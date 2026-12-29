@@ -393,6 +393,7 @@
       ${vHoy.length ? vHoy.map(v => `<div class='rn-v'><span>${esc(v.detalle)}<small>${esc(v.hora)} · ${esc(pagoT(v.pago))}${v.por ? ' · ' + esc(v.por) : ''}</small></span><b>${clp(v.monto)}</b></div>`).join('') + `<button class='rn-lk rojo' data-vborrar>Borrar una venta (me equivoqué)</button>` : `<div class='rn-vacio'>Todavía nada.</div>`}
       <p class='rn-h'>Cierre del día</p>
       <button class='rn-go' data-cierre style='margin-top:4px'>${ICO.ok}Cerrar el día</button>
+      ${R.isidora ? `<button class='rn-go sec' data-retiro style='margin-top:8px'>Retiro de la caja (solo Isidora)</button>` : ''}
       <p style='font-size:1.2rem;color:#8a8986;margin:8px 2px 0'>Cobra en la máquina Tuu y anótalo aquí al tiro. Al final del día toca Cerrar el día.</p></div>`;
     elR.innerHTML = h;
     elR.querySelector('[data-rnnueva]').onclick = () => abrirNueva();
@@ -401,6 +402,7 @@
     elR.querySelector('[data-anual]').onclick = () => abrirAnual();
     elR.querySelectorAll('[data-lk]').forEach(b => b.onclick = () => accionLink(b.dataset.lk, b.dataset.r, b));
     elR.querySelector('[data-cierre]').onclick = () => abrirCierre();
+    const br = elR.querySelector('[data-retiro]'); if (br) br.onclick = () => abrirCierre(null, 'retiro');
     const vb = elR.querySelector('[data-vborrar]'); if (vb) vb.onclick = () => borrarVenta();
     const vd = elR.querySelector('[data-verdev]'); if (vd) vd.onclick = () => { verDev = !verDev; pintarRentas(); };
     elR.querySelectorAll('[data-op]').forEach(b => b.onclick = () => {
@@ -944,13 +946,13 @@
   // ---------- Cierre del día: se cuenta la caja y se compara con lo anotado ----------
   // Isidora (13-12): el efectivo se arrastra. La app dice cuánto debería haber en la caja (lo que quedó al cerrar + efectivo anotado
   // − caja chica − retiros) y se cuenta TODO el efectivo de la caja. Caja chica: cualquiera. Retiro: solo Isidora, dice cuánto queda.
-  async function abrirCierre(postF) {
+  async function abrirCierre(postF, modo0) {
     const P = postF || post;
     const w = hoja(`<h2>Cierre del día</h2><div class='pn-skel'></div>`);
     w.onclick = e => { if (e.target === w || e.target.closest('.rn-x')) w.remove(); };
     let c; try { c = await P({ accion: 'cierre' }); } catch (x) { w.firstChild.innerHTML += `<p class='rn-err'>${esc(x.message)}</p>`; return; }
     const caja = w.firstChild;
-    let modo = '', area = '', contado = null; // modo: '' | 'gasto' | 'retiro'
+    let modo = modo0 && c.isidora && c.ahora != null ? modo0 : '', area = '', contado = null, deja = false; // modo: '' | 'gasto' | 'retiro'
     // Isidora (7-12): se puede cerrar un día anterior (últimos 7 días). Los que tuvieron cobros y no se cerraron salen en naranjo.
     const diaT = f => f === c.hoy ? 'Hoy' : f === sumarD(c.hoy, -1) ? 'Ayer' : fechaC(f);
     const diaL = f => f === c.hoy ? 'hoy' : f === sumarD(c.hoy, -1) ? 'ayer' : 'el ' + fechaC(f);
@@ -968,12 +970,18 @@
       const ini = de.tipo === 'inicio', antes = ini ? de.monto - de.base : 0;
       filas.push([ini ? `Isidora dejó la caja en ${diaL(de.fecha)}` : `Quedó al cerrar ${diaL(de.fecha)}${de.por ? ' (' + esc(de.por) + ')' : ''}`, clp(ini ? de.monto : de.base), '']);
       (k.dias || []).forEach(x => { const m = ini && x.fecha === de.fecha ? x.monto - antes : x.monto; if (m) filas.push([`Efectivo anotado ${diaL(x.fecha)}${ini && x.fecha === de.fecha ? ' (después)' : ''}`, (m < 0 ? '− ' : '+ ') + clp(Math.abs(m)), '']); });
-      (k.movs || []).forEach(m => filas.push(m.tipo === 'gasto'
-        ? [`Caja chica: ${esc(m.nota)} <small>${esc(m.por)} · ${esc(diaL(m.fecha))}${m.area && c.areas && c.areas[m.area] ? ' · ' + esc(c.areas[m.area]) : ''}</small>`, '− ' + clp(m.monto), (m.fecha === c.hoy || c.isidora) ? `<button class='rn-lk rojo' data-cjb='${esc(m.id)}'>Borrar</button>` : '']
-        : [`${m.monto >= 0 ? 'Retiro de Isidora' : 'Isidora dejó plata'} <small>${esc(diaL(m.fecha))} · quedaron ${clp(m.queda)}${m.nota ? ' · ' + esc(m.nota) : ''}</small>`, (m.monto >= 0 ? '− ' : '+ ') + clp(Math.abs(m.monto)), '']));
-      return `<div class='rn-ci rn-cjl'>${filas.map(f => `<div><span>${f[0]}${f[2]}</span><b>${f[1]}</b></div>`).join('')}
-        <div class='rn-cjt'><span>Debería haber en la caja</span><b>${clp(k.esperado)}</b></div></div>`;
+      const retiroF = m => [`${m.monto >= 0 ? 'Retiro de Isidora' : 'Isidora dejó plata'} <small>${esc(diaL(m.fecha))} · quedaron ${clp(m.queda)}${m.nota ? ' · ' + esc(m.nota) : ''}</small>`, (m.monto >= 0 ? '− ' : '+ ') + clp(Math.abs(m.monto)), c.isidora ? `<button class='rn-lk rojo' data-cjbr='${esc(m.id)}'>Borrar</button>` : ''];
+      const gastoF = m => [`Caja chica: ${esc(m.nota)} <small>${esc(m.por)} · ${esc(diaL(m.fecha))}${m.area && c.areas && c.areas[m.area] ? ' · ' + esc(c.areas[m.area]) : ''}</small>`, '− ' + clp(m.monto), (m.fecha === c.hoy || c.isidora) ? `<button class='rn-lk rojo' data-cjb='${esc(m.id)}'>Borrar</button>` : ''];
+      const fila = f => `<div><span>${f[0]}${f[2]}</span><b>${f[1]}</b></div>`, des = (c.despues || []).map(m => m.tipo === 'gasto' ? gastoF(m) : retiroF(m));
+      (k.movs || []).forEach(m => filas.push(m.tipo === 'gasto' ? gastoF(m) : retiroF(m)));
+      return `<div class='rn-ci rn-cjl'>${filas.map(fila).join('')}
+        <div class='rn-cjt'><span>Debería haber en la caja${des.length ? ' al cerrar' : ''}</span><b>${clp(k.esperado)}</b></div></div>`
+        + (des.length ? `<p style='font-size:1.25rem;font-weight:700;margin:10px 2px 0'>Después de cerrar</p><div class='rn-ci rn-cjl'>${des.map(fila).join('')}
+        <div class='rn-cjt'><span>Debería haber ahora</span><b>${clp(c.ahora)}</b></div></div><p style='font-size:1.2rem;color:#8a8986;margin:6px 2px 0'>Cuenta para el cierre de mañana.</p>` : '');
     };
+    // Isidora (29-12): el retiro pide cuánto saca (o deja) y muestra cuánto queda en la caja.
+    const quedaH = v => { const e = c.ahora; if (e == null) return ''; const s = Math.round(Number(String(v || '').replace(/\D/g, '')) || 0), q = e + (deja ? s : -s);
+      return s ? (q < 0 ? `<b class='rn-mal'>Debería haber ${clp(e)} en la caja</b>` : `En la caja quedan <b>${clp(q)}</b>`) : `Ahora debería haber <b>${clp(e)}</b> en la caja`; };
     const formH = () => modo === 'gasto' ? `<div class='rn-cjf'><p class='rn-q' style='margin-top:4px'>Sacar de la caja chica</p>
         <input id='rn-gm' class='rn-in' inputmode='numeric' placeholder='¿Cuánto sacaste?'>
         <input id='rn-gn' class='rn-in' maxlength='200' placeholder='¿En qué se usó? ej: papel higiénico'>
@@ -981,6 +989,13 @@
         <div class='rn-ch'>${Object.keys(c.areas || {}).map(a => `<button data-cja='${a}' class='${area === a ? 'on' : ''}'>${esc(c.areas[a])}</button>`).join('')}</div>
         <p style='font-size:1.2rem;color:#8a8986;margin:8px 2px 0'>Se descuenta de la caja y queda como gasto en Plata. Guarda la boleta en el sobre.</p>
         <div class='rn-acc'><button class='rn-lk' data-cjv>Volver</button><button class='rn-vol' data-cjg>Guardar</button></div><p class='rn-err' id='rn-cjerr'></p></div>`
+      : modo === 'retiro' && c.ahora != null ? `<div class='rn-cjf'><p class='rn-q' style='margin-top:4px'>Retiro de la caja (solo Isidora)</p>
+        <div class='rn-ch'><button data-cjd='' class='${deja ? '' : 'on'}'>Saco plata</button><button data-cjd='1' class='${deja ? 'on' : ''}'>Dejo plata</button></div>
+        <input id='rn-rs' class='rn-in' inputmode='numeric' placeholder='${deja ? '¿Cuánto dejas en la caja?' : '¿Cuánto sacas de la caja?'}'>
+        <p class='rn-cjq' style='font-size:1.3rem;margin:8px 2px 0'>${quedaH()}</p>
+        <input id='rn-rn' class='rn-in' maxlength='200' placeholder='Nota (opcional) ej: depósito en el banco'>
+        <p style='font-size:1.2rem;color:#8a8986;margin:8px 2px 0'>Puedes anotarlo en cualquier momento del día. Se descuenta solo al cerrar el día y las recepcionistas reciben el aviso en Notas.</p>
+        <div class='rn-acc'><button class='rn-lk' data-cjv>Volver</button><button class='rn-vol' data-cjr>Guardar</button></div><p class='rn-err' id='rn-cjerr'></p></div>`
       : modo === 'retiro' ? `<div class='rn-cjf'><p class='rn-q' style='margin-top:4px'>Retiro de la caja (solo Isidora)</p>
         <input id='rn-rq' class='rn-in' inputmode='numeric' placeholder='¿Cuánto queda en la caja después de sacar?'>
         <input id='rn-rn' class='rn-in' maxlength='200' placeholder='Nota (opcional) ej: depósito en el banco'>
@@ -1019,6 +1034,7 @@
         <input id='rn-cnota' class='rn-in' placeholder='Nota (si algo no calza, explica qué pasó)' value='${ci ? esc(ci.nota) : ''}'>
         ${ci ? `<p class='rn-big ${ci.diferencia ? 'rn-mal' : 'rn-ok'}'>${ci.diferencia ? 'Cerrado, no calza: Isidora tiene el aviso' : '✓ Día cerrado, todo calza'}</p><p style='text-align:center;font-size:1.2rem;color:#8a8986;margin:4px 0 0'>Cerró ${esc(ci.por)}${ci.total ? ' · contó ' + clp(ci.contado) : ''}</p>` : ''}
         <button class='rn-go' data-cerrar style='margin-top:14px'>${ci ? 'Cerrar de nuevo' : 'Cerrar el día'}</button><p class='rn-err' id='rn-cerr'></p>`;
+      const rs = caja.querySelector('#rn-rs'); if (rs) rs.oninput = () => { caja.querySelector('.rn-cjq').innerHTML = quedaH(rs.value); };
       const ic = caja.querySelector('#rn-cont'); ic.oninput = () => { contado = ic.value; caja.querySelector('.rn-cjd').innerHTML = difH(); };
     };
     pinta();
@@ -1035,7 +1051,9 @@
       if (e.target.closest('[data-cjv]')) { modo = ''; area = ''; return pinta(); }
       const a = e.target.closest('[data-cja]'); if (a) { area = a.dataset.cja; caja.querySelectorAll('[data-cja]').forEach(x => x.classList.toggle('on', x === a)); return; }
       const g = e.target.closest('[data-cjg]'); if (g) return enviar(g, { op: 'gasto', monto: caja.querySelector('#rn-gm').value, nota: caja.querySelector('#rn-gn').value, area }, '#rn-cjerr');
-      const r = e.target.closest('[data-cjr]'); if (r) return enviar(r, { op: 'retiro', queda: caja.querySelector('#rn-rq').value, nota: caja.querySelector('#rn-rn').value }, '#rn-cjerr');
+      const dj = e.target.closest('[data-cjd]'); if (dj) { const v = (caja.querySelector('#rn-rs') || {}).value || '', n = (caja.querySelector('#rn-rn') || {}).value || ''; deja = !!dj.dataset.cjd; pinta(); caja.querySelector('#rn-rs').value = v; caja.querySelector('#rn-rn').value = n; caja.querySelector('.rn-cjq').innerHTML = quedaH(v); return; }
+      const r = e.target.closest('[data-cjr]'); if (r) { const rs = caja.querySelector('#rn-rs'); return enviar(r, rs ? { op: 'retiro', sale: rs.value, deja: deja ? 1 : 0, nota: caja.querySelector('#rn-rn').value } : { op: 'retiro', queda: caja.querySelector('#rn-rq').value, nota: caja.querySelector('#rn-rn').value }, '#rn-cjerr'); }
+      const br = e.target.closest('[data-cjbr]'); if (br) { if (!confirm('¿Borrar este retiro? También se borra su aviso en Notas.')) return; return enviar(br, { op: 'borrar-retiro', id: br.dataset.cjbr }, '#rn-cerr'); }
       const bg = e.target.closest('[data-cjb]'); if (bg) { if (!confirm('¿Borrar este gasto de la caja chica?')) return; return enviar(bg, { op: 'borrar-gasto', id: bg.dataset.cjb }, '#rn-cerr'); }
       const b = e.target.closest('[data-cerrar]'); if (!b) return;
       if (await enviar(b, { op: 'cerrar', contado: caja.querySelector('#rn-cont').value, nota: caja.querySelector('#rn-cnota').value }, '#rn-cerr') && !postF) cargar();
