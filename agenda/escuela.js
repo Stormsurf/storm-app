@@ -540,11 +540,11 @@
   // Cuántos instructores se pueden elegir (Isidora 28-12, igual que el servidor): 1 a 4 personas, 1 (2 si hay niños menores de 8); 5 o más, 2 o más
   function tope(p, m) {
     p = Math.max(1, Math.floor(+p || 1)); m = Math.max(0, Math.floor(+m || 0));
-    const min = cotiza(p, m).ins; return { min, max: p <= 4 ? Math.max(min, m > 0 ? 2 : 1) : 99 };
+    const min = cotiza(p, m).ins; return { min, max: p <= 4 ? min : 99 }; // 1 a 4: los mismos que da la reserva online
   }
-  const topeTxt = (p, m) => { const t = tope(p, m); p = Math.max(1, Math.floor(+p || 1)); return t.max === 99 ? `${p} personas: ${t.min} instructores o más` : t.max === 1 ? '1 a 4 personas: 1 instructor (2 si hay niños)' : `con niños: 1 o ${t.max} instructores`; };
-  // Lo que cambia el precio con más instructores que los de la tabla
-  const difIns = (p, m, n) => { const t = tope(p, m), base = cotiza(p, m).precio, con = cotiza(p, m, n).precio; return n > t.min && base && con > base ? `Con ${n} instructores la clase sale <b>${clp(con)}</b>: ${clp(base)} con ${t.min} + <b>${clp(con - base)}</b> por ${n - t.min === 1 ? 'el instructor extra' : 'los ' + (n - t.min) + ' instructores extra'}.` : ''; };
+  const topeTxt = (p, m) => { const t = tope(p, m); p = Math.max(1, Math.floor(+p || 1)); return t.max === 99 ? `${p} personas: ${t.min} instructores o más` : t.max === 1 ? '1 a 4 personas: 1 instructor' : `con estos niños van ${t.max} instructores`; };
+  // Lo que suma el instructor extra (por los niños o elegido a mano), comparado con la misma clase sin niños: igual que en la reserva online
+  const difIns = (p, m, n) => { const sin = cotiza(p, 0), base = sin.precio, con = cotiza(p, m, n).precio, ex = n - sin.ins; return ex > 0 && base && con > base ? `Con ${n} instructores${m > 0 && n === tope(p, m).min ? ' (por los niños)' : ''} la clase sale <b>${clp(con)}</b>: ${clp(base)} con ${sin.ins} + <b>${clp(con - base)}</b> por ${ex === 1 ? 'el instructor extra' : 'los ' + ex + ' instructores extra'}.` : ''; };
   const ordenOn = card => { const o = (card._orden || []).filter(x => x.classList.contains('on')); return o.concat([...card.querySelectorAll('[data-mi].on')].filter(x => !o.includes(x))); };
   const faltaCobrar = r => (r.saldos || []).filter(x => !x.medio).reduce((t, x) => t + (x.monto || 0), 0);
   // Lo que falta cobrar de una clase (igual que en el servidor). Las que se están pagando en la web en este momento no cuentan.
@@ -617,7 +617,7 @@
         <div class='es-mchips'>${E.instructores.filter(i => i.activo).map(i => {
           const oc = noDispo(i.nombre, r.fecha, r.hora, r.duracion, r.ref), on = sel.includes(i.nombre), arm = armado === i.nombre;
           return `<button class='es-chip${on ? ' on' : ''}${oc ? ' es-oc' : ''}${arm ? ' arm' : ''}' data-sel='${esc(i.nombre)}'>${esc(i.nombre)}${oc ? '<small>' + esc(ocTxt(oc, on, arm)) + '</small>' : !dispo(i.nombre, r.fecha, r.hora) ? '<small>no marcó disponible</small>' : ''}</button>`; }).join('')}</div>
-        <p class='es-edp' style='margin-top:6px'>${sumarIns ? (tp.max === 99 ? 'Toca a quienes quieras sumar.' : `Toca a quien quieras sumar (máximo ${tp.max}).`) : sel.length < tp.max ? `<button class='pn-link' data-sumarins>Sumar otro instructor</button>` : `<small>${r.personas <= 4 && !r.menores ? 'De 1 a 4 personas va 1 instructor. Con niños menores de 8 pueden ir 2.' : 'Esta clase ya tiene el máximo de instructores.'}</small>`}</p>
+        <p class='es-edp' style='margin-top:6px'>${sumarIns ? (tp.max === 99 ? 'Toca a quienes quieras sumar.' : `Toca a quien quieras sumar (máximo ${tp.max}).`) : sel.length < tp.max ? `<button class='pn-link' data-sumarins>Sumar otro instructor</button>` : `<small>${r.personas <= 4 ? 'De 1 a 4 personas van los mismos instructores que en la reserva online: 1, o 2 si hay más de 2 niños menores de 8.' : 'Esta clase ya tiene el máximo de instructores.'}</small>`}</p>
         ${difTxt ? `<p class='es-edp es-dif'>${difTxt}</p>` : ''}
         ${pie('ins', 'Guardar' + (sel.length && sel.length !== n ? ' (' + sel.length + ' instructor' + (sel.length === 1 ? '' : 'es') + ')' : ''))}</div>`;
     }

@@ -185,15 +185,15 @@ function armarGrupos(p, k, c, nMin) {
     if (g.every(x => x.personas <= MAX_GRUPO && (x.k <= MAX_MENORES || (x.k === 3 && x.personas === 3)))) return g;
   }
 }
-/** Cuántos instructores se pueden elegir (Isidora 28-12): de 1 a 4 personas va 1 (o 2 si hay niños menores de 8);
- *  de 5 o más van 2 o más. Nunca menos de los que pide la tabla. */
+/** Cuántos instructores se pueden elegir (Isidora 28-12): de 1 a 4 personas, los mismos que da la reserva online
+ *  (1, o 2 si los niños menores de 8 lo piden: máximo 2 por instructor); de 5 o más van 2 o más. */
 function topeInstructores(a, personas, menores, ninos, nivel) {
   const min = cotizar(a, personas, menores, ninos, nivel).instructores;
-  return { min, max: personas <= MAX_GRUPO ? Math.max(min, menores > 0 ? 2 : 1) : Infinity };
+  return { min, max: personas <= MAX_GRUPO ? min : Infinity };
 }
 function revisarInstructores(a, n, personas, menores, ninos, nivel) {
   const t = topeInstructores(a, personas, menores, ninos, nivel);
-  if (n > t.max) throw err(personas <= MAX_GRUPO && !menores ? 'De 1 a 4 personas va 1 instructor. Con niños menores de 8 pueden ir 2.' : 'Para ' + personas + ' personas pueden ir hasta ' + t.max + ' instructores.');
+  if (n > t.max) throw err('Para ' + personas + ' persona' + (personas === 1 ? '' : 's') + (menores ? ' con ' + menores + ' niño' + (menores === 1 ? '' : 's') : '') + ' va' + (t.max === 1 ? ' 1 instructor' : 'n ' + t.max + ' instructores') + ', igual que en la reserva online.');
   return t;
 }
 /** nIns: instructores elegidos a mano. Si son más que los de la tabla, la clase se divide en más grupos y cada grupo se cobra
