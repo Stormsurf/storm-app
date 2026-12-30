@@ -1992,7 +1992,8 @@
     const toca = [];
     tocaDia(v, vHoyDia, grupos).forEach(t => { const a = act(t.que), j = toca.find(x => sinTv(x.que) === sinTv(a) && x.horario === t.horario);
       if(j){ j.niveles.push(t.nivel); j.ninos += t.ninos; if(t.cargo) j.cargos.push(t.cargo); } else toca.push({que: a, horario: t.horario, ninos: t.ninos, niveles: [t.nivel], cargos: t.cargo ? [t.cargo] : []}); });
-    const fila = t => `<div class='pn-hoyv__g'><span class='pn-hoyv__d'>${t.niveles.map(x => `<i data-niv='${esc(x)}'></i>`).join('')}</span><div><b>${soloMio ? '' : esc(t.niveles.join(' + ')) + ' · '}${esc(t.que)}</b><small>${soloMio ? esc(t.niveles.join(' + ')) + (t.horario ? ' · ' : '') : ''}${t.horario ? hora(t.horario) : ''} · ${t.ninos} niño${t.ninos === 1 ? '' : 's'}${!soloMio && t.cargos.length ? ' · ' + esc(t.cargos.join(', ')) : ''}</small></div></div>`;
+    // Isidora 30-12: solo los grupos y la actividad (sin hora, niños ni instructores).
+    const fila = t => `<div class='pn-hoyv__g'><span class='pn-hoyv__d'>${t.niveles.map(x => `<i data-niv='${esc(x)}'></i>`).join('')}</span><div><b>${soloMio ? '' : esc(t.niveles.join(' + ')) + ' · '}${esc(t.que)}</b></div></div>`;
     return `<div class='pn-card pn-hoyv'><div class='pn-hoyv__h'><h3>${esc(n.largo)}</h3>${dias.length > 1 ? `<div class='pn-hoyv__t'>${dias.map(f => `<button data-vhoy='${f}' class='${f === vHoyDia ? 'on' : ''}'>${esc(nombre(f).tab)}</button>`).join('')}</div>` : ''}</div>
       <p class='pn-sub'>${soloMio ? 'Te toca' : 'Lo que hace cada grupo'}</p>${toca.map(fila).join('')}</div>`;
   }

@@ -517,7 +517,7 @@ button.pn-chip{border:0;font:inherit;font-size:1.35rem;color:inherit;cursor:poin
 .pn-hoyv .pn-sub{margin:4px 0 6px}
 .pn-hoyv__g{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-top:1px solid #F1E4B4}
 .pn-hoyv__g:first-of-type{border-top:0}
-.pn-hoyv__d{flex:none;display:flex;flex-direction:column;gap:4px;margin-top:7px}
+.pn-hoyv__d{flex:none;display:flex;gap:3px;margin-top:7px;min-width:12px}
 .pn-hoyv__g i{display:block;width:12px;height:12px;border-radius:50%;background:#999}
 .pn-hoyv__g b{display:block;font-size:1.6rem;font-weight:600}
 .pn-hoyv__g small{display:block;font-size:1.25rem;opacity:.65;margin-top:2px}
