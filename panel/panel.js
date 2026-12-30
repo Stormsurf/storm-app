@@ -1987,7 +1987,7 @@
     const nombre = f => { const d = new Date(f + 'T12:00:00Z'), k = f === hoy ? 'Hoy' : f === isoSuma(hoy, 1) ? 'Mañana' : DSEM_V[d.getUTCDay()];
       return {tab: k === 'Hoy' || k === 'Mañana' ? k : k + ' ' + d.getUTCDate(), largo: (k === 'Hoy' || k === 'Mañana' ? k + ' ' + DSEM_V[d.getUTCDay()].toLowerCase() : k) + ' ' + d.getUTCDate() + ' de ' + MES_V[d.getUTCMonth()]}; };
     const toca = tocaDia(v, vHoyDia, grupos), n = nombre(vHoyDia), hora = h => esc(String(h).replace(/\s*hrs?\.?$/i, ''));
-    const fila = t => `<div class='pn-hoyv__g'><i data-niv='${esc(t.nivel)}'></i><div><b>${esc(t.que)}</b><small>${esc(t.nivel)}${t.horario ? ' · ' + hora(t.horario) : ''} · ${t.ninos} niño${t.ninos === 1 ? '' : 's'}${!soloMio && t.cargo ? ' · ' + esc(t.cargo) : ''}</small></div></div>`;
+    const fila = t => `<div class='pn-hoyv__g'><i data-niv='${esc(t.nivel)}'></i><div><b>${soloMio ? '' : esc(t.nivel) + ' · '}${esc(t.que)}</b><small>${soloMio ? esc(t.nivel) + (t.horario ? ' · ' : '') : ''}${t.horario ? hora(t.horario) : ''} · ${t.ninos} niño${t.ninos === 1 ? '' : 's'}${!soloMio && t.cargo ? ' · ' + esc(t.cargo) : ''}</small></div></div>`;
     return `<div class='pn-card pn-hoyv'><div class='pn-hoyv__h'><h3>${esc(n.largo)}</h3>${dias.length > 1 ? `<div class='pn-hoyv__t'>${dias.map(f => `<button data-vhoy='${f}' class='${f === vHoyDia ? 'on' : ''}'>${esc(nombre(f).tab)}</button>`).join('')}</div>` : ''}</div>
       <p class='pn-sub'>${soloMio ? (toca.length === 1 ? 'Te toca' : 'Les toca a tus grupos') : 'Lo que hace cada grupo'}</p>${toca.map(fila).join('')}</div>`;
   }
