@@ -69,11 +69,12 @@ const AJUSTES_BASE = {
     // Emerson (Isidora 30-12): Adultos mié y sáb 9 a 11 → esos días particulares desde las 11:00; libre el domingo. Francisco libre el miércoles.
     semana: { Cristopher: { 1: 'M', 2: 'M', 3: 'D', 4: 'M', 5: 'M', 0: 'D' },
       Emerson: { 1: 'T', 3: ['11:00', 'T'], 4: 'T', 6: ['11:00', 'T'] }, Francisco: { 2: 'T', 5: 'T', 6: 'D', 0: 'D' }, 'Jean Marie': { 4: 'T', 5: 'T', 6: 'D' }, // Jean Marie: 2 días libres (mié y dom)
-      Artemio: { 1: 'T', 5: 'T', 0: 'D' }, Celeste: { 2: 'T', 3: 'D' }, Diego: { 6: 'D', 0: 'D' } },
+      Artemio: { 1: 'T', 5: 'T', 0: 'D' }, Celeste: { 2: 'T', 3: 'D' }, Diego: { 1: 'D', 2: 'D', 3: 'D', 4: 'D', 5: 'D', 6: 'D', 0: 'D' } }, // Diego trabaja todos los días (Isidora 30-12); la academia lo sigue bloqueando
     // Al llamado (Isidora 30-12: uno más por si acaso, justo para todos): solo se le da clase cuando los de turno están ocupados.
     // En la semana va en la tarde; el fin de semana, todo el día. 'A|B' = una semana cada uno (la 1ª semana del Verano, A).
     llamado: { 1: ['Celeste'], 2: ['Jean Marie'], 4: ['Celeste'] },
-    soloNinos: ['Celeste'] }, // Celeste solo da clases donde todos son niños
+    soloNinos: ['Celeste'], // Celeste solo da clases donde todos son niños
+    personas: { Diego: [3, 4] } }, // Isidora 30-12: por la app y la web, con Diego solo clases de 3 o 4 personas (Intermedio sí, con cualquier número; a mano sin límite)
   cerrados: [], // días que Storm no abre: los clientes no pueden reservar por la app ni la web; ella sí puede anotar a mano
   abreDesde: { '2026-12-25': '10:30', '2027-01-01': '10:30' }, // días que la primera clase para reservar parte más tarde (Isidora 3-12: el 1 de enero desde las 10:30); a mano sí se puede antes
   soloCon: { '2026-12-25': ['Emerson'] }, // días que por la app y la web solo se reserva con estos instructores (Isidora 3-12: el 25 de diciembre solo Emerson, desde las 10:30); a mano sigue libre
@@ -309,6 +310,9 @@ function alLlamado(a, inst, fecha, hora) {
 }
 /** Celeste (verano.soloNinos): solo clases donde todos son niños */
 const sirveNinos = (a, inst, personas, menores, ninos) => !(((a.verano || {}).soloNinos || []).includes(inst)) || (Number(menores) || 0) + (Number(ninos) || 0) >= (Number(personas) || 1);
+/** Verano (verano.personas): por la app y la web, con Diego solo clases de 3 o 4 personas; Intermedio no cuenta */
+const sirvePersonas = (a, inst, fecha, personas, nivel) => { const r = ((a.verano || {}).personas || {})[inst], n = Number(personas) || 1;
+  return !Array.isArray(r) || nivel === 'intermedio' || !enVerano(a, fecha) || (n >= r[0] && n <= r[1]); };
 /** ¿La clase (hora + duración) se cruza con algo que el instructor ya tiene ese día? Devuelve el motivo. */
 function cruce(ocu, inst, fecha, hora, duracion) {
   const ini = aMin(hora), fin = ini + duracion, dia = diaSemana(fecha);
@@ -442,7 +446,7 @@ async function disponibilidad(db, d) {
   const dias = {};
   for (let f = hoy.fecha; f <= hasta; f = sumarDias(f, 1)) {
     const horas = horasDia(a, f).filter(h => { if (personas < minPersonasHora(a, f, h)) return false; const qp = quienesPuede(a, f, h, hoy, ag); if (qp && !qp.length) return false;
-      return topeVerano(a, ag, f, h, activos.filter(i => (qp ? qp.includes(i.nombre) && ag.sinChoque(i.nombre, f, h) : ag.libre(i.nombre, f, h)) && soloConDia(a, f, i.nombre)).map(i => i.nombre)).length >= c.instructores; });
+      return topeVerano(a, ag, f, h, activos.filter(i => (qp ? qp.includes(i.nombre) && ag.sinChoque(i.nombre, f, h) : ag.libre(i.nombre, f, h)) && soloConDia(a, f, i.nombre) && sirvePersonas(a, i.nombre, f, personas, c.nivel)).map(i => i.nombre)).length >= c.instructores; });
     if (horas.length) dias[f] = horas;
   }
   return { ok: true, pack: a.pack || AJUSTES_BASE.pack, precios: a.precios, porPersona: a.porPersona, intermedio: a.intermedio.precios, maxInter: maxInter(a), maxWeb: a.maxWeb, duracion: a.duracion, lugar: a.lugar, whatsapp: WHATSAPP, cotizacion: c, dias, hoy: hoy.fecha, hasta };
@@ -574,7 +578,7 @@ async function reservar(env, d, ctx, varias) {
   let elegido = null;
   for (let intento = 0; intento < 3 && !elegido; intento++) {
     const ag = await estadoAgenda(db, a, fecha, fecha, c.nivel);
-    const libres = topeVerano(a, ag, fecha, hora, elegir(ag, a, fecha, hora, false, 0, qp, personas, c.menores, c.ninos).filter(n => (!qp || qp.includes(n)) && (!solo || solo.includes(n)) && soloConDia(a, fecha, n)));
+    const libres = topeVerano(a, ag, fecha, hora, elegir(ag, a, fecha, hora, false, 0, qp, personas, c.menores, c.ninos).filter(n => (!qp || qp.includes(n)) && (!solo || solo.includes(n)) && soloConDia(a, fecha, n) && sirvePersonas(a, n, fecha, personas, c.nivel)));
     if (libres.length < c.instructores) break;
     const r = Object.assign({}, base, { instructores: primero(libres, delPack).slice(0, c.instructores) });
     try { await guardarReserva(db, a, r, conPack ? 0 : Date.now() + a.retencionMin * 60000); elegido = r; }
