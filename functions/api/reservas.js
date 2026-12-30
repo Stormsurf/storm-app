@@ -70,12 +70,12 @@ const AJUSTES_BASE = {
     semana: { Cristopher: { 1: 'M', 2: 'M', 3: 'D', 4: 'M', 5: 'M', 0: 'D' },
       Emerson: { 1: 'T', 3: ['11:00', 'T'], 4: 'T', 6: ['11:00', 'T'] }, Francisco: { 2: 'T', 5: 'T', 6: 'D', 0: 'D' }, 'Jean Marie': { 4: 'T', 5: 'T', 6: 'D' }, // Jean Marie: 2 días libres (mié y dom)
       Artemio: { 1: 'T', 5: 'T', 0: 'D' }, Celeste: { 2: 'T', 3: 'D' }, Diego: { 1: 'D', 2: 'D', 3: 'D', 4: 'D', 5: 'D', 6: 'D', 0: 'D' } }, // Diego trabaja todos los días (Isidora 30-12); la academia lo sigue bloqueando
-    // Al llamado (Isidora 30-12): respaldo de la escuela. La web y la asignación automática NUNCA lo usan; recepción o Isidora lo eligen a mano en la Agenda cuando no queda nadie.
+    // Al llamado (Isidora 30-12): respaldo. La web lo usa solo cuando el día está lleno con los que tienen turno (primero él, después Diego); a mano en la Agenda, siempre.
     // En la semana va en la tarde; el fin de semana, todo el día. 'A|B' = una semana cada uno (la 1ª semana del Verano, A).
     llamado: { 1: ['Celeste'], 2: ['Jean Marie'], 4: ['Celeste'] },
     soloNinos: [], // (Isidora 30-12: Celeste ya NO es solo niños; hace cualquier clase)
     ninosPrimero: ['Celeste'], // clase donde todos son niños: primero Celeste si tiene turno (Isidora 30-12)
-    ultimo: ['Diego'], // Isidora 30-12: lun a vie Diego no trabaja: por la web se abren sus horas solo si ese día ya no queda NINGUNA hora con los que tienen turno (emergencia). Intermedio y a mano, normal
+    ultimo: ['Diego'], // Isidora 30-12: lun a vie Diego no trabaja: por la web se abren sus horas (después del de llamado) solo si ese día ya no queda NINGUNA hora con los que tienen turno. Intermedio y a mano, normal
     primero: { Diego: { dias: [0, 6], personas: [3, 4] } } }, // sáb y dom, las clases de 3 o 4 personas son para Diego; si está ocupado rotan los demás. Las otras, solo si no queda nadie
   cerrados: [], // días que Storm no abre: los clientes no pueden reservar por la app ni la web; ella sí puede anotar a mano
   abreDesde: { '2026-12-25': '10:30', '2027-01-01': '10:30' }, // días que la primera clase para reservar parte más tarde (Isidora 3-12: el 1 de enero desde las 10:30); a mano sí se puede antes
@@ -440,15 +440,22 @@ function topeVerano(a, ag, fecha, hora, lista) {
   return lista.filter(n => usados.has(n)).concat(lista.filter(n => !usados.has(n)).slice(0, cupo));
 }
 
-/** Horas que se pueden reservar ese día. Diego de emergencia (verano.ultimo) solo cuenta si con los que tienen turno ya no queda NINGUNA hora ese día (Isidora 30-12: "si ya está el full day, ahí activa Diego"). */
-function horasReservables(a, ag, f, hoy, activos, personas, c, conUltimo) {
-  const lista = conUltimo ? activos : activos.filter(i => !esUltimo(a, i.nombre, f, personas, c.nivel));
+/** El del llamado (o Diego de emergencia) libre a esa hora: solo cuenta con el día lleno (respaldo) */
+const respaldoLibre = (a, ag, n, f, h) => alLlamado(a, n, f, h) && ag.sinChoque(n, f, h);
+/** Horas que se pueden reservar ese día. El del llamado y Diego de emergencia (verano.ultimo) solo cuentan si con los que tienen turno
+ *  ya no queda NINGUNA hora ese día (Isidora 30-12: "si ya está el full day, ahí activa Diego y la persona que está al llamado"). */
+function horasReservables(a, ag, f, hoy, activos, personas, c, respaldo) {
+  const lista = respaldo ? activos : activos.filter(i => !esUltimo(a, i.nombre, f, personas, c.nivel));
   const horas = horasDia(a, f).filter(h => { if (personas < minPersonasHora(a, f, h)) return false; const qp = quienesPuede(a, f, h, hoy, ag); if (qp && !qp.length) return false;
-    return topeVerano(a, ag, f, h, lista.filter(i => (qp ? qp.includes(i.nombre) && ag.sinChoque(i.nombre, f, h) : ag.libre(i.nombre, f, h)) && soloConDia(a, f, i.nombre)).map(i => i.nombre)).length >= c.instructores; });
-  return horas.length || conUltimo || lista.length === activos.length ? horas : horasReservables(a, ag, f, hoy, activos, personas, c, true);
+    return topeVerano(a, ag, f, h, lista.filter(i => (qp ? qp.includes(i.nombre) && ag.sinChoque(i.nombre, f, h) : ag.libre(i.nombre, f, h) || (respaldo && respaldoLibre(a, ag, i.nombre, f, h))) && soloConDia(a, f, i.nombre)).map(i => i.nombre)).length >= c.instructores; });
+  return horas.length || respaldo ? horas : horasReservables(a, ag, f, hoy, activos, personas, c, true);
 }
-/** ¿Diego de emergencia puede entrar ese día? Solo si el día está lleno con los que tienen turno */
-const ultimoEntra = (a, ag, f, hoy, activos, personas, c) => !horasReservables(a, ag, f, hoy, activos.filter(i => !esUltimo(a, i.nombre, f, personas, c.nivel)), personas, c, true).length;
+/** ¿Se abre el respaldo (llamado y Diego de emergencia) ese día? Solo si el día está lleno con los que tienen turno */
+const respaldoEntra = (a, ag, f, hoy, activos, personas, c) => !horasReservablesSin(a, ag, f, hoy, activos, personas, c);
+/** Con solo los que tienen turno, ¿queda alguna hora? */
+const horasReservablesSin = (a, ag, f, hoy, activos, personas, c) => { const lista = activos.filter(i => !esUltimo(a, i.nombre, f, personas, c.nivel));
+  return horasDia(a, f).some(h => { if (personas < minPersonasHora(a, f, h)) return false; const qp = quienesPuede(a, f, h, hoy, ag); if (qp && !qp.length) return false;
+    return topeVerano(a, ag, f, h, lista.filter(i => (qp ? qp.includes(i.nombre) && ag.sinChoque(i.nombre, f, h) : ag.libre(i.nombre, f, h)) && soloConDia(a, f, i.nombre)).map(i => i.nombre)).length >= c.instructores; }); };
 async function disponibilidad(db, d) {
   const a = await ajustes(db);
   const hoy = ahoraChile();
@@ -488,12 +495,12 @@ const pasaTope = (ag, a, n, fecha, hora) => seguidasSi(ag, a, n, fecha, hora) > 
  *  4. orden fijo (Isidora 19-12): Emerson, luego Francisco, luego Cristopher, después el resto
  *  5. entre los demás, el que la puede hacer seguida (sin esperar en el agua)
  *  6. al azar */
-function elegir(ag, a, fecha, hora, aMano, dur, enEscuela, personas, menores, ninos, nivel) {
+function elegir(ag, a, fecha, hora, aMano, dur, enEscuela, personas, menores, ninos, nivel, respaldo) {
   const pr = Object.assign({}, AJUSTES_BASE.prioridad, a.prioridad), lista = Array.isArray(pr.orden) ? pr.orden : AJUSTES_BASE.prioridad.orden;
   const pref = n => { const i = lista.indexOf(n); return i < 0 ? 99 : i; };
   const nDia = n => new Set(ag.bloques.filter(b => b.instructor === n && b.fecha === fecha).map(b => b.ref)).size;
   const tope = n => pasaTope(ag, a, n, fecha, hora) ? 1 : 0, pegada = n => seguidasSi(ag, a, n, fecha, hora) ? 1 : 0;
-  const sirve = aMano ? (n, f, h) => ag.sinChoque(n, f, h, dur) : enEscuela ? (n, f, h) => enEscuela.includes(n) && ag.sinChoque(n, f, h) : ag.libre, marco = n => ag.disponible(n, fecha, hora) ? 1 : 0;
+  const sirve = aMano ? (n, f, h) => ag.sinChoque(n, f, h, dur) : enEscuela ? (n, f, h) => enEscuela.includes(n) && ag.sinChoque(n, f, h) : respaldo ? (n, f, h) => ag.libre(n, f, h) || respaldoLibre(a, ag, n, f, h) : ag.libre, marco = n => ag.disponible(n, fecha, hora) ? 1 : 0;
   // al llamado (Verano): solo si los de turno están ocupados; Celeste solo con niños (con personas desconocidas no se filtra)
   const llama = n => { const sv = semanaVerano(a, n, fecha); return sv && !sv.includes(hora) && alLlamado(a, n, fecha, hora) ? 1 : 0; };
   const ninosOk = n => personas == null || menores == null || sirveNinos(a, n, personas, menores, ninos);
@@ -593,8 +600,8 @@ async function reservar(env, d, ctx, varias) {
   let elegido = null;
   for (let intento = 0; intento < 3 && !elegido; intento++) {
     const ag = await estadoAgenda(db, a, fecha, fecha, c.nivel);
-    const act = ag.ins.filter(i => i.activo && (!solo || solo.includes(i.nombre)) && sirveNinos(a, i.nombre, personas, c.menores, c.ninos)), entra = ultimoEntra(a, ag, fecha, ahoraChile(), act, personas, c);
-    const libres = topeVerano(a, ag, fecha, hora, elegir(ag, a, fecha, hora, false, 0, qp, personas, c.menores, c.ninos, c.nivel).filter(n => (!qp || qp.includes(n)) && (!solo || solo.includes(n)) && soloConDia(a, fecha, n) && (entra || !esUltimo(a, n, fecha, personas, c.nivel))));
+    const act = ag.ins.filter(i => i.activo && (!solo || solo.includes(i.nombre)) && sirveNinos(a, i.nombre, personas, c.menores, c.ninos)), entra = respaldoEntra(a, ag, fecha, ahoraChile(), act, personas, c);
+    const libres = topeVerano(a, ag, fecha, hora, elegir(ag, a, fecha, hora, false, 0, qp, personas, c.menores, c.ninos, c.nivel, entra).filter(n => (!qp || qp.includes(n)) && (!solo || solo.includes(n)) && soloConDia(a, fecha, n) && (entra || !esUltimo(a, n, fecha, personas, c.nivel))));
     if (libres.length < c.instructores) break;
     const r = Object.assign({}, base, { instructores: primero(libres, delPack).slice(0, c.instructores) });
     try { await guardarReserva(db, a, r, conPack ? 0 : Date.now() + a.retencionMin * 60000); elegido = r; }
