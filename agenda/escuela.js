@@ -366,9 +366,21 @@
     const h = ex.find(e => e.instructor === inst && e.fecha === fecha && e.hora === hora); if (h) return h.libre;
     const d = ex.find(e => e.instructor === inst && e.fecha === fecha && e.hora === ''); if (d) return d.libre;
     if (veranoSolo(inst, fecha, hora)) return true;
+    const sv = semanaVerano(inst, fecha); if (sv) return sv.includes(hora) || alLlamado(inst, fecha, hora);
     const s = E.semana.find(s => s.instructor === inst && s.dia === dsem(fecha));
     return !!(s && s.horas.includes(hora));
   }
+  // Horario de instructores del Verano (igual que en el servidor): del inicio al fin del Verano reemplaza la semana tipo
+  const TRAMOS_V = { M: ['08:00', '09:30', '11:00'], T: ['12:30', '14:00', '15:30', '17:00', '18:30'] };
+  const enVeranoF = fecha => { const v = E.verano; return !!v && (v.inicio && v.fin ? fecha >= v.inicio && fecha <= v.fin : (v.meses || []).includes(+fecha.slice(5, 7))); };
+  function semanaVerano(inst, fecha) { const s = E.verano && E.verano.semana; if (!s || !enVeranoF(fecha) || !(inst in s)) return null;
+    return [].concat((s[inst] || {})[dsem(fecha)] || []).flatMap(x => x === 'D' ? TRAMOS_V.M.concat(TRAMOS_V.T) : TRAMOS_V[x] || [x]); }
+  function alLlamado(inst, fecha, hora) { const v = E.verano; const fds = [0, 6].includes(dsem(fecha)); if (!v || !v.llamado || !enVeranoF(fecha) || (hora && !(fds ? TRAMOS_V.M.concat(TRAMOS_V.T) : TRAMOS_V.T).includes(hora))) return false;
+    const sem = Math.floor((Date.parse(fecha + 'T12:00:00Z') - Date.parse(v.inicio + 'T12:00:00Z')) / (7 * 86400000));
+    return (v.llamado[dsem(fecha)] || []).some(x => { const l = String(x).split('|'); return l[((sem % l.length) + l.length) % l.length] === inst; }); }
+  // ¿Ese día va solo al llamado? (no tiene turno, pero puede venir si los demás están ocupados)
+  const soloLlamado = (inst, fecha) => { const sv = semanaVerano(inst, fecha); return !!sv && !sv.some(h => TRAMOS_V.T.includes(h)) && alLlamado(inst, fecha, ''); };
+  const soloNinosV = inst => ((E.verano || {}).soloNinos || []).includes(inst);
   // Academia de Verano: en ese rato quien da particulares (Cristopher) queda disponible aunque su semana tipo no tenga esas horas
   function veranoSolo(inst, fecha, hora) { const v = E.verano; if (!v || !(v.solo || []).includes(inst) || !(v.dias || []).includes(dsem(fecha))) return false;
     if (v.inicio && v.fin ? fecha < v.inicio || fecha > v.fin : !(v.meses || []).includes(+fecha.slice(5, 7))) return false;
@@ -1140,7 +1152,7 @@
     h += `<div></div>` + activos.map(n => {
       const nRes = E.reservas.filter(r => r.fecha === f && va(r, n)).length;
       const libre = E.horarios.some(x => dispo(n, f, x) && !otraCosa(n, f, x) && !reservaEn(n, f, x));
-      return `<div class='es-dh'><span class='es-av'>${esc(n.slice(0, 2).toUpperCase())}</span><b>${esc(n)}</b><small>${nRes ? nRes + ' clase' + (nRes === 1 ? '' : 's') : ''}${nRes && libre ? ' · ' : ''}${libre ? '<i style="color:#2f7a4d;font-style:normal">disponible</i>' : nRes ? '' : 'no disponible'}</small></div>`; }).join('');
+      return `<div class='es-dh'><span class='es-av'>${esc(n.slice(0, 2).toUpperCase())}</span><b>${esc(n)}</b><small>${nRes ? nRes + ' clase' + (nRes === 1 ? '' : 's') : ''}${nRes && libre ? ' · ' : ''}${libre ? (soloLlamado(n, f) ? '<i style="color:#a46a00;font-style:normal">al llamado</i>' : '<i style="color:#2f7a4d;font-style:normal">disponible</i>') : nRes ? '' : 'no disponible'}${libre && soloNinosV(n) && semanaVerano(n, f) ? ' · solo niños' : ''}</small></div>`; }).join('');
     // columna de horas
     let horas = `<div class='es-dcol es-dhoras' style='height:${top(D_FIN)}px'>`;
     for (let m = Math.ceil(D_INI / 60) * 60; m < D_FIN; m += 60) horas += `<span style='top:${top(m)}px'>${deMin(m)}</span>`;
@@ -1614,7 +1626,11 @@
     if (sinPintar && (!sePuede || sePuede())) { sinPintar = false; pintar(); return true; }
     return false;
   }
+<<<<<<< HEAD
   window.StormEscuela = { cargar, refrescar, datos: () => E, ir: x => { sub = x; solo = null; msg = ''; vista = null; pila = []; manualOn = false; if (x === 'ajustes') ajTab = ''; if (pane) pintar(); }, nueva: () => { manualOn = true; msg = ''; if (pane) pintar(); }, clase: ref => { vista = { t: 'clase', ref }; pila = []; manualOn = false; msg = ''; if (pane) pintar(); window.scrollTo({ top: 0 }); },
     // Varias clases a la vez (Hoy > particulares sin pagar): una sola abre esa clase; varias, Reservas con solo esas
     lista: (t, refs) => { if (!E) return; const l = E.reservas.filter(r => refs.includes(r.ref)); if (l.length) verSolo(t, l); else { sub = 'reservas'; solo = null; vista = null; if (pane) pintar(); } } };
+=======
+  window.StormEscuela = { cargar, refrescar, datos: () => E, ir: x => { sub = x; msg = ''; vista = null; pila = []; manualOn = false; if (x === 'ajustes') ajTab = ''; if (pane) pintar(); }, nueva: () => { manualOn = true; msg = ''; if (pane) pintar(); }, clase: ref => { vista = { t: 'clase', ref }; pila = []; if (pane) pintar(); }, dia: f => { sub = 'dia'; diaVer = f; vista = null; if (pane) pintar(); } };
+>>>>>>> 9f066ef
 })();
