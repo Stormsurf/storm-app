@@ -1735,10 +1735,10 @@
     return `<div class='pn-vf${abierta ? ' on' : ''}' data-autrow='${esc(k)}' data-vq='${esc(nk(a.nombre))}'>
       <button class='pn-vfh' data-vab='${esc(a.nombre)}' aria-expanded='${abierta}'><span class='pn-vav' data-niv='${esc(a.nivel)}'>${iniciales(a.nombre)}</span>
         <span class='pn-vfn'><b>${esc(a.nombre.split(' ')[0])} <span>${esc(a.nombre.split(' ').slice(1).join(' '))}</span></b><small>${sub}</small>
-        <span class='pn-vfa'>${a.salud ? `<em class='pn-vw' title='${esc(a.salud)}'>⚠︎ Salud</em>` : ''}${falta ? `<em class='pn-vw pn-vw--aut'>Falta autorización</em>` : ''}${nNotas ? `<em class='pn-vn'>📝 ${nNotas}</em>` : ''}</span></span><i class='pn-vfc'>›</i></button>
+        <span class='pn-vfa'>${cambioTxt(a) ? `<em class='pn-vup${a.cambio.sube ? '' : ' pn-vup--b'}'>${a.cambio.sube ? '⬆︎ ' : ''}${esc(cambioTxt(a))}</em>` : ''}${a.salud ? `<em class='pn-vw' title='${esc(a.salud)}'>⚠︎ Salud</em>` : ''}${falta ? `<em class='pn-vw pn-vw--aut'>Falta autorización</em>` : ''}${nNotas ? `<em class='pn-vn'>📝 ${nNotas}</em>` : ''}</span></span><i class='pn-vfc'>›</i></button>
       ${abierta ? `<div class='pn-vfd'>
         ${a.salud ? `<p class='pn-vsal'>⚠︎ ${esc(a.salud)}</p>` : ''}
-        <div class='pn-vdat'>${dato('Semanas', esc(semanasTxt(a.semanas)))}${dato('Esta semana', sigueTxt(a))}
+        <div class='pn-vdat'>${cambioTxt(a) ? dato('Cambio de nivel', esc((a.cambio.sube ? 'Subió de ' : 'Pasó de ') + a.cambio.desde + ' a ' + a.nivel + (a.cambio.fecha ? ' el ' + a.cambio.fecha : ''))) : ''}${dato('Semanas', esc(semanasTxt(a.semanas)))}${dato('Esta semana', sigueTxt(a))}
           ${(admin || rec) && a.apoderado ? dato('Apoderado', esc(a.apoderado) + (a.telefono ? `<br><a href='tel:+${wa(a.telefono)}'>${esc(a.telefono)}</a>` : '') + (rec && a.correo ? '<br>' + esc(a.correo) : '')) : ''}
           ${a.emergencia ? dato('Emergencia', esc(a.emergencia) + (a.emergenciaTel ? `<br><a href='tel:+${wa(a.emergenciaTel)}'>${esc(a.emergenciaTel)}</a>` : '')) : ''}</div>
         <div class='pn-vact'>${tel ? `<a class='pn-vwa' target='_blank' rel='noopener' href='https://wa.me/${tel}'>WhatsApp</a>` : ''}${notaBtn(a.nombre)}${falta ? autBtn('verano', a.nombre) : ''}${(admin || rec) && vCambio !== a.nombre ? `<button class='pn-nv' data-cn='${esc(a.nombre)}'>Cambiar nivel</button>` : ''}</div>
@@ -1894,7 +1894,7 @@
   const conTabla = (a, s) => a.tablaSem ? a.tablaSem.includes(s) : !!a.tabla && a.semanas.includes(s);
   const conTraje = (a, s) => a.trajeSem ? a.trajeSem.includes(s) : !!a.traje && a.semanas.includes(s);
   const nTxt = (n, uno, varios) => n + ' ' + (n === 1 ? uno : varios);
-  function vEquipo(v){
+  function vEquipo(v, soloMio){
     const al = v.alumnos || [], ord = (a, b) => NIV.indexOf(a.nivel) - NIV.indexOf(b.nivel) || a.nombre.localeCompare(b.nombre);
     if(MES_SEM[vSem]){
       const filas = v.semanas.filter(s => MES_SEM[vSem].includes(s.id)).map(s => { const t = al.filter(a => conTabla(a, s.id)).length, r = al.filter(a => conTraje(a, s.id)).length;
@@ -1904,7 +1904,7 @@
     if(!vSem || vSem === 'todas') return '';
     const s = vSem, ninos = al.filter(a => conTabla(a, s) || conTraje(a, s)).sort(ord);
     const t = ninos.filter(a => conTabla(a, s)).length, r = ninos.filter(a => conTraje(a, s)).length;
-    return `<div class='pn-card pn-veq${vEqAb ? ' on' : ''}'><button class='pn-veqh' data-veq aria-expanded='${vEqAb}'><span><b>Tablas y trajes</b><small>Semana ${esc(s.slice(1))} · todos los niveles</small></span>
+    return `<div class='pn-card pn-veq${vEqAb ? ' on' : ''}'><button class='pn-veqh' data-veq aria-expanded='${vEqAb}'><span><b>Tablas y trajes</b><small>Semana ${esc(s.slice(1))} · ${soloMio ? 'tu grupo' : 'todos los niveles'}</small></span>
         <span class='pn-veqn'><b>${t}</b> ${t === 1 ? 'tabla' : 'tablas'}</span><span class='pn-veqn'><b>${r}</b> ${r === 1 ? 'traje' : 'trajes'}</span><i>›</i></button>
       ${vEqAb ? (ninos.length ? `<div class='pn-veql'>${ninos.map(a => `<div><i data-niv='${esc(a.nivel)}'></i><b>${esc(a.nombre)}</b><small>${esc(a.nivel)}</small><span>${conTabla(a, s) && conTraje(a, s) ? 'Tabla y traje' : conTabla(a, s) ? 'Tabla' : 'Traje'}</span></div>`).join('')}</div>`
         : `<p class='pn-empty'>Nadie arrienda tabla ni traje esta semana.</p>`) : ''}</div>`;
@@ -1925,12 +1925,51 @@
     el.innerHTML = `<div class='pn-vdemo'><p>Vista previa con niños de ejemplo · no se guarda nada.</p></div><div class='pn-verano'></div>`;
     pintarVerano(el.querySelector('.pn-verano'));
   }
+  // Isidora 30-12: cada instructor ve en el Verano SOLO su grupo (pestaña Equipo de la Anual, columna E "A cargo Verano") y sus niños.
+  // La recepción e Isidora siguen viendo todo. El programa Verano ya manda solo esos niños; esto lo asegura igual en la app.
+  function vSoloMio(V){
+    const m = V.miGrupo || [], al = (V.alumnos || []).filter(a => m.includes(a.nivel));
+    return Object.assign({}, V, {alumnos: al, total: al.length, tablas: al.filter(a => a.tabla).length, trajes: al.filter(a => a.traje).length,
+      niveles: NIV.map(n => ({nivel:n, n:al.filter(a => a.nivel === n).length})).filter(x => x.n),
+      semanas: (V.semanas || []).map(s => Object.assign({}, s, {n: al.filter(a => a.semanas.includes(s.id)).length, cupo: null}))});
+  }
+  // Niño que cambió de nivel hace poco (pestaña "Cambios de nivel", últimos 30 días): el instructor lo ve marcado en su lista.
+  const cambioTxt = a => a.cambio && a.cambio.desde ? (a.cambio.sube ? 'Subió de ' : 'Viene de ') + a.cambio.desde : '';
+  // Vista previa sin código (Isidora 30-12): ?demo=1&vista=grupo. Cómo ve cada instructor su grupo del Verano. Niños de ejemplo, no guarda nada.
+  function demoGrupo(el){
+    VM_DEMO = true; app = el; acad = 'verano'; pintarVerano.aut = 1;
+    const S = (...n) => n.map(x => 's' + x), E = S(1, 2, 3, 4);
+    const ninos = [['Emilia Contreras','Kids',S(1,5)],['Amanda Fuentes','Kids',E],['Vicente Torres','Iniciante',S(1,2,5)],['Josefa Muñoz','Iniciante',S(1,3)],['Tomás Díaz','Iniciante',S(1)],
+      ['Sofía Reyes','Progress',E],['Pedro Lagos','Progress',S(1,2)],['Lucas Vera','Intermedio',S(1,3),{desde:'Progress', fecha:'6-ene', sube:true}],['Benjamín Silva','Intermedio',E],
+      ['Florencia Rojas','Avanzado',S(1,2)],['Martina Soto','Avanzado',E,{desde:'Intermedio', fecha:'5-ene', sube:true}],['Agustín Pérez','Federados',E]];
+    const fechas = {s1:'4 al 8 ene', s2:'11 al 15 ene', s3:'18 al 22 ene', s4:'25 al 29 ene', s5:'1 al 5 feb', s6:'8 al 12 feb', s7:'15 al 19 feb', s8:'22 al 26 feb'};
+    const alumnos = ninos.map(([nombre, nivel, semanas, cambio]) => ({nombre, nivel, semanas, tablaSem:[], trajeSem:[], tabla:false, traje:false, edad:'11', salud:'', ...(cambio ? {cambio} : {})}));
+    const aCargo = {Kids:'Celeste Alvarez', Iniciante:'Emerson Donoso y Esteban Lobos', Progress:'Artemio Espinoza y Jean Marie Perramant', Intermedio:'Iñaki Maturana y Juan Manuel', Avanzado:'Francisco Jara', Federados:'Diego Téllez'};
+    const quienes = [['Iñaki','Intermedio'],['Francisco','Avanzado'],['Artemio','Progress'],['Celeste','Kids'],['Isidora','']];
+    const avisos = {Iñaki:'⬆️ Lucas Vera sube a tu grupo · Lucas pasó de Progress a Intermedio. Ya está en tu lista de Intermedio.', Artemio:'Lucas Vera pasó a Intermedio · Ya no está en tu lista de Progress.',
+      Francisco:'⬆️ Martina Soto sube a tu grupo · Martina pasó de Intermedio a Avanzado. Ya está en tu lista de Avanzado.'};
+    const como = q => {
+      const [nom, g] = quienes.find(x => x[0] === q);
+      VER = {ok:true, rol: g ? 'instructor' : 'admin', miGrupo: g ? [g] : [], mensajes:[], total:alumnos.length, tablas:0, trajes:0, recaudado:0, ultimos:[], revisar:[],
+        niveles:NIV.map(n => ({nivel:n, n:alumnos.filter(a => a.nivel === n).length})).filter(x => x.n), aCargo,
+        semanas:Object.keys(INI_SEM).map(id => ({id, nombre:'Semana ' + id.slice(1), fechas:fechas[id], n:alumnos.filter(a => a.semanas.includes(id)).length})), alumnos};
+      vSem = 's1'; vNiv = g; vAbierto = '';
+      el.innerHTML = `<div class='pn-vdemo'><p>Vista previa con niños de ejemplo · no se guarda nada.<br>${quienes.map(([k]) => `<button class='pn-gbtn${k === q ? ' on' : ''}' data-como='${k}'>Como ${k}</button>`).join('')}</p>
+        ${avisos[q] ? `<p><small>Aviso que le llegó al celular:</small><br><b>${esc(avisos[q])}</b></p>` : ''}</div><div class='pn-verano'></div>`;
+      el.querySelectorAll('[data-como]').forEach(b => b.onclick = () => como(b.dataset.como));
+      pintarVerano(el.querySelector('.pn-verano'));
+    };
+    como('Iñaki');
+  }
   function pintarVerano(pane){
-    const v = VER, admin = v.rol !== 'instructor', rec = !admin && !!v.recepcion; // rec: la recepción ve contactos del apoderado, nunca montos ni pagos
+    const admin = VER.rol !== 'instructor', rec = !admin && !!VER.recepcion; // rec: la recepción ve contactos del apoderado, nunca montos ni pagos
+    const soloMio = !admin && !rec, v = soloMio ? vSoloMio(VER) : VER;
+    if(soloMio && !(v.miGrupo || []).length){ pane.innerHTML = `<div class='pn-card'><h3>Academia de Verano</h3><p class='pn-empty'>Aún no tienes un grupo de Verano a cargo. Cuando Isidora te lo asigne, aquí vas a ver a tus niños.</p></div>`; return; }
     if(!vSem){ // parte en la semana de hoy (Verano 2027: semana 1 = lunes 4 de enero); si no, la primera con niños
       const d = Math.floor((Date.now() - Date.UTC(2027, 0, 4, 3)) / 864e5), w = d >= 0 ? Math.floor(d / 7) + 1 : 0, conNinos = v.semanas.filter(s => s.n);
       vSem = w >= 1 && w <= 8 && v.semanas.some(s => s.id === 's' + w) ? 's' + w : conNinos.length ? conNinos[0].id : 'ene'; // Isidora 5-12: sin 'todo el verano', solo por mes o semana
       if(!admin && (v.miGrupo || []).length) vNiv = v.miGrupo[0]; }
+    if(soloMio && !v.miGrupo.includes(vNiv) && !(vNiv === '' && v.miGrupo.length > 1)) vNiv = v.miGrupo[0];
     const vMios = v.miGrupo || [], vOrden = NIV.slice().sort(primeroMio(vMios));
     const enSem = vSem === 'todas' ? v.alumnos : MES_SEM[vSem] ? v.alumnos.filter(a => a.semanas.some(x => MES_SEM[vSem].includes(x))) : v.alumnos.filter(a => a.semanas.includes(vSem));
     const lista = vNiv ? enSem.filter(a => a.nivel === vNiv) : enSem;
@@ -1938,7 +1977,7 @@
     const fed = v.niveles.find(n => n.nivel === 'Federados');
     const chipSem = s => `<button class='pn-vsc${vSem === s.id ? ' on' : ''}${s.n ? '' : ' vacia'}' data-vs='${s.id}' title='${esc(s.nombre + ' · ' + s.fechas)}'>${esc(s.id.slice(1))}</button>`;
     // Isidora 5-12: arriba simple y claro. Un resumen en una línea, la semana con números y el nivel con su color.
-    let h = (vMsg ? `<div class='pn-ok'>${esc(vMsg)}</div>` : '') + `<div class='pn-vres'><b>${v.total}</b> niños en el Verano<span>${v.tablas} con tabla · ${v.trajes} con traje${fed ? ' · ' + fed.n + ' Federados' : ''}</span>${admin ? `<span>Recaudado ${clp(v.recaudado)} antes de comisión</span>` : ''}</div>
+    let h = (vMsg ? `<div class='pn-ok'>${esc(vMsg)}</div>` : '') + `<div class='pn-vres'><b>${v.total}</b> ${soloMio ? `niño${v.total === 1 ? '' : 's'} en tu grupo (${esc(v.miGrupo.join(' y '))})` : 'niños en el Verano'}<span>${v.tablas} con tabla · ${v.trajes} con traje${fed && !soloMio ? ' · ' + fed.n + ' Federados' : ''}</span>${admin ? `<span>Recaudado ${clp(v.recaudado)} antes de comisión</span>` : ''}</div>
     ${vmCard(v)}
     ${autResumen('verano', [...new Set(enSem.map(a => a.nombre))])}
     <div class='pn-vsel'>
@@ -1946,10 +1985,10 @@
       <div class='pn-vsm'><small>Febrero</small><button class='pn-vsc pn-vsc--todo${vSem === 'feb' ? ' on' : ''}' data-vs='feb'>Todo</button>${v.semanas.filter(s => MES_SEM.feb.includes(s.id)).map(chipSem).join('')}</div>
     </div>
     <p class='pn-vsemt'>${sem ? `<b>${esc(sem.nombre)}</b> · ${esc(sem.fechas)} · ${enSem.length} niño${enSem.length === 1 ? '' : 's'}${sem.cupo ? ' de ' + sem.cupo : ''}` : MES_SEM[vSem] ? `<b>Todo ${vSem === 'ene' ? 'enero' : 'febrero'}</b> · ${enSem.length} niño${enSem.length === 1 ? '' : 's'}` : `<b>Todo el verano</b> · ${v.total} niños`}</p>
-    ${vEquipo(v)}
-    <div class='pn-vniv'><button class='${vNiv ? '' : 'on'}' data-vn=''>Todos<small>${enSem.length}</small></button>${vOrden.map(n => { const c = enSem.filter(a => a.nivel === n).length;
-      return c ? `<button class='${vNiv === n ? 'on' : ''}' data-vn='${esc(n)}'><i data-niv='${esc(n)}'></i>${esc(n)}${mio(n, vMios) ? ' ★' : ''}<small>${c}</small></button>` : ''; }).join('')}</div>
-    <div class='pn-card'><h3>${vNiv ? esc(vNiv) : 'Todos los niveles'}<span class='pn-count'>${lista.length}</span></h3>
+    ${vEquipo(v, soloMio)}
+    ${soloMio && v.miGrupo.length < 2 ? '' : `<div class='pn-vniv'><button class='${vNiv ? '' : 'on'}' data-vn=''>${soloMio ? 'Mis grupos' : 'Todos'}<small>${enSem.length}</small></button>${vOrden.map(n => { const c = enSem.filter(a => a.nivel === n).length;
+      return c ? `<button class='${vNiv === n ? 'on' : ''}' data-vn='${esc(n)}'><i data-niv='${esc(n)}'></i>${esc(n)}${mio(n, vMios) ? ' ★' : ''}<small>${c}</small></button>` : ''; }).join('')}</div>`}
+    <div class='pn-card'><h3>${vNiv ? esc(vNiv) : soloMio ? 'Mis grupos' : 'Todos los niveles'}<span class='pn-count'>${lista.length}</span></h3>
       ${vNiv && v.aCargo && v.aCargo[vNiv] ? `<p class='pn-vcargo'>A cargo: ${esc(v.aCargo[vNiv])}</p>` : ''}${lista.length > 6 ? `<input class='pn-vbus' type='search' placeholder='Buscar niño por nombre' data-vbus autocomplete='off'>` : ''}
       ${lista.length ? vOrden.map(n => { const g = lista.filter(a => a.nivel === n); if(!g.length) return '';
         return `<div class='pn-grp'>${vNiv ? '' : grpHead(n, g.length, v.aCargo, vMios)}${g.map(a => vFila(a, admin, rec)).join('')}</div>`; }).join('')
@@ -2210,6 +2249,7 @@
       },
       montar(el, a){ app = el; auth = a; load(); },
       demoAvisos: el => demoAvisos(el),
+      demoGrupo: el => demoGrupo(el), // vista previa sin código: cada instructor ve solo su grupo del Verano
       demoEquipo: el => demoEquipo(el), // vista previa sin código: tablas y trajes por semana (Verano)
       demoPlata: el => demoPlata(el), // vista previa sin código: gastos grandes aparte
       demoSueldos: el => demoSueldos(el), // vista previa sin código: sueldos de Verano // vista previa sin código: avisos con fotos (Verano)

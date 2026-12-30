@@ -412,6 +412,8 @@ button.pn-chip{border:0;font:inherit;font-size:1.35rem;color:inherit;cursor:poin
 .pn-vw,.pn-vn{font-style:normal;font-size:1.1rem;font-weight:600;border-radius:999px;padding:3px 9px;white-space:nowrap;background:#fbeee2;color:#b5662b}
 .pn-vw--aut{background:#FBE3DA;color:#9A3B1C}
 .pn-vn{background:#EDEBE6;color:#555}
+.pn-vup{font-style:normal;font-size:1.1rem;font-weight:700;border-radius:999px;padding:3px 9px;white-space:nowrap;background:#DDF1E4;color:#1E6B3C}
+.pn-vup--b{background:#EDEBE6;color:#555;font-weight:600}
 .pn-vfc{flex:none;font-style:normal;font-size:2rem;line-height:1;opacity:.35;transition:transform .15s}
 .pn-vf.on .pn-vfc{transform:rotate(90deg)}
 .pn-vfd{padding:2px 4px 14px 54px}
