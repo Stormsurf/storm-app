@@ -169,12 +169,14 @@
     return `<div class='pn-msgs'><a class='pn-autwa' target='_blank' rel='noopener' href='https://wa.me/?text=${encodeURIComponent(t)}'>Mensaje para el grupo</a><button class='pn-link' data-copy='${i}'>Copiar</button></div>`;
   }
 
+  const claveClase = c => [c.fecha || c.texto || '', c.clase || '', c.horario || ''].join('|'); // para que Hoy lleve a esta clase
   function claseCard(c){
-    if(c.cancelada) return `<div class='pn-card pn-cancel'><span class='pn-when'>${esc(c.cuando)}</span><h3>${esc(c.clase)} · ${esc(c.horario)}<span class='pn-count'>Cancelada</span></h3><p class='pn-sub'>${esc(c.texto)}${c.nota?' · '+esc(c.nota):''}</p></div>`;
+    const i = esc(claveClase(c));
+    if(c.cancelada) return `<div class='pn-card pn-cancel' data-cli='${i}'><span class='pn-when'>${esc(c.cuando)}</span><h3>${esc(c.clase)} · ${esc(c.horario)}<span class='pn-count'>Cancelada</span></h3><p class='pn-sub'>${esc(c.texto)}${c.nota?' · '+esc(c.nota):''}</p></div>`;
     const grupos = {};
     c.alumnos.forEach(a => (grupos[a.grupo || 'Sin grupo'] = grupos[a.grupo || 'Sin grupo'] || []).push(a));
     const pct = c.cupos ? Math.min(100, Math.round(c.van / c.cupos * 100)) : 0;
-    return `<div class='pn-card'><span class='pn-when'>${esc(c.cuando)}</span>
+    return `<div class='pn-card' data-cli='${i}'><span class='pn-when'>${esc(c.cuando)}</span>
       <h3>${esc(c.clase)} · ${esc(c.horario)}<span class='pn-count'>${c.van} de ${c.cupos}</span></h3>
       <p class='pn-sub'>${esc(c.texto)}${c.nota?' · '+esc(c.nota):''}</p>
       <div class='pn-bar'><span style='width:${pct}%'></span></div>
@@ -2255,6 +2257,13 @@
       demoSueldos: el => demoSueldos(el), // vista previa sin código: sueldos de Verano // vista previa sin código: avisos con fotos (Verano)
       ir(x){ acad = x; try{ sessionStorage.setItem(KEY + '-acad', x); }catch(_){} if(app && app.querySelector('.pn-sw')) mostrarAcad(); },
       tab(t){ tab = t; const b = app && app.querySelector(`.pn-tab[data-tab='${t}']`); if(b) b.click(); },
+      // Hoy > tocar una clase de la Anual (30-12): abre Clases y lleva a esa clase, marcada un momento
+      clave: c => claveClase(c),
+      verClase(k){
+        tab = 'clases'; const b = app && app.querySelector(".pn-tab[data-tab='clases']"); if(b) b.click();
+        const c = app && [...app.querySelectorAll("[data-pane='clases'] [data-cli]")].find(x => x.dataset.cli === k); if(!c) return;
+        c.scrollIntoView({block:'center'}); c.classList.add('pn-card--ver'); setTimeout(() => c.classList.remove('pn-card--ver'), 2200);
+      },
       alumnos: () => NOTAS,
       autFicha, // ficha del alumno: autorización y exención de responsabilidad
       async alumno(nombre, que){

@@ -34,6 +34,7 @@
 .pn-tab.on{background:var(--ink);color:#fff;border-color:var(--ink)}
 .pn-tab i{font-style:normal;display:inline-block;min-width:20px;padding:0 6px;margin-left:4px;border-radius:999px;background:var(--warn);color:#fff;font-size:1.1rem;line-height:18px}
 .pn-card{background:#fff;border:1px solid var(--line);border-radius:18px;padding:18px;margin-top:12px}
+.pn-card--ver{box-shadow:0 0 0 3px #0f6e74;transition:box-shadow .4s}
 .pn-card h3{margin:0;font-size:1.7rem;font-weight:600;display:flex;align-items:center;justify-content:space-between;gap:10px}
 .pn-when{display:inline-block;font-size:1.15rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--aa-dk);margin-bottom:4px}
 .pn-sub{margin:2px 0 0;font-size:1.35rem;opacity:.7}
