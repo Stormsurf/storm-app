@@ -4,6 +4,8 @@
   const API = '/api/reservas';
   // Al tocar un aviso de clase nueva llega ?clase=REF: se abre esa clase apenas estén los datos
   let pedida = (() => { try { return new URLSearchParams(location.search).get('clase') || ''; } catch (_) { return ''; } })();
+  // El correo de comentario nuevo llega con ?ver=resenas: se abre Ajustes > Reseñas (Isidora 30-12)
+  let verPedido = (() => { try { return new URLSearchParams(location.search).get('ver') || ''; } catch (_) { return ''; } })();
   const DIAS = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
   const DC = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
   const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
@@ -461,6 +463,7 @@
     if (!pane || !E) return;
     if (pedida && (E.reservas || []).some(r => r.ref === pedida)) { vista = { t: 'clase', ref: pedida }; pila = []; manualOn = false; pedida = ''; try { history.replaceState(null, '', location.pathname); } catch (_) {} }
     const recep = E.rol === 'recepcion', admin = E.rol === 'admin' || recep;
+    if (verPedido === 'resenas' && E.rol === 'admin') { sub = 'ajustes'; ajTab = 'resenas'; vista = null; pila = []; manualOn = false; verPedido = ''; try { history.replaceState(null, '', location.pathname); } catch (_) {} }
     if (recep && !['dia', 'reservas', 'packs'].includes(sub)) sub = 'dia';
     let h = `<style>${css}</style>`, cuerpo = '';
     const toast = msg; msg = '';
@@ -1557,6 +1560,8 @@
     });
   }
 
+  // Lo guardado en el teléfono puede ser de otro día: si se estaba viendo ese "hoy" viejo, se pasa al hoy de verdad
+  function alDiaDe(d) { if (E && d && d.hoy && E.hoy !== d.hoy && (!diaVer || diaVer === E.hoy)) { diaVer = d.hoy; mesVer = ''; } }
   let salir = null;
   async function cargar(p, a, alSalir) {
     pane = p; auth = a; salir = alSalir || null;
@@ -1565,7 +1570,7 @@
     try {
       const d = await post({ accion: 'escuela' });
       const cambio = !E || JSON.stringify(E) !== JSON.stringify(d);
-      E = d; guardarCache(d);
+      alDiaDe(d); E = d; guardarCache(d);
       const a = document.activeElement;
       if (pedida || (cambio && !(a && pane.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)))) pintar();
       pedida = '';
@@ -1582,7 +1587,7 @@
     trayendo = true;
     try {
       const d = await post({ accion: 'escuela' });
-      if (JSON.stringify(E) !== JSON.stringify(d)) { E = d; guardarCache(d); sinPintar = true; }
+      if (JSON.stringify(E) !== JSON.stringify(d)) { alDiaDe(d); E = d; guardarCache(d); sinPintar = true; }
     } catch (_) {} finally { trayendo = false; }
     if (sinPintar && (!sePuede || sePuede())) { sinPintar = false; pintar(); return true; }
     return false;

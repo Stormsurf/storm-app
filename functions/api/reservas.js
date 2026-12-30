@@ -1058,7 +1058,7 @@ async function resenaGuardar(env, d, ctx) {
     await db.prepare('UPDATE resenas SET comentario = ?, publicar = ? WHERE ref = ?').bind(comentario, d.publicar && e >= 4 ? 1 : 0, r.ref).run();
     const est = e || (antes && antes.estrellas) || 0;
     if (comentario) tarea(ctx, correoStorm(env, (est && est <= 3 ? 'Comentario para mejorar' : 'Nuevo comentario') + ' · ' + est + ' estrellas · ' + r.nombre,
-      r.nombre + ' (' + r.ref + ') puso ' + est + ' de 5 estrellas y escribió:\n\n' + comentario + '\n\nLo ves en Agenda Storm > Ajustes > Reseñas: ' + PANEL));
+      r.nombre + ' (' + r.ref + ') puso ' + est + ' de 5 estrellas y escribió:\n\n' + comentario + '\n\nLo ves en la app Storm, en Clases > Ajustes > Reseñas. Este link lo abre directo: ' + PANEL + '?ver=resenas'));
   }
   return { ok: true, nombre: r.nombre.split(' ')[0], google: googleResena(a), whatsapp: WHATSAPP };
 }
