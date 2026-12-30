@@ -1852,7 +1852,7 @@ async function tiendaLista(env, q) {
   const productos = (await db.prepare('SELECT * FROM productos WHERE activo = 1 ORDER BY orden, nombre').all()).results.map(x => ({ id: x.id, nombre: x.nombre, precio: x.precio }));
   // Bonos a favor con saldo (Isidora 25-12): se usan también en rentas y tienda
   const bonos = (await bonosLista(db)).filter(b => b.quedan > 0 && !b.vencido).map(b => ({ id: b.id, nombre: b.nombre, telefono: b.telefono, quedan: b.quedan, vence: b.vence }));
-  return { ventas, productos, precios: PRECIO_RENTA, admin: q.rol === 'admin', links: await linksLista(db), verano: await veranoLista(db), bonos };
+  return { ventas, productos, precios: PRECIO_RENTA, admin: q.rol === 'admin', isidora: q.rol === 'admin' && await esIsidora(env, q), links: await linksLista(db), verano: await veranoLista(db), bonos };
 }
 /** Venta de tienda o cobro por daño, anotada al cobrar. Productos: solo administradores los cambian. */
 async function tiendaAccion(env, q, d) {
@@ -2472,7 +2472,7 @@ async function cierresDe(db, desde, hasta) {
 }
 /** Lo que debería haber en la caja al cerrar el día `fecha` (ahora = en este momento, para un retiro).
  *  Parte del último cierre en que se contó toda la caja (antes de ese día; o ese mismo día si es "ahora"), o del monto inicial que dio Isidora. */
-async function cajaEsperada(db, fecha, ahora) {
+async function cajaEsperada(db, fecha, ahora, recerrar) {
   await cierreListo(db);
   const ult = await db.prepare('SELECT fecha, ms, contado, por FROM cierres WHERE total = 1 AND fecha ' + (ahora ? '<=' : '<') + ' ? ORDER BY fecha DESC LIMIT 1').bind(fecha).first();
   let base = null, desde = '', baseMs = 0, de = null;
@@ -2482,9 +2482,11 @@ async function cajaEsperada(db, fecha, ahora) {
     if (!ini) return { esperado: null };
     base = ini.monto; desde = ini.fecha; baseMs = ini.ms - 1; de = { tipo: 'inicio', fecha: ini.fecha, por: ini.por, monto: ini.queda };
   }
+  // Isidora (29-12): en un día ya cerrado solo cuenta lo anotado antes de cerrar (lo de después pasa al día siguiente).
+  const cerro = ahora || recerrar ? null : await db.prepare('SELECT ms FROM cierres WHERE fecha = ?').bind(fecha).first(), hastaMs = cerro ? cerro.ms : 9e15;
   const [cob, movs] = await Promise.all([
     desde <= fecha ? cobrosPanel(db, desde, fecha) : {},
-    db.prepare("SELECT * FROM caja_mov WHERE estado = 'activa' AND tipo IN ('gasto', 'retiro') AND ms > ? AND fecha <= ? ORDER BY ms").bind(baseMs, fecha).all()
+    db.prepare("SELECT * FROM caja_mov WHERE estado = 'activa' AND tipo IN ('gasto', 'retiro') AND ms > ? AND ms <= ? AND fecha <= ? ORDER BY ms").bind(baseMs, hastaMs, fecha).all()
   ]);
   const dias = Object.keys(cob).filter(f => f >= desde && f <= fecha && cob[f].efectivo).sort().map(f => ({ fecha: f, monto: cob[f].efectivo }));
   const efectivo = dias.reduce((t, x) => t + x.monto, 0), lista = movs.results.map(m => ({ id: m.id, tipo: m.tipo, fecha: m.fecha, monto: m.monto, queda: m.queda, area: m.area, nota: m.nota, por: m.por }));
@@ -2527,12 +2529,24 @@ async function cierreAccion(env, q, d) {
     if (m.plata && !(await esIsidora(env, q))) await cajaAvisar(db, t, yo, q.email, yo + ' borró el gasto de caja chica ' + clp(m.monto) + ' (' + m.nota + '). Bórralo también en Plata > Este mes.', 'isidora');
     await anotar(db, q, 'caja chica borrada ' + m.id);
   }
-  // Retiro (solo Isidora): ella dice cuánto queda en la caja. Se avisa a las recepcionistas.
+  // Isidora (29-12): borrar un retiro mal anotado (solo ella). También se borra el aviso que salió en Notas.
+  if (d.op === 'borrar-retiro') {
+    if (!(await esIsidora(env, q))) throw err('Solo Isidora puede borrar un retiro.');
+    const m = await db.prepare("SELECT * FROM caja_mov WHERE id = ? AND tipo = 'retiro' AND estado = 'activa'").bind(String(d.id || '')).first();
+    if (!m) throw err('Ese retiro ya no está.');
+    await db.prepare("UPDATE caja_mov SET estado = 'borrada' WHERE id = ?").bind(m.id).run();
+    try { await rnTablas(db); await db.prepare("UPDATE notas SET estado = 'borrada' WHERE tipo = 'aviso' AND para = 'equipo' AND por_email = ? AND creada_ms >= ? AND creada_ms <= ? AND texto LIKE '%En la caja quedan%'").bind(m.por_email, m.ms, m.ms + 15000).run(); } catch (x) { console.error(x); }
+    await anotar(db, q, 'caja retiro borrado ' + m.id);
+  }
+  // Retiro (solo Isidora). Isidora (29-12): dice cuánto saca (o deja) y la app calcula cuánto queda; también se puede anotar en cualquier momento, sin cerrar el día.
+  // Se avisa a las recepcionistas. (Antes decía cuánto queda: sigue funcionando con "queda".)
   if (d.op === 'retiro') {
     if (!(await esIsidora(env, q))) throw err('Solo Isidora puede sacar plata de la caja.');
+    const e = await cajaEsperada(db, t.fecha, true), porMonto = d.sale != null && String(d.sale).trim() !== '';
+    if (porMonto && e.esperado != null) { const s = pesos(d.sale); if (!s) throw err('Escribe cuánta plata ' + (d.deja ? 'dejas en' : 'sacas de') + ' la caja.'); d.queda = e.esperado + (d.deja ? s : -s); }
     if (d.queda == null || String(d.queda).trim() === '') throw err('Escribe cuánto queda en la caja.');
-    const queda = pesos(d.queda), nota = String(d.nota || '').trim().slice(0, 200), yo = await quienNombre(env, q.email), id = nuevoId('CJ', t);
-    const e = await cajaEsperada(db, t.fecha, true);
+    const queda = typeof d.queda === 'number' ? d.queda : pesos(d.queda), nota = String(d.nota || '').trim().slice(0, 200), yo = await quienNombre(env, q.email), id = nuevoId('CJ', t);
+    if (queda < 0) throw err('No puedes sacar más de lo que debería haber en la caja (' + clp(e.esperado) + ').');
     if (e.esperado == null) { // primera vez: este es el monto con que parte la caja (se descuenta el efectivo anotado hoy, que se suma solo)
       const hoyEf = ((await cobrosPanel(db, t.fecha, t.fecha))[t.fecha] || {}).efectivo || 0;
       await db.prepare("INSERT INTO caja_mov (id, fecha, ms, tipo, monto, queda, nota, por, por_email) VALUES (?, ?, ?, 'inicio', ?, ?, ?, ?, ?)").bind(id, t.fecha, Date.now(), queda - hoyEf, queda, nota, yo, q.email).run();
@@ -2551,6 +2565,7 @@ async function cierreAccion(env, q, d) {
   if (d.op === 'cerrar') {
     const contado = pesos(d.contado);
     if (d.contado == null || String(d.contado).trim() === '') throw err('Escribe cuánta plata en efectivo hay en la caja (todo lo que hay).');
+    if (await db.prepare('SELECT 1 FROM cierres WHERE fecha = ?').bind(fecha).first()) caja = await cajaEsperada(db, fecha, false, true); // cerrar de nuevo: cuenta también lo anotado después del cierre anterior
     const yo = await quienNombre(env, q.email), nota = String(d.nota || '').trim().slice(0, 300), esp = caja.esperado;
     await db.prepare('INSERT OR REPLACE INTO cierres (fecha, ms, por, tarjeta, tuu, efectivo, contado, transferencia, nota, caja, total) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)').bind(fecha, Date.now(), yo, p.tarjeta, tuu, p.efectivo, contado, p.transferencia, nota, esp == null ? -1 : esp).run();
     const dt = tuu - p.tarjeta, de = esp == null ? 0 : contado - esp;
@@ -2566,7 +2581,10 @@ async function cierreAccion(env, q, d) {
   // si el día ya se cerró, se muestra lo que debía haber cuando se cerró (lo de después cuenta para el día siguiente)
   // Isidora (17-12): si no calza, ver qué se anotó con POS y qué pasó por la máquina, cosa por cosa.
   const anotado = (p.pos || []).map(x => ({ que: x.que, monto: x.monto })), maquina = det[fecha] || [];
-  return { ok: true, fecha, hoy: t.fecha, tarjeta: p.tarjeta, efectivo: p.efectivo, transferencia: p.transferencia, tuu, anotado, maquina, cierre: c, dias, caja, isidora: await esIsidora(env, q), areas: AREAS_CAJA };
+  // Isidora (29-12): lo sacado o dejado después de cerrar hoy se ve aparte (y se puede borrar), con lo que debería haber ahora.
+  let ahora = null, despues = [];
+  if (fecha === t.fecha) { const a = await cajaEsperada(db, t.fecha, true); ahora = a.esperado; if (c) despues = a.movs || []; } // hoy ya cerrado: parte del cierre de hoy, así que sus movimientos son los de después
+  return { ok: true, fecha, hoy: t.fecha, tarjeta: p.tarjeta, efectivo: p.efectivo, transferencia: p.transferencia, tuu, anotado, maquina, cierre: c, dias, caja, ahora, despues, isidora: await esIsidora(env, q), areas: AREAS_CAJA };
 }
 
 // ---------- Inscribir en Verano desde la recepción (Isidora 2-12) ----------
