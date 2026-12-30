@@ -73,8 +73,10 @@ const AJUSTES_BASE = {
     // Al llamado (Isidora 30-12): respaldo de la escuela. La web y la asignación automática NUNCA lo usan; recepción o Isidora lo eligen a mano en la Agenda cuando no queda nadie.
     // En la semana va en la tarde; el fin de semana, todo el día. 'A|B' = una semana cada uno (la 1ª semana del Verano, A).
     llamado: { 1: ['Celeste'], 2: ['Jean Marie'], 4: ['Celeste'] },
-    soloNinos: ['Celeste'], // Celeste solo da clases donde todos son niños
-    personas: { Diego: [3, 4] } }, // Isidora 30-12: por la app y la web, a Diego le tocan las de 3 o 4 personas; las otras solo si no queda nadie más (Intermedio con cualquier número; a mano sin límite)
+    soloNinos: [], // (Isidora 30-12: Celeste ya NO es solo niños; hace cualquier clase)
+    ninosPrimero: ['Celeste'], // clase donde todos son niños: primero Celeste si tiene turno (Isidora 30-12)
+    ultimo: ['Diego'], // Isidora 30-12: lun a vie Diego no trabaja: por la web le toca solo si no queda nadie más con turno (emergencia). Intermedio y a mano, normal
+    primero: { Diego: { dias: [0, 6], personas: [3, 4] } } }, // sáb y dom, las clases de 3 o 4 personas son para Diego; si está ocupado rotan los demás. Las otras, solo si no queda nadie
   cerrados: [], // días que Storm no abre: los clientes no pueden reservar por la app ni la web; ella sí puede anotar a mano
   abreDesde: { '2026-12-25': '10:30', '2027-01-01': '10:30' }, // días que la primera clase para reservar parte más tarde (Isidora 3-12: el 1 de enero desde las 10:30); a mano sí se puede antes
   soloCon: { '2026-12-25': ['Emerson'] }, // días que por la app y la web solo se reserva con estos instructores (Isidora 3-12: el 25 de diciembre solo Emerson, desde las 10:30); a mano sigue libre
@@ -310,9 +312,12 @@ function alLlamado(a, inst, fecha, hora) {
 }
 /** Celeste (verano.soloNinos): solo clases donde todos son niños */
 const sirveNinos = (a, inst, personas, menores, ninos) => !(((a.verano || {}).soloNinos || []).includes(inst)) || (Number(menores) || 0) + (Number(ninos) || 0) >= (Number(personas) || 1);
-/** Verano (verano.personas): ¿es una clase de las que le tocan (Diego: 3 o 4 personas)? Intermedio siempre */
-const sirvePersonas = (a, inst, fecha, personas, nivel) => { const r = ((a.verano || {}).personas || {})[inst], n = Number(personas) || 1;
-  return !Array.isArray(r) || nivel === 'intermedio' || !enVerano(a, fecha) || (n >= r[0] && n <= r[1]); };
+/** Verano (verano.ultimo): Diego es la última opción, salvo Intermedio */
+const esPrimero = (a, inst, fecha, personas, nivel) => { const r = ((a.verano || {}).primero || {})[inst], n = Number(personas) || 0;
+  return !!r && nivel !== 'intermedio' && enVerano(a, fecha) && (r.dias || []).includes(diaSemana(fecha)) && n >= r.personas[0] && n <= r.personas[1]; };
+const esUltimo = (a, inst, fecha, personas, nivel) => nivel !== 'intermedio' && enVerano(a, fecha) && (((a.verano || {}).ultimo || []).includes(inst)) && !esPrimero(a, inst, fecha, personas, nivel);
+/** Verano (verano.ninosPrimero): en una clase de puros niños, Celeste primero */
+const ninosPrimero = (a, inst, fecha, personas, menores, ninos) => enVerano(a, fecha) && (((a.verano || {}).ninosPrimero || []).includes(inst)) && personas != null && (Number(menores) || 0) + (Number(ninos) || 0) >= (Number(personas) || 1);
 /** ¿La clase (hora + duración) se cruza con algo que el instructor ya tiene ese día? Devuelve el motivo. */
 function cruce(ocu, inst, fecha, hora, duracion) {
   const ini = aMin(hora), fin = ini + duracion, dia = diaSemana(fecha);
@@ -484,10 +489,10 @@ function elegir(ag, a, fecha, hora, aMano, dur, enEscuela, personas, menores, ni
   // al llamado (Verano): solo si los de turno están ocupados; Celeste solo con niños (con personas desconocidas no se filtra)
   const llama = n => { const sv = semanaVerano(a, n, fecha); return sv && !sv.includes(hora) && alLlamado(a, n, fecha, hora) ? 1 : 0; };
   const ninosOk = n => personas == null || menores == null || sirveNinos(a, n, personas, menores, ninos);
-  // Diego (verano.personas, Isidora 30-12): por la web le tocan las de 3 o 4; otra clase solo si no queda nadie más con turno, para no perder la reserva
-  const fuera = n => !aMano && personas != null && !sirvePersonas(a, n, fecha, personas, nivel) ? 1 : 0;
+  // Diego (verano.ultimo, Isidora 30-12): por la web le toca solo si no queda nadie más con turno, para no perder la reserva
+  const fuera = n => !aMano && esUltimo(a, n, fecha, personas, nivel) ? 1 : 0, prim = n => !aMano && esPrimero(a, n, fecha, personas, nivel) ? 0 : 1, nino = n => ninosPrimero(a, n, fecha, personas, menores, ninos) ? 0 : 1;
   return shuffle(ag.ins.filter(i => i.activo && sirve(i.nombre, fecha, hora) && ninosOk(i.nombre)).map(i => i.nombre))
-    .sort((x, y) => (aMano ? marco(y) - marco(x) : 0) || fuera(x) - fuera(y) || llama(x) - llama(y) || tope(x) - tope(y) || nDia(x) - nDia(y) || pref(x) - pref(y) || pegada(y) - pegada(x));
+    .sort((x, y) => (aMano ? marco(y) - marco(x) : 0) || fuera(x) - fuera(y) || llama(x) - llama(y) || prim(x) - prim(y) || tope(x) - tope(y) || nino(x) - nino(y) || nDia(x) - nDia(y) || pref(x) - pref(y) || pegada(y) - pegada(x));
 }
 /** Tarifas propias por instructor (ej. Diego cobra más). Vacío = tabla general. */
 async function tarifas(db) {
