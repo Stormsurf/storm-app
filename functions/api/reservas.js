@@ -256,7 +256,7 @@ async function clasesAdultos(db) {
 }
 const esAdultos = o => o.origen === 'fijo' && /adultos/i.test(o.motivo || '');
 /** Isidora 13-12: la clase de Adultos ocupa el horario del instructor donde realmente está (si se movió, en el día y hora nuevos;
- *  si se canceló, deja libre). La hora fija semanal (lun y sáb 9-11, en Ajustes) sigue valiendo solo después de la última clase
+ *  si se canceló, deja libre). La hora fija semanal (lun y sáb 9-11, en Ajustes; del 4-ene al 28-feb-2027 la planilla las pone mié y sáb) sigue valiendo solo después de la última clase
  *  que ya tiene la planilla (unas 5 semanas), para que lo de más adelante igual quede bloqueado. */
 function conAdultos(rows, ad, desde, hasta) {
   const fijos = rows.filter(esAdultos);
