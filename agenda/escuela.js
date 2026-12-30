@@ -1626,11 +1626,8 @@
     if (sinPintar && (!sePuede || sePuede())) { sinPintar = false; pintar(); return true; }
     return false;
   }
-<<<<<<< HEAD
   window.StormEscuela = { cargar, refrescar, datos: () => E, ir: x => { sub = x; solo = null; msg = ''; vista = null; pila = []; manualOn = false; if (x === 'ajustes') ajTab = ''; if (pane) pintar(); }, nueva: () => { manualOn = true; msg = ''; if (pane) pintar(); }, clase: ref => { vista = { t: 'clase', ref }; pila = []; manualOn = false; msg = ''; if (pane) pintar(); window.scrollTo({ top: 0 }); },
     // Varias clases a la vez (Hoy > particulares sin pagar): una sola abre esa clase; varias, Reservas con solo esas
-    lista: (t, refs) => { if (!E) return; const l = E.reservas.filter(r => refs.includes(r.ref)); if (l.length) verSolo(t, l); else { sub = 'reservas'; solo = null; vista = null; if (pane) pintar(); } } };
-=======
-  window.StormEscuela = { cargar, refrescar, datos: () => E, ir: x => { sub = x; msg = ''; vista = null; pila = []; manualOn = false; if (x === 'ajustes') ajTab = ''; if (pane) pintar(); }, nueva: () => { manualOn = true; msg = ''; if (pane) pintar(); }, clase: ref => { vista = { t: 'clase', ref }; pila = []; if (pane) pintar(); }, dia: f => { sub = 'dia'; diaVer = f; vista = null; if (pane) pintar(); } };
->>>>>>> 9f066ef
+    lista: (t, refs) => { if (!E) return; const l = E.reservas.filter(r => refs.includes(r.ref)); if (l.length) verSolo(t, l); else { sub = 'reservas'; solo = null; vista = null; if (pane) pintar(); } },
+    dia: f => { sub = 'dia'; solo = null; diaVer = f; vista = null; if (pane) pintar(); } };
 })();
