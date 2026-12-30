@@ -342,7 +342,7 @@ async function sincronizarAnual(env, forzar) {
 }
 
 /** Ocupación y disponibilidad de los próximos días. */
-async function estadoAgenda(db, a, desde, hasta) {
+async function estadoAgenda(db, a, desde, hasta, nivel) {
   const ahoraMs = Date.now();
   const ins = await instructores(db);
   const [sem, exc, blo, ocu] = await Promise.all([
@@ -358,12 +358,15 @@ async function estadoAgenda(db, a, desde, hasta) {
   // así si se cancela la otra, ese rato sigue tomado para la web.
   const vivas = await db.prepare("SELECT fecha, hora, duracion, instructores, pagos, nota, estado FROM reservas WHERE fecha BETWEEN ? AND ? AND estado IN ('pagada', 'revisar', 'pendiente')").bind(desde, hasta).all();
   vivas.results.filter(r => r.estado !== 'pendiente' || aMano(r)).forEach(r => enClase(r).forEach(i => bloquesDe(r.hora, durDe(a, r)).forEach(b => ocupado.add(i + '|' + r.fecha + '|' + b))));
+  // Isidora 30-12: en Verano la clase Intermedio se puede reservar cualquier día con Francisco o Diego (no se dan muchas), aunque ese día no tengan
+  // turno de particulares; igual respetan la academia y sus otros bloqueos. Solo para Intermedio: no se suman a las clases normales.
+  const inter = nivel === 'intermedio' && (a.verano || {}).intermedioSiempre !== false;
   const disponible = (inst, fecha, hora) => {
     const k = inst + '|' + fecha + '|';
     if ((k + hora) in excep) return excep[k + hora];
     if (k in excep) return excep[k];
     if (veranoSolo(a, inst, fecha, hora)) return true;
-    const sv = semanaVerano(a, inst, fecha); if (sv) return sv.includes(hora) || alLlamado(a, inst, fecha, hora);
+    const sv = semanaVerano(a, inst, fecha); if (sv) return sv.includes(hora) || alLlamado(a, inst, fecha, hora) || (inter && horasTramo('D').includes(hora));
     return ((semana[inst] || {})[diaSemana(fecha)] || []).includes(horaBase(a, fecha, hora));
   };
   const enOtraCosa = (inst, fecha, hora, dur) => cruce(ocu, inst, fecha, hora, dur || a.duracion);
@@ -434,7 +437,7 @@ async function disponibilidad(db, d) {
   const personas = Math.max(1, Math.min(a.maxWeb, Math.floor(Number(d.personas) || 1)));
   const c = cotizar(a, personas, Math.min(personas, Math.floor(Number(d.menores) || 0)), Math.floor(Number(d.ninos) || 0), d.nivel), solo = soloNivel(a, c.nivel);
   const hasta = sumarDias(hoy.fecha, a.diasAdelante);
-  const ag = await estadoAgenda(db, a, hoy.fecha, hasta);
+  const ag = await estadoAgenda(db, a, hoy.fecha, hasta, c.nivel);
   const activos = ag.ins.filter(i => i.activo && (!solo || solo.includes(i.nombre)) && sirveNinos(a, i.nombre, personas, c.menores, c.ninos));
   const dias = {};
   for (let f = hoy.fecha; f <= hasta; f = sumarDias(f, 1)) {
@@ -570,7 +573,7 @@ async function reservar(env, d, ctx, varias) {
   const delPack = conPack ? await instructorPack(db, conPack.id) : varias && varias.instructor || '';
   let elegido = null;
   for (let intento = 0; intento < 3 && !elegido; intento++) {
-    const ag = await estadoAgenda(db, a, fecha, fecha);
+    const ag = await estadoAgenda(db, a, fecha, fecha, c.nivel);
     const libres = topeVerano(a, ag, fecha, hora, elegir(ag, a, fecha, hora, false, 0, qp, personas, c.menores, c.ninos).filter(n => (!qp || qp.includes(n)) && (!solo || solo.includes(n)) && soloConDia(a, fecha, n)));
     if (libres.length < c.instructores) break;
     const r = Object.assign({}, base, { instructores: primero(libres, delPack).slice(0, c.instructores) });
