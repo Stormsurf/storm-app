@@ -507,3 +507,18 @@ button.pn-chip{border:0;font:inherit;font-size:1.35rem;color:inherit;cursor:poin
 .pn-veq .pn-empty{margin:12px 0 0}
 @media (max-width:600px){.pn-veqs small{display:none}.pn-veqs b{flex:1}}
 .pn-card.pn-veq{margin-bottom:12px}
+/* Qué toca hoy en el Verano (Isidora 30-12) */
+.pn-card.pn-hoyv{margin:0 0 14px;background:#FFF8DC;border-color:#F3E2A0}
+.pn-hoyv__h{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.pn-hoyv__h h3{font-size:1.8rem}
+.pn-hoyv__t{display:flex;gap:6px}
+.pn-hoyv__t button{font:inherit;font-size:1.25rem;border:1px solid #E7D48A;background:#fff;border-radius:99px;padding:5px 12px;cursor:pointer;color:inherit}
+.pn-hoyv__t button.on{background:#2C2C2B;border-color:#2C2C2B;color:#FFDE59}
+.pn-hoyv .pn-sub{margin:4px 0 6px}
+.pn-hoyv__g{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-top:1px solid #F1E4B4}
+.pn-hoyv__g:first-of-type{border-top:0}
+.pn-hoyv__g i{flex:none;width:12px;height:12px;border-radius:50%;margin-top:7px;background:#999}
+.pn-hoyv__g b{display:block;font-size:1.6rem;font-weight:600}
+.pn-hoyv__g small{display:block;font-size:1.25rem;opacity:.65;margin-top:2px}
+.pn-hoyv__g i[data-niv='Kids']{background:#E58AAE}.pn-hoyv__g i[data-niv='Iniciante']{background:#2fa3a8}.pn-hoyv__g i[data-niv='Progress']{background:#5a9bd0}
+.pn-hoyv__g i[data-niv='Intermedio']{background:#9b7bc7}.pn-hoyv__g i[data-niv='Avanzado']{background:#e0894d}.pn-hoyv__g i[data-niv='Federados']{background:#2C2C2B}

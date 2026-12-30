@@ -1963,6 +1963,60 @@
     };
     como('Iñaki');
   }
+  // ---------- Qué toca hoy (Isidora 30-12) ----------
+  // Arriba del Verano: cada instructor ve qué hace hoy su grupo (de la pestaña "Semana tipo" de la planilla Verano)
+  // y la recepción e Isidora ven lo de todos los grupos, con quién está a cargo. Si hoy no hay academia, muestra el próximo día.
+  const DSEM_V = ['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'], MES_V = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+  const sinTv = x => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+  let vHoyDia = '', vHoyBase = ''; // vHoyBase: fecha de "hoy" (la vista previa la fija)
+  const isoSuma = (f, n) => { const d = new Date(f + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+  function tocaDia(v, f, grupos){
+    const st = v.semanaTipo || {}, sem = semDe(f), dia = DSEM_V[new Date(f + 'T12:00:00Z').getUTCDay()];
+    if(!sem) return [];
+    return grupos.map(n => { const x = ((st[n] || {}).dias || []).find(z => sinTv(z.dia) === sinTv(dia));
+      if(!x || !x.que || /^sin\b/i.test(sinTv(x.que))) return null;
+      const ninos = (v.alumnos || []).filter(a => a.nivel === n && a.semanas.includes(sem)).length;
+      return {nivel: n, que: x.que, horario: (st[n] || {}).horario || '', ninos, cargo: (v.aCargo || {})[n] || ''}; }).filter(x => x && x.ninos);
+  }
+  function hoyCard(v, soloMio){
+    if(!v.semanaTipo || !Object.keys(v.semanaTipo).length) return '';
+    const grupos = soloMio ? NIV.filter(n => (v.miGrupo || []).includes(n)) : NIV, hoy = vHoyBase || hoyChile();
+    const dias = []; for(let i = 0; i < 60 && dias.length < 2; i++){ const f = isoSuma(hoy, i); if(tocaDia(v, f, grupos).length) dias.push(f); }
+    if(!dias.length) return '';
+    if(!dias.includes(vHoyDia)) vHoyDia = dias[0];
+    const nombre = f => { const d = new Date(f + 'T12:00:00Z'), k = f === hoy ? 'Hoy' : f === isoSuma(hoy, 1) ? 'Mañana' : DSEM_V[d.getUTCDay()];
+      return {tab: k === 'Hoy' || k === 'Mañana' ? k : k + ' ' + d.getUTCDate(), largo: (k === 'Hoy' || k === 'Mañana' ? k + ' ' + DSEM_V[d.getUTCDay()].toLowerCase() : k) + ' ' + d.getUTCDate() + ' de ' + MES_V[d.getUTCMonth()]}; };
+    const toca = tocaDia(v, vHoyDia, grupos), n = nombre(vHoyDia), hora = h => esc(String(h).replace(/\s*hrs?\.?$/i, ''));
+    const fila = t => `<div class='pn-hoyv__g'><i data-niv='${esc(t.nivel)}'></i><div><b>${esc(t.que)}</b><small>${esc(t.nivel)}${t.horario ? ' · ' + hora(t.horario) : ''} · ${t.ninos} niño${t.ninos === 1 ? '' : 's'}${!soloMio && t.cargo ? ' · ' + esc(t.cargo) : ''}</small></div></div>`;
+    return `<div class='pn-card pn-hoyv'><div class='pn-hoyv__h'><h3>${esc(n.largo)}</h3>${dias.length > 1 ? `<div class='pn-hoyv__t'>${dias.map(f => `<button data-vhoy='${f}' class='${f === vHoyDia ? 'on' : ''}'>${esc(nombre(f).tab)}</button>`).join('')}</div>` : ''}</div>
+      <p class='pn-sub'>${soloMio ? (toca.length === 1 ? 'Te toca' : 'Les toca a tus grupos') : 'Lo que hace cada grupo'}</p>${toca.map(fila).join('')}</div>`;
+  }
+  // Vista previa sin código (Isidora 30-12): ?demo=1&vista=hoy. "Hoy" = lunes 4 de enero 2027. Niños y semana tipo de ejemplo, no guarda nada.
+  function demoHoy(el){
+    VM_DEMO = true; app = el; acad = 'verano'; pintarVerano.aut = 1; vHoyBase = '2027-01-04';
+    const S = (...n) => n.map(x => 's' + x), E = S(1, 2, 3, 4);
+    const ninos = [['Emilia Contreras','Kids',S(1,5)],['Amanda Fuentes','Kids',E],['Rosa Ide','Kids',S(1)],['Vicente Torres','Iniciante',S(1,2,5)],['Josefa Muñoz','Iniciante',S(1,3)],['Tomás Díaz','Iniciante',S(1)],
+      ['Sofía Reyes','Progress',E],['Pedro Lagos','Progress',S(1,2)],['Lucas Vera','Intermedio',S(1,3)],['Benjamín Silva','Intermedio',E],['Florencia Rojas','Avanzado',S(1,2)],['Martina Soto','Avanzado',E],['Agustín Pérez','Federados',E],['Clara Núñez','Federados',E]];
+    const fechas = {s1:'4 al 8 ene', s2:'11 al 15 ene', s3:'18 al 22 ene', s4:'25 al 29 ene', s5:'1 al 5 feb', s6:'8 al 12 feb', s7:'15 al 19 feb', s8:'22 al 26 feb'};
+    const alumnos = ninos.map(([nombre, nivel, semanas]) => ({nombre, nivel, semanas, tablaSem:[], trajeSem:[], tabla:false, traje:false, edad:'11', salud:''}));
+    const aCargo = {Kids:'Celeste Alvarez', Iniciante:'Emerson Donoso y Esteban Lobos', Progress:'Artemio Espinoza y Jean Marie Perramant', Intermedio:'Iñaki Maturana y Juan Manuel', Avanzado:'Francisco Jara', Federados:'Diego Téllez'};
+    const sem = (lu, ma, ju) => ({horario:'9:00 a 12:30', dias:[{dia:'Lunes', que:'Surf + ' + lu}, {dia:'Martes', que:'Surf + ' + ma}, {dia:'Miércoles', que:'Sin clases'}, {dia:'Jueves', que:'Surf + ' + ju}, {dia:'Viernes', que:'Surf + charla'}]});
+    const semanaTipo = {Kids: sem('arte', 'juegos de playa', 'yoga'), Iniciante: sem('yoga', 'skate', 'juegos de playa'), Progress: sem('yoga', 'skate', 'juegos de playa'),
+      Intermedio: sem('juegos de playa', 'yoga', 'skate'), Avanzado: sem('juegos de playa', 'yoga', 'skate'),
+      Federados: {horario:'9:00 a 14:00', dias:[{dia:'Lunes', que:'Surf + entrenamiento'}, {dia:'Miércoles', que:'Surf + yoga'}, {dia:'Viernes', que:'Surf + video análisis'}]}};
+    const quienes = [['Celeste','Kids'],['Emerson','Iniciante'],['Diego','Federados'],['Recepción','']];
+    const como = q => {
+      const g = (quienes.find(x => x[0] === q) || [])[1];
+      VER = {ok:true, rol:'instructor', recepcion: !g, miGrupo: g ? [g] : [], mensajes:[], total:alumnos.length, tablas:0, trajes:0, semanaTipo,
+        niveles:NIV.map(n => ({nivel:n, n:alumnos.filter(a => a.nivel === n).length})).filter(x => x.n), aCargo,
+        semanas:Object.keys(INI_SEM).map(id => ({id, nombre:'Semana ' + id.slice(1), fechas:fechas[id], n:alumnos.filter(a => a.semanas.includes(id)).length})), alumnos};
+      vSem = 's1'; vNiv = g || ''; vAbierto = ''; vHoyDia = '';
+      el.innerHTML = `<div class='pn-vdemo'><p>Vista previa con niños de ejemplo · "hoy" es el lunes 4 de enero · no se guarda nada.<br>${quienes.map(([k]) => `<button class='pn-gbtn${k === q ? ' on' : ''}' data-como='${k}'>${k === 'Recepción' ? 'Como recepción' : 'Como ' + k}</button>`).join('')}</p></div><div class='pn-verano'></div>`;
+      el.querySelectorAll('[data-como]').forEach(b => b.onclick = () => como(b.dataset.como));
+      pintarVerano(el.querySelector('.pn-verano'));
+    };
+    como('Celeste');
+  }
   function pintarVerano(pane){
     const admin = VER.rol !== 'instructor', rec = !admin && !!VER.recepcion; // rec: la recepción ve contactos del apoderado, nunca montos ni pagos
     const soloMio = !admin && !rec, v = soloMio ? vSoloMio(VER) : VER;
@@ -1979,7 +2033,7 @@
     const fed = v.niveles.find(n => n.nivel === 'Federados');
     const chipSem = s => `<button class='pn-vsc${vSem === s.id ? ' on' : ''}${s.n ? '' : ' vacia'}' data-vs='${s.id}' title='${esc(s.nombre + ' · ' + s.fechas)}'>${esc(s.id.slice(1))}</button>`;
     // Isidora 5-12: arriba simple y claro. Un resumen en una línea, la semana con números y el nivel con su color.
-    let h = (vMsg ? `<div class='pn-ok'>${esc(vMsg)}</div>` : '') + `<div class='pn-vres'><b>${v.total}</b> ${soloMio ? `niño${v.total === 1 ? '' : 's'} en tu grupo (${esc(v.miGrupo.join(' y '))})` : 'niños en el Verano'}<span>${v.tablas} con tabla · ${v.trajes} con traje${fed && !soloMio ? ' · ' + fed.n + ' Federados' : ''}</span>${admin ? `<span>Recaudado ${clp(v.recaudado)} antes de comisión</span>` : ''}</div>
+    let h = (vMsg ? `<div class='pn-ok'>${esc(vMsg)}</div>` : '') + hoyCard(v, soloMio) + `<div class='pn-vres'><b>${v.total}</b> ${soloMio ? `niño${v.total === 1 ? '' : 's'} en tu grupo (${esc(v.miGrupo.join(' y '))})` : 'niños en el Verano'}<span>${v.tablas} con tabla · ${v.trajes} con traje${fed && !soloMio ? ' · ' + fed.n + ' Federados' : ''}</span>${admin ? `<span>Recaudado ${clp(v.recaudado)} antes de comisión</span>` : ''}</div>
     ${vmCard(v)}
     ${autResumen('verano', [...new Set(enSem.map(a => a.nombre))])}
     <div class='pn-vsel'>
@@ -2005,6 +2059,7 @@
     pane.innerHTML = h;
     const vf = pane.querySelector('[data-vfin]'); if(vf) vf.onclick = irAFinanzasVerano;
     bindVm(pane, v, () => pintarVerano(pane));
+    pane.querySelectorAll('[data-vhoy]').forEach(b => b.onclick = () => { vHoyDia = b.dataset.vhoy; pintarVerano(pane); });
     pane.querySelectorAll('[data-vs]').forEach(b => b.onclick = () => { const deMes = b.classList.contains('pn-veqs'); vSem = b.dataset.vs; if(deMes) vEqAb = true; pintarVerano(pane); });
     const eq = pane.querySelector('[data-veq]'); if(eq) eq.onclick = () => { vEqAb = !vEqAb; pintarVerano(pane); };
     const vb = pane.querySelector('[data-vbus]'); if(vb) vb.oninput = () => { const t = nk(vb.value); pane.querySelectorAll('[data-vq]').forEach(r => { r.hidden = !!t && !r.dataset.vq.split(' ').some(w => w.startsWith(t)) && !r.dataset.vq.includes(t); }); pane.querySelectorAll('.pn-grp').forEach(g => { g.hidden = !g.querySelector('[data-vq]:not([hidden])'); }); };
@@ -2023,7 +2078,7 @@
         const r = await (await fetch(API_VERANO, {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'},
           body: JSON.stringify(Object.assign({}, auth, {accion:'nivel', alumno: vCambio, nivel: vNuevo, avisar: pane.querySelector('#pn-nvav').checked}))})).json();
         if(!r.ok) throw new Error(r.error || 'No se pudo cambiar el nivel.');
-        VER = Object.assign({ miGrupo: VER.miGrupo, mensajes: VER.mensajes }, r); const c = r.cambio || {};
+        VER = Object.assign({ miGrupo: VER.miGrupo, mensajes: VER.mensajes, semanaTipo: VER.semanaTipo }, r); const c = r.cambio || {};
         vMsg = `Listo: ${c.alumno || vCambio} ahora está en ${c.nivel || vNuevo}.` + (c.avisado ? ' Le avisamos a la familia en la app.' : '');
         vCambio = ''; vNuevo = ''; pintarVerano(pane); window.scrollTo({top:0, behavior:'smooth'});
       }catch(x){ go.disabled = false; go.textContent = 'Guardar'; const e = pane.querySelector('.pn-nverr') || go.parentNode.appendChild(Object.assign(document.createElement('p'), {className:'pn-nverr'})); e.style.cssText = 'color:#a12c1c;margin:8px 0 0'; e.textContent = x.message; }
@@ -2252,6 +2307,7 @@
       montar(el, a){ app = el; auth = a; load(); },
       demoAvisos: el => demoAvisos(el),
       demoGrupo: el => demoGrupo(el), // vista previa sin código: cada instructor ve solo su grupo del Verano
+      demoHoy: el => demoHoy(el), // vista previa sin código: qué toca hoy en el Verano
       demoEquipo: el => demoEquipo(el), // vista previa sin código: tablas y trajes por semana (Verano)
       demoPlata: el => demoPlata(el), // vista previa sin código: gastos grandes aparte
       demoSueldos: el => demoSueldos(el), // vista previa sin código: sueldos de Verano // vista previa sin código: avisos con fotos (Verano)
