@@ -190,6 +190,7 @@
   .rv-sem button{border:1.5px solid var(--line);background:#fff;border-radius:12px;padding:8px 4px;font:inherit;font-size:1.25rem;font-weight:600;color:var(--ink);cursor:pointer;line-height:1.2}
   .rv-sem button small{display:block;font-weight:400;font-size:1.1rem;color:#8a8986}
   .rv-sem button.on{background:#0f6e74;border-color:#0f6e74;color:#fff}.rv-sem button.on small{color:#d7eeee}
+  .rv-sem button.lleno{background:#F1EEE6;color:#a9a7a2;cursor:not-allowed}.rv-sem button.lleno .sc{color:#A3261B;font-weight:700}
   .rv-g{display:grid;grid-template-columns:1fr 1fr;gap:0 8px}.rv-g .w{grid-column:1/-1}
   .rv-li{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);font-size:1.4rem}.rv-li:last-child{border-bottom:0}
   .rv-li small{display:block;color:#6d6c68;font-size:1.2rem;margin-top:2px}.rv-li b{white-space:nowrap}
@@ -784,9 +785,21 @@
   function abrirVerano() {
     const nino = () => ({ nombre: '', nac: '', nivel: '', modo: 'semana', semanas: [], meses: [], tabla: false, traje: false, salud: '' });
     const v = { ninos: [nino()], ap: { nombre: '', rut: '', telefono: '', correo: '', emergenciaNombre: '', emergenciaTel: '' }, codigo: '', paso: 'datos', c: null, pago: '', acepta: false, verDoc: false,
-      clave: Date.now().toString(36) + Math.random().toString(36).slice(2, 8) };
+      clave: Date.now().toString(36) + Math.random().toString(36).slice(2, 8), llenas: [] };
     const w = document.createElement('div'); w.className = 'rn-f'; document.body.appendChild(w);
     cargarAut();
+    // Isidora 30-12: semana llena (tope en la pestaña Cupos de la planilla Verano) dice "Sin cupos" y no se puede elegir; el mes con una semana llena no aparece.
+    const grupoDe = n => n.nivel === 'Federados' ? 'federados' : 'verano';
+    const semLlena = (n, k) => v.llenas.includes(grupoDe(n) + '|' + k);
+    const mesLleno = (n, m) => VER_SEM.filter((x, j) => (m === 'm1' ? j < 4 : j >= 4)).some(([k]) => semLlena(n, k));
+    const ajustarCupos = () => v.ninos.forEach(n => {
+      n.semanas = n.semanas.filter(k => !semLlena(n, k)); n.meses = n.meses.filter(m => !mesLleno(n, m));
+      if (n.modo === 'mes' && !(n.nivel === 'Federados' ? ['m1'] : ['m1', 'm2']).some(m => !mesLleno(n, m))) n.modo = 'semana';
+    });
+    post({ accion: 'verano', op: 'cupos' }).then(r => {
+      v.llenas = (r && r.llenas) || [];
+      if (v.llenas.length && v.paso === 'datos' && w.isConnected) { leer(); ajustarCupos(); const cb = w.querySelector('.rn-cb'), t = cb ? cb.scrollTop : 0; datos(); const c2 = w.querySelector('.rn-cb'); if (c2) c2.scrollTop = t; }
+    }).catch(() => {});
     const escrito = () => v.ninos.some(n => n.nombre.trim() || n.nivel) || v.ap.nombre.trim() || v.ap.correo.trim();
     const cerrar = () => { if (v.paso !== 'listo' && escrito() && !confirm('¿Descartar esta inscripción? No se ha guardado.')) return; w.remove(); };
     const fed = n => n.nivel === 'Federados';
@@ -794,13 +807,13 @@
     const payload = () => ({ alumnos: v.ninos.map(n => ({ nombre: n.nombre, nac: n.nac, nivel: n.nivel, modo: n.modo, semanas: fed(n) ? n.semanas.filter(s => ['s1', 's2', 's3', 's4'].includes(s)) : n.semanas, meses: fed(n) ? n.meses.filter(m => m === 'm1') : n.meses, tabla: !fed(n) && n.nivel !== 'Kids' && n.tabla, traje: !fed(n) && n.traje, salud: n.salud })),
       apoderado: { nombre: v.ap.nombre, rut: v.ap.rut, telefono: v.ap.telefono, emergenciaNombre: v.ap.emergenciaNombre, emergenciaTel: v.ap.emergenciaTel }, correo: v.ap.correo.trim(), codigo: v.codigo.trim() });
     function ninoH(n, i) {
-      const sem = fed(n) ? VER_SEM.slice(0, 4) : VER_SEM, mes = fed(n) ? VER_MES.slice(0, 1) : VER_MES;
+      const sem = fed(n) ? VER_SEM.slice(0, 4) : VER_SEM, mes = (fed(n) ? VER_MES.slice(0, 1) : VER_MES).filter(([k]) => !mesLleno(n, k));
       return `<div class='rv-n'><div class='rv-hd'><p class='rn-q'>${v.ninos.length > 1 ? 'Niño o niña ' + (i + 1) : 'Niño o niña'}</p>${v.ninos.length > 1 ? `<button class='rn-lk rojo' data-quitar='${i}'>Quitar</button>` : ''}</div>
         ${inp('n' + i + '.nombre', n.nombre, 'Nombre y apellido', " autocomplete='off'")}
         <label class='rv-l'>Fecha de nacimiento</label><input class='rn-in' style='margin-top:0' type='date' data-f='n${i}.nac' value='${esc(n.nac)}' min='2005-01-01' max='2023-12-31'>
         <label class='rv-l'>Nivel</label><div class='rn-ch'>${VER_NIV.map(x => `<button class='${n.nivel === x ? 'on' : ''}' data-nv='${i}|${x}'>${x}</button>`).join('')}</div>
-        <label class='rv-l'>¿Cuánto viene?</label><div class='rn-ch dos'><button class='${n.modo === 'semana' ? 'on' : ''}' data-modo='${i}|semana'>Por semana</button><button class='${n.modo === 'mes' ? 'on' : ''}' data-modo='${i}|mes'>Mes completo</button></div>
-        ${n.modo === 'semana' ? `<div class='rv-sem' style='margin-top:8px'>${sem.map(([k, t], j) => `<button class='${n.semanas.includes(k) ? 'on' : ''}' data-sem='${i}|${k}'>Semana ${j + 1}<small>${t}</small></button>`).join('')}</div>`
+        <label class='rv-l'>¿Cuánto viene?</label><div class='rn-ch${mes.length ? ' dos' : ''}'><button class='${n.modo === 'semana' ? 'on' : ''}' data-modo='${i}|semana'>Por semana</button>${mes.length ? `<button class='${n.modo === 'mes' ? 'on' : ''}' data-modo='${i}|mes'>Mes completo</button>` : ''}</div>
+        ${n.modo === 'semana' ? `<div class='rv-sem' style='margin-top:8px'>${sem.map(([k, t], j) => (semLlena(n, k) ? `<button class='lleno' disabled>Semana ${j + 1}<small>${t}</small><small class='sc'>Sin cupos</small></button>` : `<button class='${n.semanas.includes(k) ? 'on' : ''}' data-sem='${i}|${k}'>Semana ${j + 1}<small>${t}</small></button>`)).join('')}</div>`
           : `<div class='rn-ch dos' style='margin-top:8px'>${mes.map(([k, t]) => `<button class='${n.meses.includes(k) ? 'on' : ''}' data-mes='${i}|${k}'>${t}</button>`).join('')}</div>`}
         ${fed(n) ? `<p style='font-size:1.2rem;color:#8a8986;margin:6px 2px 0'>Federados: solo enero.</p>` : `<label class='rv-l'>Arrienda (opcional)</label><div class='rn-ch'>${n.nivel === 'Kids' ? '' : `<button class='${n.tabla ? 'on' : ''}' data-arr='${i}|tabla'>Tabla</button>`}<button class='${n.traje ? 'on' : ''}' data-arr='${i}|traje'>Traje</button></div>`}
         ${inp('n' + i + '.salud', n.salud, 'Salud o alergias (opcional)', " autocomplete='off'")}</div>`;
@@ -874,7 +887,7 @@
       if (v.paso === 'datos') leer();
       const [i, val] = String(b.dataset.nv || b.dataset.modo || b.dataset.sem || b.dataset.mes || b.dataset.arr || '').split('|'), n = v.ninos[+i];
       const y = () => { const cb = w.querySelector('.rn-cb'); return cb ? cb.scrollTop : 0; }, rep = () => { const t = y(); datos(); w.querySelector('.rn-cb').scrollTop = t; };
-      if (b.dataset.nv) { n.nivel = val; return rep(); }
+      if (b.dataset.nv) { n.nivel = val; ajustarCupos(); return rep(); }
       if (b.dataset.modo) { n.modo = val; return rep(); }
       if (b.dataset.sem) { n.semanas = n.semanas.includes(val) ? n.semanas.filter(x => x !== val) : n.semanas.concat(val).sort(); return rep(); }
       if (b.dataset.mes) { n.meses = n.meses.includes(val) ? n.meses.filter(x => x !== val) : n.meses.concat(val).sort(); return rep(); }
@@ -1169,6 +1182,8 @@
       const usar = (id, m) => { const b = D.bonos.find(x => x.id === id); if (!b || !m) return 0; const u = Math.min(b.quedan, m); b.quedan -= u; if (!b.quedan) D.bonos.splice(D.bonos.indexOf(b), 1); return u; };
       demoPost = async b => {
         await new Promise(r => setTimeout(r, 250));
+        if (b.accion === 'verano' && b.op === 'cupos') return { ok: true, llenas: (window.STORM_DEMO_LLENAS || []) };
+        if (b.accion === 'verano') throw new Error('Vista previa: no se inscribe a nadie.');
         if (b.accion === 'link') return { ok: true, opciones: D.rentas.filter(x => x.pago === 'Falta pagar').map(x => ({ tipo: 'renta', id: x.id, detalle: 'Renta · ' + x.nombre, sub: '1 soft · 1 traje · medio día', monto: x.monto })) };
         const nr = r => { let m = +r.monto || 0; const u = b.bono ? usar(b.bono, m) : 0; m -= u; const x = { id: 'R-DEMO-' + Math.random().toString(36).slice(2, 7), fecha: f, hora: hr, nombre: r.nombre, telefono: r.telefono || '', tablas: r.tablas, fibras: r.fibras, trajes: r.trajes, tiempo: r.tiempo, dias: r.dias || 1, pago: u && !m ? 'Bono' : b.pago, monto: m, aparte: 0, nota: u ? 'Bono a favor ' + clp(u) : '', por: 'Isidora', devuelta: false, firmada: true }; D.rentas.unshift(x); return x.id; };
         if (b.accion === 'rentas' && b.op === 'nueva') { nr(b); return Object.assign({}, D, { nuevo: '' }); }

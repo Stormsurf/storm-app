@@ -2602,6 +2602,11 @@ async function veranoLista(db) {
 async function veranoAccion(env, q, d) {
   if (!['admin', 'recepcion'].includes(q.rol)) throw err('Solo la recepción y los administradores inscriben en Verano.');
   if (!env.CLAVE_WEB) throw err('Falta configurar la clave del Panel.');
+  // Isidora 30-12: semanas sin cupos (las mismas que ve la web), para marcarlas "Sin cupos" en el formulario de la recepción.
+  if (d.op === 'cupos') {
+    try { const r = await fetch(env.VERANO_API || VERANO_API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accion: 'cupos' }), redirect: 'follow' }); const j = await r.json(); return { ok: true, llenas: Array.isArray(j.llenas) ? j.llenas.map(String) : [] }; }
+    catch (_) { return { ok: true, llenas: [] }; }
+  }
   const db = env.DB, op = d.op === 'inscribir' ? 'inscribir' : 'cotizar', yo = await quienNombre(env, q.email);
   if (op === 'inscribir' && !VERANO_PAGOS.includes(d.pago) && Number(d.total) > 0) throw err('Elige cómo pagó.');
   const t = v => String(v == null ? '' : v).trim().slice(0, 120);
