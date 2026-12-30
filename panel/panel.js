@@ -1986,10 +1986,15 @@
     if(!dias.includes(vHoyDia)) vHoyDia = dias[0];
     const nombre = f => { const d = new Date(f + 'T12:00:00Z'), k = f === hoy ? 'Hoy' : f === isoSuma(hoy, 1) ? 'Mañana' : DSEM_V[d.getUTCDay()];
       return {tab: k === 'Hoy' || k === 'Mañana' ? k : k + ' ' + d.getUTCDate(), largo: (k === 'Hoy' || k === 'Mañana' ? k + ' ' + DSEM_V[d.getUTCDay()].toLowerCase() : k) + ' ' + d.getUTCDate() + ' de ' + MES_V[d.getUTCMonth()]}; };
-    const toca = tocaDia(v, vHoyDia, grupos), n = nombre(vHoyDia), hora = h => esc(String(h).replace(/\s*hrs?\.?$/i, ''));
-    const fila = t => `<div class='pn-hoyv__g'><i data-niv='${esc(t.nivel)}'></i><div><b>${soloMio ? '' : esc(t.nivel) + ' · '}${esc(t.que)}</b><small>${soloMio ? esc(t.nivel) + (t.horario ? ' · ' : '') : ''}${t.horario ? hora(t.horario) : ''} · ${t.ninos} niño${t.ninos === 1 ? '' : 's'}${!soloMio && t.cargo ? ' · ' + esc(t.cargo) : ''}</small></div></div>`;
+    const n = nombre(vHoyDia), hora = h => esc(String(h).replace(/\s*hrs?\.?$/i, ''));
+    // Isidora 30-12: sin "Surf +" (todos surfean) y los grupos que hacen lo mismo, juntos en una línea.
+    const act = q => { const t = String(q).replace(/^\s*surf\s*\+\s*/i, '').trim(); return t ? t.charAt(0).toUpperCase() + t.slice(1) : 'Surf'; };
+    const toca = [];
+    tocaDia(v, vHoyDia, grupos).forEach(t => { const a = act(t.que), j = toca.find(x => sinTv(x.que) === sinTv(a) && x.horario === t.horario);
+      if(j){ j.niveles.push(t.nivel); j.ninos += t.ninos; if(t.cargo) j.cargos.push(t.cargo); } else toca.push({que: a, horario: t.horario, ninos: t.ninos, niveles: [t.nivel], cargos: t.cargo ? [t.cargo] : []}); });
+    const fila = t => `<div class='pn-hoyv__g'><span class='pn-hoyv__d'>${t.niveles.map(x => `<i data-niv='${esc(x)}'></i>`).join('')}</span><div><b>${soloMio ? '' : esc(t.niveles.join(' + ')) + ' · '}${esc(t.que)}</b><small>${soloMio ? esc(t.niveles.join(' + ')) + (t.horario ? ' · ' : '') : ''}${t.horario ? hora(t.horario) : ''} · ${t.ninos} niño${t.ninos === 1 ? '' : 's'}${!soloMio && t.cargos.length ? ' · ' + esc(t.cargos.join(', ')) : ''}</small></div></div>`;
     return `<div class='pn-card pn-hoyv'><div class='pn-hoyv__h'><h3>${esc(n.largo)}</h3>${dias.length > 1 ? `<div class='pn-hoyv__t'>${dias.map(f => `<button data-vhoy='${f}' class='${f === vHoyDia ? 'on' : ''}'>${esc(nombre(f).tab)}</button>`).join('')}</div>` : ''}</div>
-      <p class='pn-sub'>${soloMio ? (toca.length === 1 ? 'Te toca' : 'Les toca a tus grupos') : 'Lo que hace cada grupo'}</p>${toca.map(fila).join('')}</div>`;
+      <p class='pn-sub'>${soloMio ? 'Te toca' : 'Lo que hace cada grupo'}</p>${toca.map(fila).join('')}</div>`;
   }
   // Vista previa sin código (Isidora 30-12): ?demo=1&vista=hoy. "Hoy" = lunes 4 de enero 2027. Niños y semana tipo de ejemplo, no guarda nada.
   function demoHoy(el){
