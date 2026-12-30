@@ -70,7 +70,7 @@ const AJUSTES_BASE = {
     semana: { Cristopher: { 1: 'M', 2: 'M', 3: 'D', 4: 'M', 5: 'M', 0: 'D' },
       Emerson: { 1: 'T', 3: ['11:00', 'T'], 4: 'T', 6: ['11:00', 'T'] }, Francisco: { 2: 'T', 5: 'T', 6: 'D', 0: 'D' }, 'Jean Marie': { 4: 'T', 5: 'T', 6: 'D' }, // Jean Marie: 2 días libres (mié y dom)
       Artemio: { 1: 'T', 5: 'T', 0: 'D' }, Celeste: { 2: 'T', 3: 'D' }, Diego: { 1: 'D', 2: 'D', 3: 'D', 4: 'D', 5: 'D', 6: 'D', 0: 'D' } }, // Diego trabaja todos los días (Isidora 30-12); la academia lo sigue bloqueando
-    // Al llamado (Isidora 30-12: uno más por si acaso, justo para todos): solo se le da clase cuando los de turno están ocupados.
+    // Al llamado (Isidora 30-12): respaldo de la escuela. La web y la asignación automática NUNCA lo usan; recepción o Isidora lo eligen a mano en la Agenda cuando no queda nadie.
     // En la semana va en la tarde; el fin de semana, todo el día. 'A|B' = una semana cada uno (la 1ª semana del Verano, A).
     llamado: { 1: ['Celeste'], 2: ['Jean Marie'], 4: ['Celeste'] },
     soloNinos: ['Celeste'], // Celeste solo da clases donde todos son niños
@@ -370,7 +370,7 @@ async function estadoAgenda(db, a, desde, hasta, nivel) {
     if ((k + hora) in excep) return excep[k + hora];
     if (k in excep) return excep[k];
     if (veranoSolo(a, inst, fecha, hora)) return true;
-    const sv = semanaVerano(a, inst, fecha); if (sv) return sv.includes(hora) || alLlamado(a, inst, fecha, hora) || (inter && horasTramo('D').includes(hora));
+    const sv = semanaVerano(a, inst, fecha); if (sv) return sv.includes(hora) || (inter && horasTramo('D').includes(hora));
     return ((semana[inst] || {})[diaSemana(fecha)] || []).includes(horaBase(a, fecha, hora));
   };
   const enOtraCosa = (inst, fecha, hora, dur) => cruce(ocu, inst, fecha, hora, dur || a.duracion);
@@ -484,7 +484,7 @@ function elegir(ag, a, fecha, hora, aMano, dur, enEscuela, personas, menores, ni
   // al llamado (Verano): solo si los de turno están ocupados; Celeste solo con niños (con personas desconocidas no se filtra)
   const llama = n => { const sv = semanaVerano(a, n, fecha); return sv && !sv.includes(hora) && alLlamado(a, n, fecha, hora) ? 1 : 0; };
   const ninosOk = n => personas == null || menores == null || sirveNinos(a, n, personas, menores, ninos);
-  // Diego (verano.personas, Isidora 30-12): por la web le tocan las de 3 o 4; otra clase solo si no queda nadie más (ni el del llamado), para no perder la reserva
+  // Diego (verano.personas, Isidora 30-12): por la web le tocan las de 3 o 4; otra clase solo si no queda nadie más con turno, para no perder la reserva
   const fuera = n => !aMano && personas != null && !sirvePersonas(a, n, fecha, personas, nivel) ? 1 : 0;
   return shuffle(ag.ins.filter(i => i.activo && sirve(i.nombre, fecha, hora) && ninosOk(i.nombre)).map(i => i.nombre))
     .sort((x, y) => (aMano ? marco(y) - marco(x) : 0) || fuera(x) - fuera(y) || llama(x) - llama(y) || tope(x) - tope(y) || nDia(x) - nDia(y) || pref(x) - pref(y) || pegada(y) - pegada(x));
