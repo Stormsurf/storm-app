@@ -62,7 +62,18 @@ const AJUSTES_BASE = {
     // fines de semana del Verano (Isidora 7-12): clase a las 8:00 solo para 2 personas o más (disponible = el que tiene las 9:30 en su semana tipo)
     finde: { dias: [0, 6], hora: '08:00', minPersonas: 2, base: '09:30' },
     extra: [{ instructor: 'Diego', dia: 3, desde: '08:00', hasta: '14:00' }, // y en enero también lunes y viernes hasta las 14:00
-      { instructor: 'Diego', dia: 1, meses: [1], desde: '08:00', hasta: '14:00' }, { instructor: 'Diego', dia: 5, meses: [1], desde: '08:00', hasta: '14:00' }] },
+      { instructor: 'Diego', dia: 1, meses: [1], desde: '08:00', hasta: '14:00' }, { instructor: 'Diego', dia: 5, meses: [1], desde: '08:00', hasta: '14:00' }],
+    // Horario de instructores del Verano (Isidora 30-12, planilla "Horario"): del 4-ene al 28-feb reemplaza la semana tipo de la Agenda.
+    // M = mañana (9:30 y 11:00), T = tarde (12:30 a 18:30; están hasta las 18:00, pero si sale la de las 18:30 la dan), D = día completo.
+    // Días: 0 dom, 1 lun, 2 mar, 3 mié, 4 jue, 5 vie, 6 sáb. Los cambios de un día puntual se siguen haciendo en la Agenda (Calendario).
+    // Emerson (Isidora 30-12): Adultos mié y sáb 9 a 11 → esos días particulares desde las 11:00; libre el domingo. Francisco libre el miércoles.
+    semana: { Cristopher: { 1: 'M', 2: 'M', 3: 'D', 4: 'M', 5: 'M', 0: 'D' },
+      Emerson: { 1: 'T', 3: ['11:00', 'T'], 4: 'T', 6: ['11:00', 'T'] }, Francisco: { 2: 'T', 5: 'T', 6: 'D', 0: 'D' }, 'Jean Marie': { 4: 'T', 5: 'T', 6: 'D' }, // Jean Marie: 2 días libres (mié y dom)
+      Artemio: { 1: 'T', 5: 'T', 0: 'D' }, Celeste: { 2: 'T', 3: 'D' }, Diego: { 6: 'D', 0: 'D' } },
+    // Al llamado (Isidora 30-12: uno más por si acaso, justo para todos): solo se le da clase cuando los de turno están ocupados.
+    // En la semana va en la tarde; el fin de semana, todo el día. 'A|B' = una semana cada uno (la 1ª semana del Verano, A).
+    llamado: { 1: ['Celeste'], 2: ['Jean Marie'], 4: ['Celeste'] },
+    soloNinos: ['Celeste'] }, // Celeste solo da clases donde todos son niños
   cerrados: [], // días que Storm no abre: los clientes no pueden reservar por la app ni la web; ella sí puede anotar a mano
   abreDesde: { '2026-12-25': '10:30', '2027-01-01': '10:30' }, // días que la primera clase para reservar parte más tarde (Isidora 3-12: el 1 de enero desde las 10:30); a mano sí se puede antes
   soloCon: { '2026-12-25': ['Emerson'] }, // días que por la app y la web solo se reserva con estos instructores (Isidora 3-12: el 25 de diciembre solo Emerson, desde las 10:30); a mano sigue libre
@@ -157,6 +168,9 @@ async function instructores(db) {
     await db.batch(st);
     results = (await db.prepare('SELECT * FROM instructores ORDER BY orden, nombre').all()).results;
   }
+  // Instructores del horario de Verano que todavía no están en Ajustes (ej. Artemio, Celeste): aparecen igual, sin correo
+  Object.keys(AJUSTES_BASE.verano.semana || {}).filter(n => !results.some(r => r.nombre === n))
+    .forEach((n, k) => results.push({ nombre: n, correo: '', telefono: '', rut: '', activo: 1, orden: 90 + k, tarifas: null }));
   return results;
 }
 /** Anotada a mano en la agenda: nunca se borra sola aunque no paguen (queda como 'sin pagar' para cobrarla). */
@@ -279,6 +293,22 @@ function ocupacionesVerano(a, ins, desde, hasta) {
 /** ¿La clase cae en el rato de la Academia de Verano y este instructor es de los que dan particulares ahí? (le abre esas horas aunque su semana tipo no las tenga) */
 const veranoSolo = (a, inst, fecha, hora) => { const v = a.verano; if (!esVerano(a, fecha) || !(v.solo || []).includes(inst)) return false;
   const ini = aMin(hora); return ini >= aMin(v.desde) && ini < aMin(v.hasta); };
+/** Horario de Verano (verano.semana): null si ese día no corre para este instructor (fuera del Verano o no está en la lista); si no, las horas que trabaja. */
+const TRAMOS_VERANO = { M: ['08:00', '09:30', '11:00'], T: ['12:30', '14:00', '15:30', '17:00', '18:30'] };
+// cada día: 'M', 'T', 'D' o una lista que mezcla horas y tramos (ej. ['11:00', 'T'])
+const horasTramo = t => [].concat(t || []).flatMap(x => x === 'D' ? TRAMOS_VERANO.M.concat(TRAMOS_VERANO.T) : TRAMOS_VERANO[x] || [x]);
+function semanaVerano(a, inst, fecha) {
+  const v = a.verano, s = v && v.semana; if (!s || !enVerano(a, fecha) || !(inst in s)) return null;
+  return horasTramo((s[inst] || {})[diaSemana(fecha)]);
+}
+/** ¿Está al llamado ese día? (solo en la tarde) */
+function alLlamado(a, inst, fecha, hora) {
+  const v = a.verano, fds = [0, 6].includes(diaSemana(fecha)); if (!v || !v.llamado || !enVerano(a, fecha) || !(fds ? horasTramo('D') : TRAMOS_VERANO.T).includes(hora)) return false;
+  const sem = Math.floor((diaUTC(fecha) - diaUTC(v.inicio)) / (7 * 86400000));
+  return ((v.llamado[diaSemana(fecha)] || [])).some(x => { const l = String(x).split('|'); return l[((sem % l.length) + l.length) % l.length] === inst; });
+}
+/** Celeste (verano.soloNinos): solo clases donde todos son niños */
+const sirveNinos = (a, inst, personas, menores, ninos) => !(((a.verano || {}).soloNinos || []).includes(inst)) || (Number(menores) || 0) + (Number(ninos) || 0) >= (Number(personas) || 1);
 /** ¿La clase (hora + duración) se cruza con algo que el instructor ya tiene ese día? Devuelve el motivo. */
 function cruce(ocu, inst, fecha, hora, duracion) {
   const ini = aMin(hora), fin = ini + duracion, dia = diaSemana(fecha);
@@ -312,7 +342,7 @@ async function sincronizarAnual(env, forzar) {
 }
 
 /** Ocupación y disponibilidad de los próximos días. */
-async function estadoAgenda(db, a, desde, hasta) {
+async function estadoAgenda(db, a, desde, hasta, nivel) {
   const ahoraMs = Date.now();
   const ins = await instructores(db);
   const [sem, exc, blo, ocu] = await Promise.all([
@@ -328,11 +358,15 @@ async function estadoAgenda(db, a, desde, hasta) {
   // así si se cancela la otra, ese rato sigue tomado para la web.
   const vivas = await db.prepare("SELECT fecha, hora, duracion, instructores, pagos, nota, estado FROM reservas WHERE fecha BETWEEN ? AND ? AND estado IN ('pagada', 'revisar', 'pendiente')").bind(desde, hasta).all();
   vivas.results.filter(r => r.estado !== 'pendiente' || aMano(r)).forEach(r => enClase(r).forEach(i => bloquesDe(r.hora, durDe(a, r)).forEach(b => ocupado.add(i + '|' + r.fecha + '|' + b))));
+  // Isidora 30-12: en Verano la clase Intermedio se puede reservar cualquier día con Francisco o Diego (no se dan muchas), aunque ese día no tengan
+  // turno de particulares; igual respetan la academia y sus otros bloqueos. Solo para Intermedio: no se suman a las clases normales.
+  const inter = nivel === 'intermedio' && (a.verano || {}).intermedioSiempre !== false;
   const disponible = (inst, fecha, hora) => {
     const k = inst + '|' + fecha + '|';
     if ((k + hora) in excep) return excep[k + hora];
     if (k in excep) return excep[k];
     if (veranoSolo(a, inst, fecha, hora)) return true;
+    const sv = semanaVerano(a, inst, fecha); if (sv) return sv.includes(hora) || alLlamado(a, inst, fecha, hora) || (inter && horasTramo('D').includes(hora));
     return ((semana[inst] || {})[diaSemana(fecha)] || []).includes(horaBase(a, fecha, hora));
   };
   const enOtraCosa = (inst, fecha, hora, dur) => cruce(ocu, inst, fecha, hora, dur || a.duracion);
@@ -403,8 +437,8 @@ async function disponibilidad(db, d) {
   const personas = Math.max(1, Math.min(a.maxWeb, Math.floor(Number(d.personas) || 1)));
   const c = cotizar(a, personas, Math.min(personas, Math.floor(Number(d.menores) || 0)), Math.floor(Number(d.ninos) || 0), d.nivel), solo = soloNivel(a, c.nivel);
   const hasta = sumarDias(hoy.fecha, a.diasAdelante);
-  const ag = await estadoAgenda(db, a, hoy.fecha, hasta);
-  const activos = ag.ins.filter(i => i.activo && (!solo || solo.includes(i.nombre)));
+  const ag = await estadoAgenda(db, a, hoy.fecha, hasta, c.nivel);
+  const activos = ag.ins.filter(i => i.activo && (!solo || solo.includes(i.nombre)) && sirveNinos(a, i.nombre, personas, c.menores, c.ninos));
   const dias = {};
   for (let f = hoy.fecha; f <= hasta; f = sumarDias(f, 1)) {
     const horas = horasDia(a, f).filter(h => { if (personas < minPersonasHora(a, f, h)) return false; const qp = quienesPuede(a, f, h, hoy, ag); if (qp && !qp.length) return false;
@@ -437,14 +471,17 @@ const pasaTope = (ag, a, n, fecha, hora) => seguidasSi(ag, a, n, fecha, hora) > 
  *  4. orden fijo (Isidora 19-12): Emerson, luego Francisco, luego Cristopher, después el resto
  *  5. entre los demás, el que la puede hacer seguida (sin esperar en el agua)
  *  6. al azar */
-function elegir(ag, a, fecha, hora, aMano, dur, enEscuela, personas) {
+function elegir(ag, a, fecha, hora, aMano, dur, enEscuela, personas, menores, ninos) {
   const pr = Object.assign({}, AJUSTES_BASE.prioridad, a.prioridad), lista = Array.isArray(pr.orden) ? pr.orden : AJUSTES_BASE.prioridad.orden;
   const pref = n => { const i = lista.indexOf(n); return i < 0 ? 99 : i; };
   const nDia = n => new Set(ag.bloques.filter(b => b.instructor === n && b.fecha === fecha).map(b => b.ref)).size;
   const tope = n => pasaTope(ag, a, n, fecha, hora) ? 1 : 0, pegada = n => seguidasSi(ag, a, n, fecha, hora) ? 1 : 0;
   const sirve = aMano ? (n, f, h) => ag.sinChoque(n, f, h, dur) : enEscuela ? (n, f, h) => enEscuela.includes(n) && ag.sinChoque(n, f, h) : ag.libre, marco = n => ag.disponible(n, fecha, hora) ? 1 : 0;
-  return shuffle(ag.ins.filter(i => i.activo && sirve(i.nombre, fecha, hora)).map(i => i.nombre))
-    .sort((x, y) => (aMano ? marco(y) - marco(x) : 0) || tope(x) - tope(y) || nDia(x) - nDia(y) || pref(x) - pref(y) || pegada(y) - pegada(x));
+  // al llamado (Verano): solo si los de turno están ocupados; Celeste solo con niños (con personas desconocidas no se filtra)
+  const llama = n => { const sv = semanaVerano(a, n, fecha); return sv && !sv.includes(hora) && alLlamado(a, n, fecha, hora) ? 1 : 0; };
+  const ninosOk = n => personas == null || menores == null || sirveNinos(a, n, personas, menores, ninos);
+  return shuffle(ag.ins.filter(i => i.activo && sirve(i.nombre, fecha, hora) && ninosOk(i.nombre)).map(i => i.nombre))
+    .sort((x, y) => (aMano ? marco(y) - marco(x) : 0) || llama(x) - llama(y) || tope(x) - tope(y) || nDia(x) - nDia(y) || pref(x) - pref(y) || pegada(y) - pegada(x));
 }
 /** Tarifas propias por instructor (ej. Diego cobra más). Vacío = tabla general. */
 async function tarifas(db) {
@@ -536,8 +573,8 @@ async function reservar(env, d, ctx, varias) {
   const delPack = conPack ? await instructorPack(db, conPack.id) : varias && varias.instructor || '';
   let elegido = null;
   for (let intento = 0; intento < 3 && !elegido; intento++) {
-    const ag = await estadoAgenda(db, a, fecha, fecha);
-    const libres = topeVerano(a, ag, fecha, hora, elegir(ag, a, fecha, hora, false, 0, qp, personas).filter(n => (!qp || qp.includes(n)) && (!solo || solo.includes(n)) && soloConDia(a, fecha, n)));
+    const ag = await estadoAgenda(db, a, fecha, fecha, c.nivel);
+    const libres = topeVerano(a, ag, fecha, hora, elegir(ag, a, fecha, hora, false, 0, qp, personas, c.menores, c.ninos).filter(n => (!qp || qp.includes(n)) && (!solo || solo.includes(n)) && soloConDia(a, fecha, n)));
     if (libres.length < c.instructores) break;
     const r = Object.assign({}, base, { instructores: primero(libres, delPack).slice(0, c.instructores) });
     try { await guardarReserva(db, a, r, conPack ? 0 : Date.now() + a.retencionMin * 60000); elegido = r; }
@@ -1058,7 +1095,7 @@ async function resenaGuardar(env, d, ctx) {
     await db.prepare('UPDATE resenas SET comentario = ?, publicar = ? WHERE ref = ?').bind(comentario, d.publicar && e >= 4 ? 1 : 0, r.ref).run();
     const est = e || (antes && antes.estrellas) || 0;
     if (comentario) tarea(ctx, correoStorm(env, (est && est <= 3 ? 'Comentario para mejorar' : 'Nuevo comentario') + ' · ' + est + ' estrellas · ' + r.nombre,
-      r.nombre + ' (' + r.ref + ') puso ' + est + ' de 5 estrellas y escribió:\n\n' + comentario + '\n\nLo ves en Agenda Storm > Ajustes > Reseñas: ' + PANEL));
+      r.nombre + ' (' + r.ref + ') puso ' + est + ' de 5 estrellas y escribió:\n\n' + comentario + '\n\nLo ves en la app Storm, en Clases > Ajustes > Reseñas. Este link lo abre directo: ' + PANEL + '?ver=resenas'));
   }
   return { ok: true, nombre: r.nombre.split(' ')[0], google: googleResena(a), whatsapp: WHATSAPP };
 }
@@ -2602,6 +2639,11 @@ async function veranoLista(db) {
 async function veranoAccion(env, q, d) {
   if (!['admin', 'recepcion'].includes(q.rol)) throw err('Solo la recepción y los administradores inscriben en Verano.');
   if (!env.CLAVE_WEB) throw err('Falta configurar la clave del Panel.');
+  // Isidora 30-12: semanas sin cupos (las mismas que ve la web), para marcarlas "Sin cupos" en el formulario de la recepción.
+  if (d.op === 'cupos') {
+    try { const r = await fetch(env.VERANO_API || VERANO_API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accion: 'cupos' }), redirect: 'follow' }); const j = await r.json(); return { ok: true, llenas: Array.isArray(j.llenas) ? j.llenas.map(String) : [] }; }
+    catch (_) { return { ok: true, llenas: [] }; }
+  }
   const db = env.DB, op = d.op === 'inscribir' ? 'inscribir' : 'cotizar', yo = await quienNombre(env, q.email);
   if (op === 'inscribir' && !VERANO_PAGOS.includes(d.pago) && Number(d.total) > 0) throw err('Elige cómo pagó.');
   const t = v => String(v == null ? '' : v).trim().slice(0, 120);
@@ -2869,7 +2911,7 @@ async function manual(env, q, d, ctx) {
       if (vistas.has(x.fecha + ' ' + x.hora)) throw err('Hay dos clases del pack el mismo día y hora (' + fechaLarga(x.fecha) + ' ' + x.hora + ').');
       vistas.add(x.fecha + ' ' + x.hora);
       const cx = cotizar(a, x.personas, Math.min(menores, x.personas), 0), dur = duracionDe(d, a);
-      const libres = elegir(await estadoAgenda(db, a, x.fecha, x.fecha), a, x.fecha, x.hora, true, dur || a.duracion, null, x.personas);
+      const libres = elegir(await estadoAgenda(db, a, x.fecha, x.fecha), a, x.fecha, x.hora, true, dur || a.duracion, null, x.personas, Math.min(menores, x.personas), 0);
       const ins = elegidos.filter(i => libres.includes(i)).concat(libres.filter(i => !elegidos.includes(i))).slice(0, Math.max(1, cx.instructores));
       if (!ins.length) throw err('No hay instructores libres el ' + fechaLarga(x.fecha) + ' a las ' + x.hora + '. Elige otra hora para esa clase.');
       mas.push(Object.assign(x, { ins, menores: Math.min(menores, x.personas), duracion: dur }));
@@ -2887,7 +2929,7 @@ async function manual(env, q, d, ctx) {
   const ag = await estadoAgenda(db, a, fecha, fecha);
   // Los que eligió Isidora + (si faltan) los que elige la app entre los libres
   const delPack = !elegidos.length && pack && !pack.nuevo ? await instructorPack(db, pack.id) : '';
-  const ins = elegidos.concat(primero(elegir(ag, a, fecha, hora, true, duracion || a.duracion, null, personas), delPack).filter(i => !elegidos.includes(i))).slice(0, nIns);
+  const ins = elegidos.concat(primero(elegir(ag, a, fecha, hora, true, duracion || a.duracion, null, personas, menores, ninos), delPack).filter(i => !elegidos.includes(i))).slice(0, nIns);
   if (ins.length < nIns) throw err('Solo hay ' + ins.length + ' instructor' + (ins.length === 1 ? '' : 'es') + ' libre' + (ins.length === 1 ? '' : 's') + ' a esa hora. Elige otra hora o menos instructores.');
   if (!ins.length) throw err('No hay instructores libres a esa hora. Elige uno a mano.');
   const t = ahoraChile();

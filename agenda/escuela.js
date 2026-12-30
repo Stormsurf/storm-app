@@ -4,6 +4,8 @@
   const API = '/api/reservas';
   // Al tocar un aviso de clase nueva llega ?clase=REF: se abre esa clase apenas estén los datos
   let pedida = (() => { try { return new URLSearchParams(location.search).get('clase') || ''; } catch (_) { return ''; } })();
+  // El correo de comentario nuevo llega con ?ver=resenas: se abre Ajustes > Reseñas (Isidora 30-12)
+  let verPedido = (() => { try { return new URLSearchParams(location.search).get('ver') || ''; } catch (_) { return ''; } })();
   const DIAS = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
   const DC = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
   const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
@@ -341,7 +343,7 @@
   `;
 
   let mesVer = '';
-  let linkNuevo = null, E = null, auth = null, pane = null, sub = 'dia', diaVer = '', manualPre = null, filtroIns = '', verPasadas = false, abierta = '', modo = '', sel = [], forz = [], armado = '', sumarIns = false, msg = '', calIns = '', calDesde = '', manualOn = false, ajTab = '', vista = null, pila = [], cobroLink = null;
+  let linkNuevo = null, E = null, auth = null, pane = null, sub = 'dia', diaVer = '', manualPre = null, filtroIns = '', verPasadas = false, abierta = '', modo = '', sel = [], forz = [], armado = '', sumarIns = false, msg = '', calIns = '', calDesde = '', manualOn = false, ajTab = '', vista = null, pila = [], cobroLink = null, solo = null; // solo = { t, refs }: Reservas muestra solo esas clases (las que faltan ficha o pago)
   const KEY = 'storm-agenda-datos';
 
   async function post(body) {
@@ -364,9 +366,21 @@
     const h = ex.find(e => e.instructor === inst && e.fecha === fecha && e.hora === hora); if (h) return h.libre;
     const d = ex.find(e => e.instructor === inst && e.fecha === fecha && e.hora === ''); if (d) return d.libre;
     if (veranoSolo(inst, fecha, hora)) return true;
+    const sv = semanaVerano(inst, fecha); if (sv) return sv.includes(hora) || alLlamado(inst, fecha, hora);
     const s = E.semana.find(s => s.instructor === inst && s.dia === dsem(fecha));
     return !!(s && s.horas.includes(hora));
   }
+  // Horario de instructores del Verano (igual que en el servidor): del inicio al fin del Verano reemplaza la semana tipo
+  const TRAMOS_V = { M: ['08:00', '09:30', '11:00'], T: ['12:30', '14:00', '15:30', '17:00', '18:30'] };
+  const enVeranoF = fecha => { const v = E.verano; return !!v && (v.inicio && v.fin ? fecha >= v.inicio && fecha <= v.fin : (v.meses || []).includes(+fecha.slice(5, 7))); };
+  function semanaVerano(inst, fecha) { const s = E.verano && E.verano.semana; if (!s || !enVeranoF(fecha) || !(inst in s)) return null;
+    return [].concat((s[inst] || {})[dsem(fecha)] || []).flatMap(x => x === 'D' ? TRAMOS_V.M.concat(TRAMOS_V.T) : TRAMOS_V[x] || [x]); }
+  function alLlamado(inst, fecha, hora) { const v = E.verano; const fds = [0, 6].includes(dsem(fecha)); if (!v || !v.llamado || !enVeranoF(fecha) || (hora && !(fds ? TRAMOS_V.M.concat(TRAMOS_V.T) : TRAMOS_V.T).includes(hora))) return false;
+    const sem = Math.floor((Date.parse(fecha + 'T12:00:00Z') - Date.parse(v.inicio + 'T12:00:00Z')) / (7 * 86400000));
+    return (v.llamado[dsem(fecha)] || []).some(x => { const l = String(x).split('|'); return l[((sem % l.length) + l.length) % l.length] === inst; }); }
+  // ¿Ese día va solo al llamado? (no tiene turno, pero puede venir si los demás están ocupados)
+  const soloLlamado = (inst, fecha) => { const sv = semanaVerano(inst, fecha); return !!sv && !sv.some(h => TRAMOS_V.T.includes(h)) && alLlamado(inst, fecha, ''); };
+  const soloNinosV = inst => ((E.verano || {}).soloNinos || []).includes(inst);
   // Academia de Verano: en ese rato quien da particulares (Cristopher) queda disponible aunque su semana tipo no tenga esas horas
   function veranoSolo(inst, fecha, hora) { const v = E.verano; if (!v || !(v.solo || []).includes(inst) || !(v.dias || []).includes(dsem(fecha))) return false;
     if (v.inicio && v.fin ? fecha < v.inicio || fecha > v.fin : !(v.meses || []).includes(+fecha.slice(5, 7))) return false;
@@ -461,6 +475,7 @@
     if (!pane || !E) return;
     if (pedida && (E.reservas || []).some(r => r.ref === pedida)) { vista = { t: 'clase', ref: pedida }; pila = []; manualOn = false; pedida = ''; try { history.replaceState(null, '', location.pathname); } catch (_) {} }
     const recep = E.rol === 'recepcion', admin = E.rol === 'admin' || recep;
+    if (verPedido === 'resenas' && E.rol === 'admin') { sub = 'ajustes'; ajTab = 'resenas'; vista = null; pila = []; manualOn = false; verPedido = ''; try { history.replaceState(null, '', location.pathname); } catch (_) {} }
     if (recep && !['dia', 'reservas', 'packs'].includes(sub)) sub = 'dia';
     let h = `<style>${css}</style>`, cuerpo = '';
     const toast = msg; msg = '';
@@ -490,7 +505,7 @@
     document.documentElement.style.overflow = (manualOn && admin) || vista ? 'hidden' : '';
     pane.innerHTML = h;
     ponerMes();
-    pane.querySelectorAll('[data-sub]').forEach(b => { b.classList.toggle('on', b.dataset.sub === sub || (b.dataset.sub === 'ajustes' && sub === 'calendario' && admin)); b.onclick = () => { sub = b.dataset.sub; if (sub === 'ajustes') ajTab = ''; msg = ''; pintar(); }; });
+    pane.querySelectorAll('[data-sub]').forEach(b => { b.classList.toggle('on', b.dataset.sub === sub || (b.dataset.sub === 'ajustes' && sub === 'calendario' && admin)); b.onclick = () => { sub = b.dataset.sub; solo = null; if (sub === 'ajustes') ajTab = ''; msg = ''; pintar(); }; });
     bind(admin);
   }
 
@@ -510,6 +525,14 @@
       : `<div class='pn-stats'><div class='pn-stat pn-stat--main' style='background:#0f6e74'><small>Tus clases particulares en ${mesTxt}</small><b>${m.clases || 0}</b><em>${clp(m.pagoYo)} a pagarte</em></div></div>`;
     const pks = (E.packs || []).filter(k => k.quedan > 0 && !k.vencido);
     if (admin && pks.length && !verPasadas) h += grupo('Packs con clases', pks.map(k => `<button class='es-row' data-cliv='${esc(k.nombre)}'>${avatar(k.nombre)}<span class='es-rx'><b>${esc(k.nombre)}</b><small>${esc(packTxt(k))} · vence ${esc(fcorta(k.vence))}${k.medio === 'Por pagar' ? ' · <span style="color:#b26a00">no ha pagado</span>' : ''}</small></span><span class='es-rc'>›</span></button>`));
+    if (solo) { // Isidora (30-12): tocar "clases sin fichas" o "esperando pago" muestra solo esas clases, no todas
+      const l = E.reservas.filter(r => solo.refs.includes(r.ref));
+      const porDia = []; l.forEach(r => { const u = porDia[porDia.length - 1]; if (u && u.f === r.fecha) u.l.push(r); else porDia.push({ f: r.fecha, l: [r] }); });
+      return `<div class='es-wk' style='margin:6px 0 10px'><button data-soloq aria-label='Ver todas las clases'>‹</button><b style='font-size:1.45rem'>${esc(solo.t)} · ${l.length}</b><span style='width:36px'></span></div>`
+        + (l.length ? porDia.map(g => `<p class='es-dia'>${g.f === E.hoy ? 'Hoy · ' : g.f === sumar(E.hoy, 1) ? 'Mañana · ' : ''}${esc(flarga(g.f))}</p><div class='es-dl'>${g.l.map(r => tarjeta(r, admin)).join('')}</div>`).join('')
+          : `<div class='pn-card'><p class='pn-empty'>Ya no queda ninguna. ✓</p></div>`)
+        + `<button class='es-mas' data-soloq>Ver todas las clases</button>`;
+    }
     const lista = E.reservas.filter(r => verPasadas ? r.fecha < E.hoy : r.fecha >= E.hoy).filter(r => !filtroIns || va(r, filtroIns));
     if (verPasadas) lista.reverse();
     if (admin) {
@@ -1098,17 +1121,29 @@
         <label class='es-sw' style='color:var(--ink);min-width:150px'><input type='checkbox' data-ee='${esc(n)}'${on ? ' checked' : ''}><span class='es-tg'></span><b>${esc(admin ? n : 'Estoy en la escuela')}</b></label>
         <label style='display:flex;align-items:center;gap:6px;font-size:1.3rem;opacity:${on ? 1 : .55}'>se va a las <select data-eev='${esc(n)}' ${on ? `data-ee='${esc(n)}'` : ''} style='font-size:1.3rem;padding:4px 6px;border-radius:8px'>${SEVA.map(x => `<option${va === x ? ' selected' : ''}>${x}</option>`).join('')}</select></label></div>`; }).join('')}</div>`;
   }
+  // Clases que esperan pago y clases de los próximos 7 días a las que les falta ficha (las mismas que cuentan los cuadros de arriba)
+  function pendientes(admin) {
+    const mias = E.reservas.filter(r => r.estado !== 'cancelada' && (admin || va(r, E.yo)));
+    return { espera: mias.filter(r => r.fecha >= E.hoy && estadoDe(r).c === 'pend'), sinFicha: mias.filter(r => r.fecha >= E.hoy && r.fecha <= sumar(E.hoy, 7) && r.estado !== 'pendiente' && !r.fichasPapel && (r.fichas || []).length < r.personas) };
+  }
+  /** Abre esas clases: si es una sola, la clase misma; si son varias, Reservas con solo esas. */
+  function verSolo(t, l) {
+    msg = ''; manualOn = false; pila = [];
+    if (l.length === 1) { solo = null; vista = { t: 'clase', ref: l[0].ref }; }
+    else { solo = l.length ? { t, refs: l.map(r => r.ref) } : null; vista = null; sub = 'reservas'; verPasadas = false; filtroIns = ''; }
+    if (pane) pintar(); window.scrollTo({ top: 0 });
+  }
   function diaVista(admin) {
     if (!diaVer) diaVer = E.hoy;
     const f = diaVer, activos = E.instructores.filter(i => i.activo).map(i => i.nombre).filter(n => admin || n === E.yo);
     const top = m => (m - D_INI) / 30 * D_ROW, alto = min => min / 30 * D_ROW;
     const mias = E.reservas.filter(r => r.estado !== 'cancelada' && (admin || va(r, E.yo)));
     const hoyN = mias.filter(r => r.fecha === E.hoy), prox = hoyN.filter(r => r.hora >= new Date().toTimeString().slice(0, 5))[0];
-    const espera = mias.filter(r => r.fecha >= E.hoy && estadoDe(r).c === 'pend'), sinFicha = mias.filter(r => r.fecha >= E.hoy && r.fecha <= sumar(E.hoy, 7) && r.estado !== 'pendiente' && !r.fichasPapel && (r.fichas || []).length < r.personas);
+    const { espera, sinFicha } = pendientes(admin);
     let h = `<div class='es-res'>
       <button class='es-rt' data-dv='hoy'><i>${ICO_S.cal}</i><b>${hoyN.length}</b><span>${hoyN.length === 1 ? 'clase hoy' : 'clases hoy'}</span>${prox ? `<small>Próxima ${esc(prox.hora)} · ${esc(prox.nombre.split(' ')[0])}</small>` : ''}</button>
-      ${admin ? `<button class='es-rt${espera.length ? ' pend' : ''}' data-irv='reservas'><i>${ICO_S.pago}</i><b>${espera.length}</b><span>esperando pago</span></button>` : ''}
-      <button class='es-rt${sinFicha.length ? ' pend' : ''}' data-irv='reservas'><i>${ICO_S.ficha}</i><b>${sinFicha.length}</b><span>${sinFicha.length === 1 ? 'clase sin fichas' : 'clases sin fichas'}</span><small>próximos 7 días</small></button></div>`;
+      ${admin ? `<button class='es-rt${espera.length ? ' pend' : ''}' data-irl='pago'><i>${ICO_S.pago}</i><b>${espera.length}</b><span>esperando pago</span></button>` : ''}
+      <button class='es-rt${sinFicha.length ? ' pend' : ''}' data-irl='ficha'><i>${ICO_S.ficha}</i><b>${sinFicha.length}</b><span>${sinFicha.length === 1 ? 'clase sin fichas' : 'clases sin fichas'}</span><small>próximos 7 días</small></button></div>`;
     if (f === E.hoy) h += enEscuelaCard(admin);
     h += `<div class='es-wk' style='margin:6px 0 10px'><button data-dv='-1' aria-label='Día anterior'>‹</button><b style='font-size:1.45rem'>${f === E.hoy ? 'Hoy · ' : f === sumar(E.hoy, 1) ? 'Mañana · ' : ''}${esc(flarga(f))}</b><button data-dv='1' aria-label='Día siguiente'>›</button></div>`;
     if (f !== E.hoy) h += `<p style='text-align:center;margin:-4px 0 10px'><button class='pn-link' data-dv='hoy'>Volver a hoy</button></p>`;
@@ -1117,7 +1152,7 @@
     h += `<div></div>` + activos.map(n => {
       const nRes = E.reservas.filter(r => r.fecha === f && va(r, n)).length;
       const libre = E.horarios.some(x => dispo(n, f, x) && !otraCosa(n, f, x) && !reservaEn(n, f, x));
-      return `<div class='es-dh'><span class='es-av'>${esc(n.slice(0, 2).toUpperCase())}</span><b>${esc(n)}</b><small>${nRes ? nRes + ' clase' + (nRes === 1 ? '' : 's') : ''}${nRes && libre ? ' · ' : ''}${libre ? '<i style="color:#2f7a4d;font-style:normal">disponible</i>' : nRes ? '' : 'no disponible'}</small></div>`; }).join('');
+      return `<div class='es-dh'><span class='es-av'>${esc(n.slice(0, 2).toUpperCase())}</span><b>${esc(n)}</b><small>${nRes ? nRes + ' clase' + (nRes === 1 ? '' : 's') : ''}${nRes && libre ? ' · ' : ''}${libre ? (soloLlamado(n, f) ? '<i style="color:#a46a00;font-style:normal">al llamado</i>' : '<i style="color:#2f7a4d;font-style:normal">disponible</i>') : nRes ? '' : 'no disponible'}${libre && soloNinosV(n) && semanaVerano(n, f) ? ' · solo niños' : ''}</small></div>`; }).join('');
     // columna de horas
     let horas = `<div class='es-dcol es-dhoras' style='height:${top(D_FIN)}px'>`;
     for (let m = Math.ceil(D_INI / 60) * 60; m < D_FIN; m += 60) horas += `<span style='top:${top(m)}px'>${deMin(m)}</span>`;
@@ -1511,7 +1546,9 @@
     $$('[data-semtodo]').forEach(b => b.onclick = () => accion({ accion: 'semana', instructor: inst, dia: +b.dataset.semtodo, horas: b.dataset.v === '1' ? E.horarios.filter(x => +b.dataset.semtodo === 0 || x >= '09:00') : [] }, b));
     // ajustes
     $$('[data-ia]').forEach(c => c.onchange = () => { c.parentElement.lastChild.textContent = c.checked ? 'Activo' : 'Inactivo'; });
-    $$('[data-irv]').forEach(b => b.onclick = () => { sub = b.dataset.irv; verPasadas = false; filtroIns = ''; pintar(); window.scrollTo({ top: 0 }); });
+    $$('[data-irl]').forEach(b => b.onclick = () => { const p = pendientes(admin); b.dataset.irl === 'pago' ? verSolo('Esperando pago', p.espera) : verSolo('Clases sin fichas', p.sinFicha); });
+    $$('[data-soloq]').forEach(b => b.onclick = () => { solo = null; pintar(); window.scrollTo({ top: 0 }); });
+    $$('[data-irv]').forEach(b => b.onclick = () => { solo = null; sub = b.dataset.irv; verPasadas = false; filtroIns = ''; pintar(); window.scrollTo({ top: 0 }); });
     const mt = $('#es-mdt'); if (mt) mt.onchange = () => { $('.es-mdt').style.display = mt.checked ? '' : 'none'; };
     // Instructor en la escuela (Isidora 5-12): prender/apagar y a qué hora se va
     $$('[data-ee]').forEach(x => x.onchange = async () => {
@@ -1557,6 +1594,8 @@
     });
   }
 
+  // Lo guardado en el teléfono puede ser de otro día: si se estaba viendo ese "hoy" viejo, se pasa al hoy de verdad
+  function alDiaDe(d) { if (E && d && d.hoy && E.hoy !== d.hoy && (!diaVer || diaVer === E.hoy)) { diaVer = d.hoy; mesVer = ''; } }
   let salir = null;
   async function cargar(p, a, alSalir) {
     pane = p; auth = a; salir = alSalir || null;
@@ -1565,7 +1604,7 @@
     try {
       const d = await post({ accion: 'escuela' });
       const cambio = !E || JSON.stringify(E) !== JSON.stringify(d);
-      E = d; guardarCache(d);
+      alDiaDe(d); E = d; guardarCache(d);
       const a = document.activeElement;
       if (pedida || (cambio && !(a && pane.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)))) pintar();
       pedida = '';
@@ -1582,10 +1621,13 @@
     trayendo = true;
     try {
       const d = await post({ accion: 'escuela' });
-      if (JSON.stringify(E) !== JSON.stringify(d)) { E = d; guardarCache(d); sinPintar = true; }
+      if (JSON.stringify(E) !== JSON.stringify(d)) { alDiaDe(d); E = d; guardarCache(d); sinPintar = true; }
     } catch (_) {} finally { trayendo = false; }
     if (sinPintar && (!sePuede || sePuede())) { sinPintar = false; pintar(); return true; }
     return false;
   }
-  window.StormEscuela = { cargar, refrescar, datos: () => E, ir: x => { sub = x; msg = ''; vista = null; pila = []; manualOn = false; if (x === 'ajustes') ajTab = ''; if (pane) pintar(); }, nueva: () => { manualOn = true; msg = ''; if (pane) pintar(); }, clase: ref => { vista = { t: 'clase', ref }; pila = []; if (pane) pintar(); } };
+  window.StormEscuela = { cargar, refrescar, datos: () => E, ir: x => { sub = x; solo = null; msg = ''; vista = null; pila = []; manualOn = false; if (x === 'ajustes') ajTab = ''; if (pane) pintar(); }, nueva: () => { manualOn = true; msg = ''; if (pane) pintar(); }, clase: ref => { vista = { t: 'clase', ref }; pila = []; manualOn = false; msg = ''; if (pane) pintar(); window.scrollTo({ top: 0 }); },
+    // Varias clases a la vez (Hoy > particulares sin pagar): una sola abre esa clase; varias, Reservas con solo esas
+    lista: (t, refs) => { if (!E) return; const l = E.reservas.filter(r => refs.includes(r.ref)); if (l.length) verSolo(t, l); else { sub = 'reservas'; solo = null; vista = null; if (pane) pintar(); } },
+    dia: f => { sub = 'dia'; solo = null; diaVer = f; vista = null; if (pane) pintar(); } };
 })();

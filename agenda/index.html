@@ -17,7 +17,7 @@
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/app.css?v=2">
 <script src="/agenda/gift/gift.js?v=3"></script>
-<script src="/agenda/escuela.js?v=51"></script>
+<script src="/agenda/escuela.js?v=54"></script>
 </head>
 <body>
 <header class="ap-top"><a href="https://www.stormsurf.cl" target="_blank" rel="noopener" aria-label="Storm"><img src="/img/storm-logo.png" alt="Storm" width="96" height="52"></a></header>
@@ -277,10 +277,23 @@
   }
   // Vista previa sin código (Isidora 13-12): ?demo=1 en *.storm-app.pages.dev muestra la agenda del equipo, solo para mirar. Nunca en app.stormsurf.cl.
   const DEMO = /\.storm-app\.pages\.dev$/.test(location.hostname) && /[?&]demo=1/.test(location.search);
+  // ?demo=1&vista=fichas (Isidora 30-12): clases de ejemplo sin fichas o sin pagar, para probar que tocarlas abre esa clase. Solo en esta pantalla, no se guarda nada.
+  function demoFichas(){
+    const E = StormEscuela.datos(); if(!E) return;
+    const dia = d => { const f = new Date(E.hoy + 'T12:00:00'); f.setDate(f.getDate() + d); return f.toISOString().slice(0, 10); };
+    const base = { estado: 'pagada', medio: 'POS', total: 70000, personas: 2, menores: 0, ayudantes: [], fichas: [], duracion: 90, telefono: '', email: '' };
+    E.reservas = E.reservas.concat([
+      Object.assign({}, base, { ref: 'DEMO-F1', fecha: dia(0), hora: '11:00', nombre: 'Familia Pérez (ejemplo)', instructores: ['Diego'] }),
+      Object.assign({}, base, { ref: 'DEMO-F2', fecha: dia(2), hora: '12:30', nombre: 'Ana Soto (ejemplo)', instructores: ['Emerson'] }),
+      Object.assign({}, base, { ref: 'DEMO-F3', fecha: dia(3), hora: '15:30', nombre: 'Luis Rojas (ejemplo)', instructores: ['Francisco'], personas: 1, total: 35000, estado: 'pendiente', medio: 'Mercado Pago' })
+    ]).sort((x, y) => (x.fecha + x.hora) < (y.fecha + y.hora) ? -1 : 1);
+    StormEscuela.ir('dia');
+  }
   function abrir(){
     if(DEMO){ const vista = (/[?&]vista=([a-z]+)/.exec(location.search) || [])[1] || ''; // ?demo=1&vista=bono: bono a favor con clientes de ejemplo (Isidora 19-12)
-      app.innerHTML = `<div class='pn-head'><div><h1>Agenda Storm</h1><p>Vista previa · ${vista === 'bono' ? 'bono a favor con clientes de ejemplo · no se guarda nada' : 'solo mirar'}</p></div></div><div class='pn-escuela'></div>`;
-      StormEscuela.cargar(app.querySelector('.pn-escuela'), {email:'vista-previa', demo:'1', vista}).then(() => { if(vista === 'bono') StormEscuela.clase('DEMO-JAVIERA'); }); return; }
+      app.innerHTML = `<div class='pn-head'><div><h1>Agenda Storm</h1><p>Vista previa · ${vista === 'bono' ? 'bono a favor con clientes de ejemplo · no se guarda nada' : vista === 'fichas' ? 'clases de ejemplo · no se guarda nada' : 'solo mirar'}</p></div></div><div class='pn-escuela'></div>`;
+      const dia = (/[?&]dia=(\d{4}-\d{2}-\d{2})/.exec(location.search) || [])[1]; // ?demo=1&dia=2027-01-04: abre ese día (horario de Verano)
+      StormEscuela.cargar(app.querySelector('.pn-escuela'), {email:'vista-previa', demo:'1', vista}).then(() => { if(vista === 'bono') StormEscuela.clase('DEMO-JAVIERA'); if(vista === 'fichas') demoFichas(); if(dia) StormEscuela.dia(dia); }); return; }
     if(!auth) return login();
     app.innerHTML = `<div class='pn-head'><div><h1>Agenda Storm</h1><p>Clases particulares</p></div><button class='pn-link' id='pn-out'>Salir</button></div><div class='pn-escuela'></div>`;
     document.getElementById('pn-out').onclick = () => { borrar(); auth = null; login(); };

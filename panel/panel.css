@@ -34,6 +34,7 @@
 .pn-tab.on{background:var(--ink);color:#fff;border-color:var(--ink)}
 .pn-tab i{font-style:normal;display:inline-block;min-width:20px;padding:0 6px;margin-left:4px;border-radius:999px;background:var(--warn);color:#fff;font-size:1.1rem;line-height:18px}
 .pn-card{background:#fff;border:1px solid var(--line);border-radius:18px;padding:18px;margin-top:12px}
+.pn-card--ver{box-shadow:0 0 0 3px #0f6e74;transition:box-shadow .4s}
 .pn-card h3{margin:0;font-size:1.7rem;font-weight:600;display:flex;align-items:center;justify-content:space-between;gap:10px}
 .pn-when{display:inline-block;font-size:1.15rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--aa-dk);margin-bottom:4px}
 .pn-sub{margin:2px 0 0;font-size:1.35rem;opacity:.7}
@@ -412,6 +413,8 @@ button.pn-chip{border:0;font:inherit;font-size:1.35rem;color:inherit;cursor:poin
 .pn-vw,.pn-vn{font-style:normal;font-size:1.1rem;font-weight:600;border-radius:999px;padding:3px 9px;white-space:nowrap;background:#fbeee2;color:#b5662b}
 .pn-vw--aut{background:#FBE3DA;color:#9A3B1C}
 .pn-vn{background:#EDEBE6;color:#555}
+.pn-vup{font-style:normal;font-size:1.1rem;font-weight:700;border-radius:999px;padding:3px 9px;white-space:nowrap;background:#DDF1E4;color:#1E6B3C}
+.pn-vup--b{background:#EDEBE6;color:#555;font-weight:600}
 .pn-vfc{flex:none;font-style:normal;font-size:2rem;line-height:1;opacity:.35;transition:transform .15s}
 .pn-vf.on .pn-vfc{transform:rotate(90deg)}
 .pn-vfd{padding:2px 4px 14px 54px}
