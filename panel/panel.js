@@ -2020,7 +2020,7 @@
       el.querySelectorAll('[data-como]').forEach(b => b.onclick = () => como(b.dataset.como));
       pintarVerano(el.querySelector('.pn-verano'));
     };
-    como('Celeste');
+    como(/[?&]como=recepcion/.test(location.search) ? 'Recepción' : 'Celeste');
   }
   function pintarVerano(pane){
     const admin = VER.rol !== 'instructor', rec = !admin && !!VER.recepcion; // rec: la recepción ve contactos del apoderado, nunca montos ni pagos
