@@ -2031,7 +2031,7 @@
     const caso = falta => {
       const al = VER.alumnos.map(a => a.nombre), sin = falta ? ['Tomás Díaz', 'Martina Soto'] : [];
       AUT = al.filter(n => !sin.includes(n)).map((n, i) => ({id:'d' + i, academia:'verano', alumno:n, apoderado:'Apoderado/a de ejemplo', fecha:'2026-12-20', como:'web'}));
-      VER = Object.assign({}, VER, {rol:'admin', recepcion:false, miGrupo:[]}); vNiv = ''; vAbierto = ''; autAbierta = '';
+      VER = Object.assign({}, VER, {rol:'admin', recepcion:false, miGrupo:[], ultimos:[], revisar:[]}); vNiv = ''; vAbierto = ''; autAbierta = '';
       el.innerHTML = `<div class='pn-vdemo'><p>Vista previa con niños de ejemplo · no se guarda nada.<br><button class='pn-gbtn${falta ? '' : ' on'}' data-caso='0'>Todas aceptadas</button><button class='pn-gbtn${falta ? ' on' : ''}' data-caso='1'>Faltan 2</button></p></div><div class='pn-verano'></div>`;
       el.querySelectorAll('[data-caso]').forEach(b => b.onclick = () => caso(b.dataset.caso === '1'));
       pintarVerano(el.querySelector('.pn-verano'));
