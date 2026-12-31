@@ -321,8 +321,10 @@ const esUltimo = (a, inst, fecha, personas, nivel, hora) => nivel !== 'intermedi
  *  Cuenta como uno más de turno; la academia, los bloqueos, las vacaciones y sus clases igual mandan. */
 const activado = (a, inst, fecha, hora) => { const l = ((a.activados || {})[fecha] || {})[inst]; return !!l && (hora ? l.includes(hora) : l.length > 0); };
 /** Isidora 31-12: si a todos los de turno que quedan libres a esa hora les tocaría una 3ª clase seguida, entra el del llamado (y después Diego) para que descansen. */
+/** ¿Está esa hora solo porque se activó él mismo? (no le tocaba por turno; Diego de lunes a viernes cuenta como activado) */
+const soloActivado = (a, ag, n, fecha, hora, personas, nivel) => activado(a, n, fecha, hora) && !(ag.deTurno && ag.deTurno(n, fecha, hora) && !esUltimo(a, n, fecha, personas, nivel));
 const turnoCansado = (a, ag, act, fecha, hora, personas, nivel) => { if (!enVerano(a, fecha)) return false;
-  const turno = act.filter(i => ag.libre(i.nombre, fecha, hora) && !esUltimo(a, i.nombre, fecha, personas, nivel, hora));
+  const turno = act.filter(i => ag.libre(i.nombre, fecha, hora) && !esUltimo(a, i.nombre, fecha, personas, nivel, hora) && !soloActivado(a, ag, i.nombre, fecha, hora, personas, nivel));
   return turno.length > 0 && turno.every(i => pasaTope(ag, a, i.nombre, fecha, hora)); };
 /** Verano (verano.ninosPrimero): en una clase de puros niños, Celeste primero */
 const ninosPrimero = (a, inst, fecha, personas, menores, ninos) => enVerano(a, fecha) && (((a.verano || {}).ninosPrimero || []).includes(inst)) && personas != null && (Number(menores) || 0) + (Number(ninos) || 0) >= (Number(personas) || 1);
@@ -378,8 +380,9 @@ async function estadoAgenda(db, a, desde, hasta, nivel) {
   // Isidora 30-12: en Verano la clase Intermedio se puede reservar cualquier día con Francisco o Diego (no se dan muchas), aunque ese día no tengan
   // turno de particulares; igual respetan la academia y sus otros bloqueos. Solo para Intermedio: no se suman a las clases normales.
   const inter = nivel === 'intermedio' && (a.verano || {}).intermedioSiempre !== false;
-  const disponible = (inst, fecha, hora) => {
-    if (activado(a, inst, fecha, hora)) return true;
+  const disponible = (inst, fecha, hora) => activado(a, inst, fecha, hora) || deTurno(inst, fecha, hora);
+  // su horario de siempre, sin lo que se activó él mismo
+  const deTurno = (inst, fecha, hora) => {
     const k = inst + '|' + fecha + '|';
     if ((k + hora) in excep) return excep[k + hora];
     if (k in excep) return excep[k];
@@ -390,7 +393,7 @@ async function estadoAgenda(db, a, desde, hasta, nivel) {
   const enOtraCosa = (inst, fecha, hora, dur) => cruce(ocu, inst, fecha, hora, dur || a.duracion);
   const sinChoque = (inst, fecha, hora, dur) => !enOtraCosa(inst, fecha, hora, dur) && bloquesDe(hora, dur || a.duracion).every(b => !ocupado.has(inst + '|' + fecha + '|' + b));
   const libre = (inst, fecha, hora) => disponible(inst, fecha, hora) && sinChoque(inst, fecha, hora);
-  return { ins, semana, excep, ocupado, disponible, libre, sinChoque, bloques: blo.results };
+  return { ins, semana, excep, ocupado, disponible, deTurno, libre, sinChoque, bloques: blo.results };
 }
 
 /** ¿Se puede reservar ese horario ahora? (anticipación y nunca de noche para la mañana) */
@@ -520,11 +523,13 @@ function elegir(ag, a, fecha, hora, aMano, dur, enEscuela, personas, menores, ni
   const llama = n => { const sv = semanaVerano(a, n, fecha); return sv && !sv.includes(hora) && !activado(a, n, fecha, hora) && alLlamado(a, n, fecha, hora) ? 1 : 0; };
   // descanso (Isidora 31-12): los de turno ya llevan 2 seguidas, así que primero el del llamado, después Diego y recién al final ellos
   const cansa = n => descanso && pasaTope(ag, a, n, fecha, hora) ? 1 : 0;
+  // Isidora 31-12: el que se activó él mismo va después de los de turno y antes del del llamado (0 turno, 1 se activó, 2 al llamado)
+  const extra = n => !aMano && soloActivado(a, ag, n, fecha, hora, personas, nivel) ? 1 : 0, rango = n => llama(n) ? 2 : extra(n);
   const ninosOk = n => personas == null || menores == null || sirveNinos(a, n, personas, menores, ninos);
   // Diego (verano.ultimo, Isidora 30-12): por la web le toca solo si no queda nadie más con turno, para no perder la reserva
   const fuera = n => !aMano && esUltimo(a, n, fecha, personas, nivel, hora) ? 1 : 0, prim = n => !aMano && esPrimero(a, n, fecha, personas, nivel) ? 0 : 1, nino = n => ninosPrimero(a, n, fecha, personas, menores, ninos) ? 0 : 1;
   return shuffle(ag.ins.filter(i => i.activo && sirve(i.nombre, fecha, hora) && ninosOk(i.nombre)).map(i => i.nombre))
-    .sort((x, y) => (aMano ? marco(y) - marco(x) : 0) || cansa(x) - cansa(y) || fuera(x) - fuera(y) || llama(x) - llama(y) || prim(x) - prim(y) || tope(x) - tope(y) || nino(x) - nino(y) || nDia(x) - nDia(y) || pref(x) - pref(y) || pegada(y) - pegada(x));
+    .sort((x, y) => (aMano ? marco(y) - marco(x) : 0) || cansa(x) - cansa(y) || fuera(x) - fuera(y) || rango(x) - rango(y) || prim(x) - prim(y) || tope(x) - tope(y) || nino(x) - nino(y) || nDia(x) - nDia(y) || pref(x) - pref(y) || pegada(y) - pegada(x));
 }
 /** Tarifas propias por instructor (ej. Diego cobra más). Vacío = tabla general. */
 async function tarifas(db) {
