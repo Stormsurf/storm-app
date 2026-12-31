@@ -56,7 +56,7 @@
 .pg-med>u{width:22px;height:22px;border-radius:50%;border:1.5px solid #B9C3C7;box-sizing:border-box}
 .pg-med>span{min-width:0;font-size:1.6rem;line-height:1.3}.pg-med>span b{font-weight:600}.pg-med>span em{font-style:normal;opacity:.35;margin:0 5px}
 .pg-med>span small{display:block;font-size:1.25rem;opacity:.6;margin-top:3px}.pg-med>span small[hidden]{display:none}
-.pg-logos{grid-column:2;display:flex;gap:5px}.pg-logos svg{display:block;width:40px;height:26px;border-radius:5px}
+.pg-logos{grid-column:2;display:flex;gap:6px;font-style:normal}.pg-logos b{display:flex;align-items:center;justify-content:center;width:44px;height:28px;box-sizing:border-box;padding:5px 6px;background:#fff;border:1px solid #DADDE0;border-radius:6px}.pg-logos b.wp{width:62px}.pg-logos img{display:block;max-width:100%;max-height:100%}
 @media (min-width:560px){.pg-med{grid-template-columns:22px 1fr auto}.pg-logos{grid-column:3}}
 .pg-med.on{border-color:var(--ac);background:var(--ac-soft)}.pg-med.on>u{border:7px solid var(--ac)}
 .pg-med:disabled{cursor:default}
@@ -83,15 +83,10 @@
   if(EN){ document.documentElement.lang = 'en'; document.title = 'Pay · Storm'; }
   const ayuda = `<p class="pg-note">${EN ? 'Secure payment with Webpay (Transbank).' : 'Pago seguro con Webpay (Transbank).'}</p>`;
 
-  // Logos de los medios de pago (dibujados aquí, sin cargar nada de afuera)
-  const LOGO = {
-    webpay: '<svg viewBox="0 0 40 26" aria-label="Webpay"><rect width="40" height="26" rx="5" fill="#fff" stroke="#DADDE0"/><text x="20" y="16.5" text-anchor="middle" font-family="Arial,sans-serif" font-size="9.5" font-weight="700" fill="#1D1D1B">web<tspan fill="#D5001C">pay</tspan></text></svg>',
-    visa: '<svg viewBox="0 0 40 26" aria-label="Visa"><rect width="40" height="26" rx="5" fill="#1A1F71"/><text x="20" y="17.5" text-anchor="middle" font-family="Arial,sans-serif" font-size="11" font-weight="700" font-style="italic" fill="#fff">VISA</text></svg>',
-    master: '<svg viewBox="0 0 40 26" aria-label="Mastercard"><rect width="40" height="26" rx="5" fill="#222"/><circle cx="16" cy="13" r="7" fill="#EB001B"/><circle cx="24" cy="13" r="7" fill="#F79E1B" fill-opacity=".9"/></svg>',
-    mp: '<svg viewBox="0 0 40 26" aria-label="Mercado Pago"><rect width="40" height="26" rx="5" fill="#FFE600"/><ellipse cx="20" cy="13" rx="12" ry="8" fill="#fff" stroke="#2D3277" stroke-width="1.6"/><path d="M12.5 13.5l3.2-2.6 3 1.6 2.8-1.8 3.2 1.2 2.8 1.8M15.8 15.6l1.6 1.2M18 16.3l1.4 1M20.4 16.6l1 .7" fill="none" stroke="#2D3277" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-    apple: '<svg viewBox="0 0 40 26" aria-label="Apple Pay"><rect width="40" height="26" rx="5" fill="#000"/><path d="M12.6 9.1c.5-.6.8-1.4.7-2.1-.7 0-1.5.5-2 1-.4.5-.8 1.3-.7 2.1.8.1 1.5-.4 2-1zm.7 1.1c-1.1-.1-2 .6-2.5.6s-1.3-.6-2.2-.6c-1.1 0-2.1.7-2.7 1.7-1.2 2-.3 5 .8 6.6.5.8 1.2 1.7 2 1.6.8 0 1.1-.5 2.1-.5s1.2.5 2.1.5c.9 0 1.4-.8 2-1.6.6-.9.9-1.8.9-1.8s-1.7-.7-1.7-2.6c0-1.6 1.3-2.4 1.4-2.4-.8-1.1-2-1.3-2.2-1.5z" fill="#fff"/><text x="26.5" y="17" text-anchor="middle" font-family="-apple-system,Helvetica,Arial,sans-serif" font-size="10" font-weight="600" fill="#fff">Pay</text></svg>'
-  };
-  const logos = l => '<i class="pg-logos">' + l.map(k => LOGO[k]).join('') + '</i>';
+  // Logos oficiales de los medios de pago (Isidora 31-12: los reales). Archivos en /img/pagos/: Webpay (de Transbank), Mercado Pago (de su sitio),
+  // Visa, Mastercard y Apple Pay. Van sobre un recuadro blanco, como en cualquier checkout.
+  const LOGO = { webpay: ['webpay.svg', 'Webpay', 'wp'], visa: ['visa.svg', 'Visa'], master: ['mastercard.svg', 'Mastercard'], mp: ['mercadopago.svg', 'Mercado Pago'], apple: ['apple-pay.svg', 'Apple Pay'] };
+  const logos = l => '<i class="pg-logos">' + l.map(k => `<b class="${LOGO[k][2] || ''}"><img src="/img/pagos/${LOGO[k][0]}" alt="${LOGO[k][1]}"></b>`).join('') + '</i>';
   const error = t => { const e = document.getElementById('err'); if(e){ e.hidden = !t; e.textContent = t || ''; } };
   const terminosH = () => D.terminos ? `<label class="pg-ter" id="ter"><input type="checkbox" id="ter-ok"${ACEPTA ? ' checked' : ''}><span>${EN ? 'I accept the school’s <a href="' + esc(D.terminosLink) + '?l=en" target="_blank" rel="noopener">terms and conditions</a> and the Risk Awareness and Acceptance Declaration.' : 'Acepto los <a href="' + esc(D.terminosLink) + '" target="_blank" rel="noopener">términos y condiciones</a> de la escuela y la Declaración de Conocimiento y Aceptación de Riesgos.'}</span></label>` : '';
   const bindTerminos = () => { const c = document.getElementById('ter-ok'); if(c) c.onchange = () => { ACEPTA = c.checked; document.getElementById('ter').classList.toggle('falta', false); if(ACEPTA) error(''); }; };
