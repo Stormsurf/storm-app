@@ -73,7 +73,7 @@ const diaClase = f => { const [a, m, d] = String(f).split('-').map(Number); retu
 const pers = n => n + (Number(n) === 1 ? ' persona' : ' personas');
 /** Arma el detalle de la boleta con lo que Storm sabe del pago. Si algo no calza con el monto pagado, queda una sola línea. */
 async function datosBoleta(env, ref, o, c) {
-  const info = { medio: c && ['VD', 'VP'].includes(c.payment_type_code) ? 'Webpay débito' : 'Webpay crédito', nombre: '', correo: String((o && o.payer && o.payer.email) || ''), lineas: [] };
+  const info = { medio: c && c.medio ? c.medio : c && ['VD', 'VP'].includes(c.payment_type_code) ? 'Webpay débito' : 'Webpay crédito', nombre: '', correo: String((o && o.payer && o.payer.email) || ''), lineas: [] };
   const items = (o && o.items) || [];
   try {
     if (/^(AA|AD)-/.test(ref)) {
@@ -111,7 +111,8 @@ async function datosBoleta(env, ref, o, c) {
   return info;
 }
 
-const claveBoleta = pago => String(pago).replace(/^webpay:/, '');
+const claveBoleta = pago => String(pago).replace(/^webpay:/, '').replace(/^mp:/, 'mp-');
+const pagoDeClave = k => /^mp-/.test(k) ? 'mp:' + k.slice(3) : 'webpay:' + k; // link de descarga de la boleta → pago guardado
 /** Llama a Haulmer y emite la boleta exenta. Devuelve { folio, pdf } o { error }. dev = ambiente de pruebas de OpenFactura. */
 async function hmBoleta(env, b, dev) {
   let info = {}; try { info = JSON.parse(b.info || '{}') || {}; } catch (_) {}
@@ -136,7 +137,7 @@ async function hmBoleta(env, b, dev) {
 async function guardarIntento(db, pago, r) {
   await db.prepare('UPDATE boletas SET estado = ?, folio = ?, pdf = ?, error = ?, intentos = intentos + 1 WHERE pago = ?').bind(r.folio ? 'emitida' : 'error', r.folio || null, r.pdf || '', r.error || '', pago).run();
 }
-/** Emite (una sola vez por pago) la boleta exenta de un pago Webpay. pago = 'webpay:<token>'. */
+/** Emite (una sola vez por pago) la boleta exenta de un pago online. pago = 'webpay:<token>' o 'mp:<orden de Mercado Pago>'. */
 export async function emitirBoleta(env, pago, ref, monto, fecha, conInfo) {
   if (!env.DB || !env.HAULMER_KEY || env.VISTA_PREVIA || !/^(AA|AD|AV|ES|LK)-/.test(String(ref || '')) || fecha < BOLETA_DESDE) return null;
   await boletaTabla(env.DB);
@@ -384,6 +385,47 @@ async function revisarFlow(env, token, origen) {
   return { st, o, pagado: true };
 }
 
+// ---------- Mercado Pago (tarjetas y Apple Pay), segunda opción junto a Webpay ----------
+// Isidora 31-12: Webpay primero y "Mercado Pago · Tarjetas y Apple Pay" como segunda opción (Apple Pay sale en el iPhone, en Safari).
+// Probado 31-12 con un cobro real de $1.000 (aprobado y devuelto). Sin cuotas. Se crea una orden NUEVA de Mercado Pago por el mismo
+// monto y la misma referencia (Verano no tiene orden de Mercado Pago), y se guarda en D1 (mp_pagos) cuál orden de Storm paga.
+// Se confirma al volver la persona (?mpvuelta=1) y, si cierra antes de volver, la revisión automática (cada 5 min) revisa los pendientes
+// de las últimas 48 h (revisarPagosMP). ?mpaviso=1 queda listo por si algún día se configura el aviso de Mercado Pago en su panel.
+// Al confirmar: se avisa al programa que corresponde (igual que antes con Mercado Pago, ?mp=1) y sale la boleta exenta (pago 'mp:<orden>').
+const CON_MP = /^(AA|AD|AV|ES|LK|PRUEBA)-/; // qué pagos ofrecen Mercado Pago
+async function mpTabla(db) {
+  await db.prepare('CREATE TABLE IF NOT EXISTS mp_pagos (orden TEXT PRIMARY KEY, original TEXT NOT NULL, ref TEXT NOT NULL, monto INTEGER NOT NULL, estado TEXT NOT NULL DEFAULT \'pendiente\', ms INTEGER NOT NULL)').run();
+}
+/** Revisa una orden de Mercado Pago creada desde /pagar y, si está pagada, la confirma una sola vez. Devuelve { pagado, o, m, bo }. */
+async function confirmarMP(env, orden, origen) {
+  if (!env.DB || !/^ORD[A-Z0-9]{10,40}$/.test(String(orden || ''))) return {};
+  await mpTabla(env.DB);
+  const m = await env.DB.prepare('SELECT * FROM mp_pagos WHERE orden = ?').bind(orden).first();
+  if (!m) return {};
+  const { code, body: o } = await mp(env, '/v1/orders/' + encodeURIComponent(orden));
+  if (code !== 200 || !o) return { m };
+  const pagado = o.status === 'processed' && o.status_detail === 'accredited' && o.external_reference === m.ref && Math.round(Number(o.total_paid_amount || o.total_amount)) >= m.monto;
+  if (!pagado) return { m, o, estado: o.status };
+  const ch = await env.DB.prepare("UPDATE mp_pagos SET estado = 'pagado' WHERE orden = ? AND estado = 'pendiente'").bind(orden).run();
+  const monto = Math.round(Number(o.total_paid_amount || o.total_amount));
+  if (ch.meta && ch.meta.changes) {
+    if (AV_REF.test(m.ref)) await env.DB.prepare("UPDATE verano_ordenes SET estado = 'Pagado' WHERE ref = ?").bind(m.ref).run().catch(() => {});
+    await avisar(env, m.ref, orden, origen);
+  }
+  const bo = await emitirBoleta(env, 'mp:' + orden, m.ref, monto, hoyChile(), () => datosBoleta(env, m.ref, o, { medio: 'Mercado Pago' })).catch(() => null);
+  return { pagado: true, m, o, bo };
+}
+
+/** Revisión automática: pagos con Mercado Pago de las últimas 48 h que siguen pendientes (la persona pagó y no volvió a Storm). */
+export async function revisarPagosMP(env) {
+  if (!env.DB || !env.MP_TOKEN) return 0;
+  await mpTabla(env.DB);
+  const l = (await env.DB.prepare("SELECT orden FROM mp_pagos WHERE estado = 'pendiente' AND ms > ? ORDER BY ms DESC LIMIT 20").bind(Date.now() - 48 * 3600e3).all()).results;
+  let n = 0;
+  for (const x of l) if ((await confirmarMP(env, x.orden, 'https://app.stormsurf.cl').catch(() => ({}))).pagado) n++;
+  return n;
+}
+
 // Isidora (27-12): los pagos que se guardan dejan el sello de cambios al día (functions/lib/sello.js).
 export async function onRequest(context) {
   const s = conSello(context);
@@ -430,6 +472,26 @@ async function atender(context) {
     return Response.redirect(origen + '/pagar/?' + cp.toString(), 303);
   }
 
+  // Mercado Pago: avisa por detrás (?mpaviso=1, con el número de orden) o la persona vuelve (?mpvuelta=1&o=<orden de Storm>&n=<orden nueva>)
+  if (url.searchParams.get('mpaviso')) {
+    let id = url.searchParams.get('data.id') || url.searchParams.get('id') || '';
+    if (request.method === 'POST') try { const b = await request.json(); if (b && b.data && b.data.id) id = String(b.data.id); } catch (_) {}
+    if (context.waitUntil) context.waitUntil(confirmarMP(env, id, origen).catch(() => null)); else await confirmarMP(env, id, origen).catch(() => null);
+    return json({ ok: true });
+  }
+  if (url.searchParams.get('mpvuelta')) {
+    const oid = url.searchParams.get('o') || '';
+    let n = url.searchParams.get('n') || '';
+    if (!n && env.DB) { await mpTabla(env.DB); const u = await env.DB.prepare('SELECT orden FROM mp_pagos WHERE original = ? ORDER BY ms DESC LIMIT 1').bind(oid).first(); n = (u && u.orden) || ''; }
+    let r = await confirmarMP(env, n, origen);
+    for (let i = 0; i < 2 && r.m && !r.pagado && r.estado !== 'failed' && r.estado !== 'canceled'; i++) { await new Promise(z => setTimeout(z, 1500)); r = await confirmarMP(env, n, origen); } // recién pagado: a veces tarda un poco
+    if (!r.pagado) return Response.redirect(origen + '/pagar/?o=' + encodeURIComponent(oid) + '&flow=' + (r.estado && !['failed', 'canceled', 'expired'].includes(r.estado) ? 'pendiente' : 'error'), 303);
+    const pg = ((r.o.transactions || {}).payments || [])[0] || {}, pm = pg.payment_method || {};
+    const cp = new URLSearchParams({ o: oid, comprobante: '1', mp: '1', oc: n, m: String(Math.round(Number(r.o.total_paid_amount || r.o.total_amount))), f: r.o.last_updated_date || r.o.created_date || '', t: pm.type || '', d: pm.id || '' });
+    if (r.bo && r.bo.folio) { cp.set('bo', String(r.bo.folio)); cp.set('bk', claveBoleta('mp:' + n)); }
+    return Response.redirect(origen + '/pagar/?' + cp.toString(), 303);
+  }
+
   // Flow avisa el pago (POST con token) y devuelve al cliente (?flow=vuelta, POST o GET con token)
   const fl = url.searchParams.get('flow');
   if (fl && flowListo(env)) {
@@ -462,7 +524,7 @@ async function atender(context) {
   }
   if (request.method === 'GET' && url.searchParams.get('boleta') && env.DB) {
     await boletaTabla(env.DB);
-    const b = await env.DB.prepare("SELECT * FROM boletas WHERE pago = ? AND estado = 'emitida'").bind('webpay:' + url.searchParams.get('boleta')).first();
+    const b = await env.DB.prepare("SELECT * FROM boletas WHERE pago = ? AND estado = 'emitida'").bind(pagoDeClave(String(url.searchParams.get('boleta')))).first();
     if (!b || !b.pdf) return html('<h1>Boleta no disponible</h1><p>Intenta de nuevo en unos minutos.</p>');
     const pdf = Uint8Array.from(atob(b.pdf), c => c.charCodeAt(0));
     return new Response(pdf, { headers: { 'Content-Type': 'application/pdf', 'Content-Disposition': 'inline; filename="Boleta Storm ' + b.folio + '.pdf"', 'Cache-Control': 'private, no-store' } });
@@ -507,7 +569,7 @@ async function atender(context) {
     return json({ carro, terminos, terminosLink: terminos ? LINK_TERMINOS : '', transferencia: tr ? BANCO : null, soloTransferencia: soloTransferencia(o.external_reference), subido,
       ok: true, estado: o.status, monto: Number(o.total_amount), titulo: it.title || o.description || 'Pago Storm',
       cuenta: o.checkout_url || '', vuelta: online.success_url || '', volver: online.failure_url || '',
-      publicKey: env.MP_PUBLIC_KEY || PUBLIC_KEY, flow: flowListo(env) || !!webpayCfg(env), webpay: !!webpayCfg(env)
+      publicKey: env.MP_PUBLIC_KEY || PUBLIC_KEY, flow: flowListo(env) || !!webpayCfg(env), webpay: !!webpayCfg(env), mp: CON_MP.test(String(o.external_reference || '')) && !soloTransferencia(o.external_reference)
     });
   }
 
@@ -537,6 +599,22 @@ async function atender(context) {
     }
     const online = (o.config && o.config.online) || {};
     return json({ ok: true, vuelta: online.success_url || '' });
+  }
+  if (d.mp) {
+    const ref = String(o.external_reference || '');
+    if (!CON_MP.test(ref) || !env.DB) return fallo('Este pago se hace con Webpay.');
+    const monto = Math.round(Number(o.total_amount)), clave = ref + '-MP' + Date.now().toString(36);
+    const vuelta = origen + '/api/pagar?mpvuelta=1&o=' + encodeURIComponent(o.id);
+    const { code, body } = await mp(env, '/v1/orders', { method: 'POST', headers: { 'X-Idempotency-Key': clave }, body: JSON.stringify({
+      type: 'online', processing_mode: 'manual', total_amount: String(monto), external_reference: ref, description: o.description || 'Pago Storm',
+      items: (o.items || []).map(i => ({ title: String(i.title || 'Storm').slice(0, 250), quantity: Number(i.quantity) || 1, unit_price: String(i.unit_price) })),
+      config: { online: { success_url: vuelta, pending_url: vuelta, failure_url: origen + '/pagar/?o=' + encodeURIComponent(o.id) + '&flow=error', auto_return: 'approved' }, payment_method: { max_installments: 1 } } }) });
+    if (code >= 300 || !body || !body.id || !body.checkout_url) { console.error('MP crear', code, JSON.stringify(body)); return fallo('No pudimos conectar con Mercado Pago. Intenta de nuevo en un momento.' + (env.VISTA_PREVIA ? ' [' + code + ' ' + JSON.stringify(body).slice(0, 300) + ']' : '')); }
+    await mpTabla(env.DB);
+    await env.DB.prepare('INSERT OR REPLACE INTO mp_pagos (orden, original, ref, monto, estado, ms) VALUES (?, ?, ?, ?, ?, ?)').bind(String(body.id), String(o.id), ref, monto, 'pendiente', Date.now()).run();
+    if (/^ES-/.test(ref)) await env.DB.prepare("UPDATE reservas SET orden_mp = ?, medio = 'Mercado Pago' WHERE ref = ? AND estado IN ('pendiente', 'vencida')").bind(String(body.id), ref).run();
+    if (/^LK-/.test(ref)) await env.DB.prepare("UPDATE links SET orden_mp = ? WHERE ref = ? AND estado = 'pendiente'").bind(String(body.id), ref).run();
+    return json({ ok: true, url: body.checkout_url });
   }
   if (d.flow && webpayCfg(env)) {
     const ref = o.external_reference;

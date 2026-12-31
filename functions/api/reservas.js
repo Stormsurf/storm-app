@@ -13,7 +13,7 @@
  *   TAREA_CLAVE   Clave para la revisión automática
  *   ANTHROPIC_API_KEY  Clave de Claude para el chat Dudas de la recepción
  */
-import { reintentarBoletas, boletasMes, foliosExentos } from './pagar.js';
+import { reintentarBoletas, boletasMes, foliosExentos, revisarPagosMP } from './pagar.js';
 import { responder, NO_ESTA } from '../lib/dudas.js';
 import { conSello } from '../lib/sello.js';
 import { anotarTerminos, LINK_TERMINOS } from '../lib/terminos.js';
@@ -3629,6 +3629,7 @@ async function atender(context) {
       if (!env.TAREA_CLAVE || url.searchParams.get('tarea') !== env.TAREA_CLAVE) return json({ ok: false }, 403);
       await pruebaCorreo(env).catch(e => console.error(e));
       const rv = await revisionAutomatica(env, context);
+      rv.mp = await revisarPagosMP(env).catch(() => 0); // Mercado Pago (Apple Pay) pagado sin volver a Storm
       rv.boletas = await reintentarBoletas(env).catch(() => 0);
       // Isidora 15-12: cuando quedan 20 folios de boleta exenta o menos, le llega un aviso (una vez al día) para pedir más en Haulmer.
       const fx = await foliosExentos(env).catch(() => null);

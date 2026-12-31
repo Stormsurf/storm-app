@@ -51,6 +51,15 @@
 .pg-ter input{flex:none;width:22px;height:22px;margin:1px 0 0;accent-color:var(--ac)}
 .pg-ter a{color:var(--ac);font-weight:600}
 .pg-ter.falta{border-color:#C2573F;background:#FBEFEC}
+/* Isidora 31-12: dos opciones como en un checkout: "Webpay | Crédito y débito" y "Mercado Pago | Tarjetas y Apple Pay", con logos */
+.pg-med{display:grid;grid-template-columns:22px 1fr;align-items:center;column-gap:12px;row-gap:9px;width:100%;margin-top:10px;border:1.5px solid var(--line);border-radius:16px;padding:15px 14px;background:#fff;font:inherit;color:var(--ink);text-align:left;cursor:pointer}
+.pg-med>u{width:22px;height:22px;border-radius:50%;border:1.5px solid #B9C3C7;box-sizing:border-box}
+.pg-med>span{min-width:0;font-size:1.6rem;line-height:1.3}.pg-med>span b{font-weight:600}.pg-med>span em{font-style:normal;opacity:.35;margin:0 5px}
+.pg-med>span small{display:block;font-size:1.25rem;opacity:.6;margin-top:3px}.pg-med>span small[hidden]{display:none}
+.pg-logos{grid-column:2;display:flex;gap:5px}.pg-logos svg{display:block;width:40px;height:26px;border-radius:5px}
+@media (min-width:560px){.pg-med{grid-template-columns:22px 1fr auto}.pg-logos{grid-column:3}}
+.pg-med.on{border-color:var(--ac);background:var(--ac-soft)}.pg-med.on>u{border:7px solid var(--ac)}
+.pg-med:disabled{cursor:default}
 </style>
 </head>
 <body>
@@ -74,6 +83,15 @@
   if(EN){ document.documentElement.lang = 'en'; document.title = 'Pay · Storm'; }
   const ayuda = `<p class="pg-note">${EN ? 'Secure payment with Webpay (Transbank).' : 'Pago seguro con Webpay (Transbank).'}</p>`;
 
+  // Logos de los medios de pago (dibujados aquí, sin cargar nada de afuera)
+  const LOGO = {
+    webpay: '<svg viewBox="0 0 40 26" aria-label="Webpay"><rect width="40" height="26" rx="5" fill="#fff" stroke="#DADDE0"/><text x="20" y="16.5" text-anchor="middle" font-family="Arial,sans-serif" font-size="9.5" font-weight="700" fill="#1D1D1B">web<tspan fill="#D5001C">pay</tspan></text></svg>',
+    visa: '<svg viewBox="0 0 40 26" aria-label="Visa"><rect width="40" height="26" rx="5" fill="#1A1F71"/><text x="20" y="17.5" text-anchor="middle" font-family="Arial,sans-serif" font-size="11" font-weight="700" font-style="italic" fill="#fff">VISA</text></svg>',
+    master: '<svg viewBox="0 0 40 26" aria-label="Mastercard"><rect width="40" height="26" rx="5" fill="#222"/><circle cx="16" cy="13" r="7" fill="#EB001B"/><circle cx="24" cy="13" r="7" fill="#F79E1B" fill-opacity=".9"/></svg>',
+    mp: '<svg viewBox="0 0 40 26" aria-label="Mercado Pago"><rect width="40" height="26" rx="5" fill="#FFE600"/><ellipse cx="20" cy="13" rx="12" ry="8" fill="#fff" stroke="#2D3277" stroke-width="1.6"/><path d="M12.5 13.5l3.2-2.6 3 1.6 2.8-1.8 3.2 1.2 2.8 1.8M15.8 15.6l1.6 1.2M18 16.3l1.4 1M20.4 16.6l1 .7" fill="none" stroke="#2D3277" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    apple: '<svg viewBox="0 0 40 26" aria-label="Apple Pay"><rect width="40" height="26" rx="5" fill="#000"/><path d="M12.6 9.1c.5-.6.8-1.4.7-2.1-.7 0-1.5.5-2 1-.4.5-.8 1.3-.7 2.1.8.1 1.5-.4 2-1zm.7 1.1c-1.1-.1-2 .6-2.5.6s-1.3-.6-2.2-.6c-1.1 0-2.1.7-2.7 1.7-1.2 2-.3 5 .8 6.6.5.8 1.2 1.7 2 1.6.8 0 1.1-.5 2.1-.5s1.2.5 2.1.5c.9 0 1.4-.8 2-1.6.6-.9.9-1.8.9-1.8s-1.7-.7-1.7-2.6c0-1.6 1.3-2.4 1.4-2.4-.8-1.1-2-1.3-2.2-1.5z" fill="#fff"/><text x="26.5" y="17" text-anchor="middle" font-family="-apple-system,Helvetica,Arial,sans-serif" font-size="10" font-weight="600" fill="#fff">Pay</text></svg>'
+  };
+  const logos = l => '<i class="pg-logos">' + l.map(k => LOGO[k]).join('') + '</i>';
   const error = t => { const e = document.getElementById('err'); if(e){ e.hidden = !t; e.textContent = t || ''; } };
   const terminosH = () => D.terminos ? `<label class="pg-ter" id="ter"><input type="checkbox" id="ter-ok"${ACEPTA ? ' checked' : ''}><span>${EN ? 'I accept the school’s <a href="' + esc(D.terminosLink) + '?l=en" target="_blank" rel="noopener">terms and conditions</a> and the Risk Awareness and Acceptance Declaration.' : 'Acepto los <a href="' + esc(D.terminosLink) + '" target="_blank" rel="noopener">términos y condiciones</a> de la escuela y la Declaración de Conocimiento y Aceptación de Riesgos.'}</span></label>` : '';
   const bindTerminos = () => { const c = document.getElementById('ter-ok'); if(c) c.onchange = () => { ACEPTA = c.checked; document.getElementById('ter').classList.toggle('falta', false); if(ACEPTA) error(''); }; };
@@ -142,16 +160,20 @@
       pg.innerHTML = (D.carro ? carroH() : `<div class="pg-hero"><small>${esc(D.titulo)}</small><h1>${clp(D.monto)}</h1></div>`) + `
         ${terminosH()}
         <h2 class="pg-h2">${EN ? 'How would you like to pay?' : '¿Cómo quieres pagar?'}</h2>
-        <button class="pg-opt" id="op-wp" type="button"><i>💳</i><span><b>${EN ? 'Card' : 'Tarjeta'}</b><small>${EN ? 'Credit, debit or prepaid, Chilean or foreign (Webpay)' : 'Crédito, débito o prepago, chilena o extranjera (Webpay)'}</small></span></button>
-        ${D.transferencia ? `<button class="pg-opt" id="op-tr" type="button"><i>🏦</i><span><b>${EN ? 'Bank transfer' : 'Transferencia'}</b><small>${EN ? 'Transfer and upload the receipt' : 'Transfiere y sube el comprobante'}</small></span></button>` : ''}
+        <button class="pg-med" id="op-wp" type="button"><u></u><span><b>Webpay</b><em>|</em>${EN ? 'Credit and debit' : 'Crédito y débito'}<small hidden></small></span>${logos(['webpay', 'visa', 'master'])}</button>
+        ${D.mp ? `<button class="pg-med" id="op-mp" type="button"><u></u><span><b>Mercado Pago</b><em>|</em>${EN ? 'Cards and Apple Pay' : 'Tarjetas y Apple Pay'}<small hidden></small></span>${logos(['mp', 'visa', 'master', 'apple'])}</button>` : ''}
+        ${D.transferencia ? `<button class="pg-med" id="op-tr" type="button"><u></u><span><b>${EN ? 'Bank transfer' : 'Transferencia'}</b><em>|</em>${EN ? 'Upload the receipt' : 'Sube el comprobante'}</span></button>` : ''}
         <div class="pg-err" id="err" hidden></div>
-        <p class="pg-note">${EN ? 'Payments are processed securely by Transbank (Webpay).' : 'Pago seguro con Webpay (Transbank).'}</p>${volverApp()}`;
-      const b = document.getElementById('op-wp');
-      b.onclick = async () => {
-        if(b.disabled || faltaAcepta()) return; b.disabled = true; b.classList.add('on'); error('');
-        b.querySelector('small').textContent = EN ? 'Taking you to Webpay…' : 'Te llevamos a Webpay…';
-        if(!(await irExterno(''))){ b.disabled = false; b.classList.remove('on'); b.querySelector('small').textContent = EN ? 'Credit, debit or prepaid, Chilean or foreign (Webpay)' : 'Crédito, débito o prepago, chilena o extranjera (Webpay)'; }
-      };
+        <p class="pg-note">${D.mp ? (EN ? 'Secure payment with Webpay (Transbank) or Mercado Pago. No installments.' : 'Pago seguro con Webpay (Transbank) o Mercado Pago.') : (EN ? 'Payments are processed securely by Transbank (Webpay).' : 'Pago seguro con Webpay (Transbank).')}</p>${volverApp()}`;
+      // Tocar una opción lleva a pagar ahí (Webpay o Mercado Pago)
+      const ir = (b, nombre, fn) => { if(!b) return; b.onclick = async () => {
+        if(b.disabled || faltaAcepta()) return;
+        const todos = [...document.querySelectorAll('.pg-med')]; todos.forEach(x => x.disabled = true); b.classList.add('on'); error('');
+        const sm = b.querySelector('small'); sm.hidden = false; sm.textContent = (EN ? 'Taking you to ' : 'Te llevamos a ') + nombre + '…';
+        if(!(await fn())){ todos.forEach(x => x.disabled = false); b.classList.remove('on'); sm.hidden = true; }
+      }; };
+      ir(document.getElementById('op-wp'), 'Webpay', () => irExterno(''));
+      ir(document.getElementById('op-mp'), 'Mercado Pago', irMP);
       if(D.transferencia) document.getElementById('op-tr').onclick = () => { if(faltaAcepta()) return; transferencia(); scrollTo(0, 0); };
       bindTerminos(); avisosVuelta();
       return;
@@ -248,6 +270,16 @@
     };
   }
 
+  // Mercado Pago (tarjetas y Apple Pay): crea el cobro y lleva a la página de Mercado Pago. Devuelve false si no se pudo.
+  async function irMP(){
+    if(D.demo){ error(EN ? 'Preview: here Mercado Pago would open.' : 'Vista previa: aquí se abriría Mercado Pago, con Apple Pay en el iPhone (no se cobra nada).'); return false; }
+    try{
+      const r = await fetch('/api/pagar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(conFirma({ o: id, mp: 1 })) }).then(x => x.json());
+      if(r.ok && r.url){ location.href = r.url; return true; }
+      error(r.error || (EN ? 'Could not start the payment.' : 'No se pudo iniciar el pago.'));
+    }catch(_){ error(EN ? 'Connection problem. Please try again.' : 'No pudimos conectar. Intenta de nuevo.'); }
+    return false;
+  }
   // Crea el cobro en Webpay o Flow y lleva a la persona a pagar. Devuelve false si no se pudo.
   async function irExterno(email){
     if(D.demo){ error(EN ? 'Preview: here Webpay would open.' : 'Vista previa: aquí se abriría Webpay (no se cobra nada).'); return false; }
@@ -260,8 +292,27 @@
     return false;
   }
 
-  // Comprobante de pago con Webpay (Transbank)
+  // Comprobante de pago con Webpay (Transbank) o Mercado Pago
   const Q = new URLSearchParams(location.search);
+  if(Q.get('comprobante') && Q.get('mp')){
+    const f = Q.get('f') ? new Date(Q.get('f')) : null, t = Q.get('t');
+    const marca = { visa: 'Visa', master: 'Mastercard', amex: 'American Express', debvisa: 'Visa débito', debmaster: 'Mastercard débito', account_money: 'Cuenta Mercado Pago' }[Q.get('d')] || Q.get('d') || '';
+    const filas = [
+      [EN ? 'Merchant' : 'Comercio', 'Storm Surf Academy · app.stormsurf.cl'],
+      [EN ? 'Order number' : 'Orden', Q.get('oc')],
+      [EN ? 'Amount' : 'Monto', clp(Q.get('m')) + ' CLP'],
+      [EN ? 'Date' : 'Fecha', f && !isNaN(f) ? f.toLocaleString(EN ? 'en-US' : 'es-CL', { timeZone: 'America/Santiago', dateStyle: 'medium', timeStyle: 'short' }) : ''],
+      [EN ? 'Payment' : 'Medio de pago', [marca, t === 'debit_card' ? (EN ? 'debit' : 'débito') : t === 'credit_card' ? (EN ? 'credit' : 'crédito') : t === 'prepaid_card' ? (EN ? 'prepaid' : 'prepago') : ''].filter(Boolean).join(' · ')],
+      [EN ? 'Installments' : 'Cuotas', EN ? 'None' : 'Sin cuotas']
+    ];
+    pg.innerHTML = `<div class="pg-hero"><small>Mercado Pago</small><h1>${EN ? 'Payment approved' : 'Pago aprobado'}</h1><p>${EN ? 'Save this receipt.' : 'Guarda este comprobante.'}</p></div>
+      <div class="pg-fl" id="detalle">${filas.map(([a, b]) => `<p style="display:flex;justify-content:space-between;gap:12px;opacity:1;margin:6px 0"><span style="opacity:.6">${a}</span><b style="text-align:right;overflow-wrap:anywhere;min-width:0">${esc(b)}</b></p>`).join('')}</div>
+      ${Q.get('bo') && Q.get('bk') ? `<a class="pg-opt" href="/api/pagar?boleta=${encodeURIComponent(Q.get('bk'))}" target="_blank" rel="noopener"><i>🧾</i><span><b>${EN ? 'Tax receipt' : 'Boleta exenta'} N° ${esc(Q.get('bo'))}</b><small>${EN ? 'Download PDF' : 'Descargar PDF'}</small></span></a>` : ''}
+      <a class="pg-opt" id="seguir" href="/"><i>✓</i><span><b>${EN ? 'Continue' : 'Continuar'}</b></span></a>
+      <p class="pg-note">${EN ? 'Payment processed by Mercado Pago.' : 'Pago procesado por Mercado Pago.'}</p>`;
+    fetch('/api/pagar?o=' + encodeURIComponent(id)).then(r => r.json()).then(r => { if(r && r.vuelta) document.getElementById('seguir').href = r.vuelta; }).catch(() => {});
+    return;
+  }
   if(Q.get('comprobante')){
     const tipos = { VD: EN ? 'Debit' : 'Débito', VN: EN ? 'Credit' : 'Crédito', VC: EN ? 'Credit, installments' : 'Crédito en cuotas', SI: EN ? 'Credit, 3 interest-free installments' : 'Crédito, 3 cuotas sin interés', S2: EN ? 'Credit, 2 interest-free installments' : 'Crédito, 2 cuotas sin interés', NC: EN ? 'Credit, interest-free installments' : 'Crédito, cuotas sin interés', VP: EN ? 'Prepaid' : 'Prepago' };
     const t = Q.get('t') || '', n = Number(Q.get('n')) || 0, f = Q.get('f') ? new Date(Q.get('f')) : null;
@@ -295,7 +346,7 @@
   if(LISTO){ pg.innerHTML = `<div class="pg-ok"><b>¡Pago de prueba listo!</b><br>Llegó a Mercado Pago. Puedes devolverlo desde tu cuenta.</div>`; return; }
   // Vista previa (solo en *.storm-app.pages.dev): ?demo=1 muestra un link de pago de clase de ejemplo, sin cobrar nada
   if(Q.get('demo') && location.hostname !== 'app.stormsurf.cl'){
-    D = { ok: true, demo: true, estado: 'created', webpay: true, monto: 60000, titulo: 'Clase de surf', terminos: true, terminosLink: '/terminos/',
+    D = { ok: true, demo: true, estado: 'created', webpay: true, mp: true, monto: 60000, titulo: 'Clase de surf', terminos: true, terminosLink: '/terminos/',
       carro: { nombre: 'Camila', items: [{ t: 'Clase de surf · sábado 9 de enero, 11:00 · 2 personas', m: 60000 }] } };
     pintar(); return;
   }
