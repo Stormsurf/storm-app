@@ -473,10 +473,15 @@ async function disponibilidad(db, d) {
   const c = cotizar(a, personas, Math.min(personas, Math.floor(Number(d.menores) || 0)), Math.floor(Number(d.ninos) || 0), d.nivel), solo = soloNivel(a, c.nivel);
   const hasta = sumarDias(hoy.fecha, a.diasAdelante);
   const ag = await estadoAgenda(db, a, hoy.fecha, hasta, c.nivel);
+  // Otra clase en el mismo carro (Isidora 31-12): las que ya eligió para otros grupos toman sus instructores, y a la misma hora no pasan de maxWeb en total
+  const carro = ordenCarro(a, (Array.isArray(d.carro) ? d.carro : []).slice(0, MAX_VARIAS).map(x => Object.assign(grupoDe(a, x || {}), { fecha: String((x || {}).fecha || ''), hora: normHora((x || {}).hora) }))
+    .filter(x => esFecha(x.fecha) && x.hora && x.personas >= 1 && x.fecha >= hoy.fecha && x.fecha <= hasta));
+  await ocuparCarro(db, a, ag, c.nivel, carro, hoy.fecha, hasta, hoy);
+  const enHora = {}; carro.forEach(x => enHora[x.fecha + ' ' + x.hora] = (enHora[x.fecha + ' ' + x.hora] || 0) + x.personas);
   const activos = ag.ins.filter(i => i.activo && (!solo || solo.includes(i.nombre)) && sirveNinos(a, i.nombre, personas, c.menores, c.ninos));
   const dias = {};
   for (let f = hoy.fecha; f <= hasta; f = sumarDias(f, 1)) {
-    const horas = horasReservables(a, ag, f, hoy, activos, personas, c);
+    const horas = horasReservables(a, ag, f, hoy, activos, personas, c).filter(h => (enHora[f + ' ' + h] || 0) + personas <= a.maxWeb);
     if (horas.length) dias[f] = horas;
   }
   return { ok: true, pack: a.pack || AJUSTES_BASE.pack, precios: a.precios, porPersona: a.porPersona, intermedio: a.intermedio.precios, maxInter: maxInter(a), maxWeb: a.maxWeb, duracion: a.duracion, lugar: a.lugar, whatsapp: WHATSAPP, cotizacion: c, dias, hoy: hoy.fecha, hasta };
@@ -569,6 +574,57 @@ async function guardarReserva(db, a, r, hastaMs) {
 }
 const limpiarRetenciones = db => db.prepare('DELETE FROM bloques WHERE hasta > 0 AND hasta < ?').bind(Date.now()).run();
 
+/** Instructores que pueden tomar esta clase por la web, en el orden en que se eligen (el mismo para reservar y para simular el carro). */
+function libresPara(a, ag, fecha, hora, qp, personas, c) {
+  const solo = soloNivel(a, c.nivel);
+  const act = ag.ins.filter(i => i.activo && (!solo || solo.includes(i.nombre)) && sirveNinos(a, i.nombre, personas, c.menores, c.ninos)), descanso = !qp && turnoCansado(a, ag, act, fecha, hora, personas, c.nivel), entra = descanso || respaldoEntra(a, ag, fecha, ahoraChile(), act, personas, c);
+  return topeVerano(a, ag, fecha, hora, elegir(ag, a, fecha, hora, false, 0, qp, personas, c.menores, c.ninos, c.nivel, entra, descanso).filter(n => (!qp || qp.includes(n)) && (!solo || solo.includes(n)) && soloConDia(a, fecha, n) && (entra || !esUltimo(a, n, fecha, personas, c.nivel, hora))));
+}
+/** Otra clase el mismo día (Isidora 31-12: amigos o familia de distinto nivel o en otra hora, pagado junto).
+ *  Cada clase del carro trae su grupo: { fecha, hora, g, nivel, personas, menores, ninos }. Se ordenan como se reservan:
+ *  por día y hora, y a la misma hora primero la intermedia y la que pide más instructores (así la más difícil toma primero a los suyos). */
+const MAX_VARIAS = 10;
+function grupoDe(a, x) {
+  const nivel = x.nivel === 'intermedio' ? 'intermedio' : '', personas = Math.floor(Number(x.personas)), menores = Math.max(0, Math.floor(Number(x.menores) || 0)), ninos = Math.max(0, Math.floor(Number(x.ninos) || 0));
+  return { nivel, personas, menores: Math.min(menores, personas || 0), ninos };
+}
+function ordenCarro(a, l) {
+  const ins = x => { try { return cotizar(a, x.personas, x.menores, x.ninos, x.nivel).instructores; } catch (_) { return 1; } };
+  return l.sort((x, y) => (x.fecha + x.hora).localeCompare(y.fecha + y.hora) || (y.nivel === 'intermedio') - (x.nivel === 'intermedio') || ins(y) - ins(x));
+}
+/** Reglas del carro (las de siempre no se saltan partiendo el grupo):
+ *  - a la misma hora, en total, no más que las que se reservan por la web (9 o más: WhatsApp)
+ *  - si a la misma hora y mismo nivel salen más baratas partidas que juntas, no se puede (con la tabla de hoy nunca pasa). */
+function revisarCarro(a, l) {
+  const hora = {}; l.forEach(x => (hora[x.fecha + ' ' + x.hora] = hora[x.fecha + ' ' + x.hora] || []).push(x));
+  Object.values(hora).forEach(xs => {
+    if (xs.length < 2) return;
+    const n = xs.reduce((s, x) => s + x.personas, 0), f = xs[0];
+    if (n > a.maxWeb) throw err(fechaLarga(f.fecha).replace(/^./, c => c.toUpperCase()) + ', ' + f.hora + ': a la misma hora se reservan hasta ' + a.maxWeb + ' personas por la web. Para más, escríbenos por WhatsApp.');
+    ['', 'intermedio'].forEach(nv => {
+      const m = xs.filter(x => x.nivel === nv); if (m.length < 2) return;
+      const p = m.reduce((s, x) => s + x.personas, 0), k = m.reduce((s, x) => s + x.menores, 0), c = m.reduce((s, x) => s + x.ninos, 0);
+      if (nv === 'intermedio' && p > maxInter(a)) return; // juntas no caben en una clase intermedia: son dos clases de verdad
+      let junta; try { junta = cotizar(a, p, k, c, nv).precio; } catch (_) { return; }
+      const partidas = m.reduce((s, x) => s + cotizar(a, x.personas, x.menores, x.ninos, x.nivel).precio, 0);
+      if (partidas < junta) throw err(fechaLarga(f.fecha).replace(/^./, c => c.toUpperCase()) + ', ' + f.hora + ': si van juntos al mismo nivel, reserva una sola clase para ' + p + ' personas.');
+    });
+  });
+}
+/** Disponibilidad con el carro: las clases que ya eligió (de otros grupos) toman sus instructores, como si ya estuvieran reservadas. */
+async function ocuparCarro(db, a, ag, nivel, carro, desde, hasta, hoy) {
+  if (!carro.length) return;
+  const ags = { [nivel]: ag };
+  for (const nv of new Set(carro.map(x => x.nivel))) if (!ags[nv]) ags[nv] = await estadoAgenda(db, a, desde, hasta, nv);
+  carro.forEach((x, i) => {
+    let c; try { c = cotizar(a, x.personas, x.menores, x.ninos, x.nivel); } catch (_) { return; }
+    const g = ags[x.nivel], qp = quienesPuede(a, x.fecha, x.hora, hoy, g);
+    if (qp && !qp.length) return;
+    const quienes = libresPara(a, g, x.fecha, x.hora, qp, x.personas, c).slice(0, c.instructores);
+    Object.values(ags).forEach(ag2 => quienes.forEach(n => bloquesDe(x.hora, a.duracion).forEach(b => { ag2.ocupado.add(n + '|' + x.fecha + '|' + b); ag2.bloques.push({ instructor: n, fecha: x.fecha, hora: b, ref: 'carro-' + i, hasta: 1 }); })));
+  });
+}
+
 async function reservar(env, d, ctx, varias) {
   const db = env.DB, a = await ajustes(db);
   const fecha = String(d.fecha || ''), hora = normHora(d.hora);
@@ -612,8 +668,7 @@ async function reservar(env, d, ctx, varias) {
   let elegido = null;
   for (let intento = 0; intento < 3 && !elegido; intento++) {
     const ag = await estadoAgenda(db, a, fecha, fecha, c.nivel);
-    const act = ag.ins.filter(i => i.activo && (!solo || solo.includes(i.nombre)) && sirveNinos(a, i.nombre, personas, c.menores, c.ninos)), descanso = !qp && turnoCansado(a, ag, act, fecha, hora, personas, c.nivel), entra = descanso || respaldoEntra(a, ag, fecha, ahoraChile(), act, personas, c);
-    const libres = topeVerano(a, ag, fecha, hora, elegir(ag, a, fecha, hora, false, 0, qp, personas, c.menores, c.ninos, c.nivel, entra, descanso).filter(n => (!qp || qp.includes(n)) && (!solo || solo.includes(n)) && soloConDia(a, fecha, n) && (entra || !esUltimo(a, n, fecha, personas, c.nivel, hora))));
+    const libres = libresPara(a, ag, fecha, hora, qp, personas, c);
     if (libres.length < c.instructores) break;
     const r = Object.assign({}, base, { instructores: primero(libres, delPack).slice(0, c.instructores) });
     try { await guardarReserva(db, a, r, conPack ? 0 : Date.now() + a.retencionMin * 60000); elegido = r; }
@@ -639,16 +694,19 @@ async function reservar(env, d, ctx, varias) {
 /** Varias clases de una vez (Isidora 3-12: "lunes y martes" sin reservar y pagar cada día por separado).
  *  Cada clase es una reserva normal (mismas reglas, instructores y precio de siempre) y todas comparten la clave: la ficha se llena una vez.
  *  Si una no se puede, no queda ninguna. Con su pack: se agendan sin pagar. Si no: un solo link de pago (LK-, el mismo de "cobrar varias clases juntas"). */
-const MAX_VARIAS = 10;
 async function reservarVarias(env, d, ctx) {
-  const db = env.DB, vistos = new Set();
-  const turnos = d.turnos.map(x => ({ fecha: String((x || {}).fecha || ''), hora: normHora((x || {}).hora) })).filter(x => !vistos.has(x.fecha + x.hora) && vistos.add(x.fecha + x.hora))
-    .sort((x, y) => (x.fecha + x.hora).localeCompare(y.fecha + y.hora));
+  const db = env.DB, vistos = new Set(), a0 = await ajustes(db), conGrupos = !d.pack; // con pack: siempre las mismas personas del pack
+  // Cada clase con su grupo (g = número de grupo en el carro; sin g, todas son del mismo grupo de d)
+  const turnos = ordenCarro(a0, d.turnos.map(x => { x = x || {}; const g = conGrupos && x.g != null ? String(x.g) : '0';
+      return Object.assign(conGrupos && x.personas != null ? grupoDe(a0, x) : {}, { fecha: String(x.fecha || ''), hora: normHora(x.hora), g }); })
+    .filter(x => !vistos.has(x.fecha + x.hora + '|' + x.g) && vistos.add(x.fecha + x.hora + '|' + x.g)));
   if (turnos.length > MAX_VARIAS) throw err('Puedes reservar hasta ' + MAX_VARIAS + ' clases de una vez.');
-  const comprar = d.pack === 'comprar', kp = (await ajustes(db)).pack || AJUSTES_BASE.pack;
+  if (conGrupos) revisarCarro(a0, turnos.map(x => x.personas != null ? x : Object.assign(grupoDe(a0, d), x)));
+  const comprar = d.pack === 'comprar', kp = a0.pack || AJUSTES_BASE.pack;
   if (comprar && turnos.length > kp.clases) throw err('Tu pack tiene ' + kp.clases + ' clases.');
-  const varias = { clave: nuevaClave(), refs: new Set() }, hechas = [];
-  try { for (const x of turnos) { const r = await reservar(env, Object.assign({}, d, x), ctx, varias); hechas.push(r); if (comprar) varias.packNuevo = hechas[0].pack; } }
+  // Una clave por grupo: la ficha de cada grupo se llena una vez y sirve para sus clases (no se copia a las de otro grupo)
+  const varias = { clave: nuevaClave(), refs: new Set() }, claves = {}, hechas = [];
+  try { for (const x of turnos) { varias.clave = claves[x.g] || (claves[x.g] = nuevaClave()); const r = await reservar(env, Object.assign({}, d, x), ctx, varias); hechas.push(r); if (comprar) varias.packNuevo = hechas[0].pack; } }
   catch (x) {
     if (comprar && varias.packNuevo) await db.prepare("UPDATE packs SET estado = 'anulado' WHERE id = ? AND estado = 'pendiente'").bind(varias.packNuevo).run();
     if (hechas.length) await db.batch(hechas.flatMap(r => [db.prepare('DELETE FROM bloques WHERE ref = ?').bind(r.ref), db.prepare("UPDATE reservas SET estado = 'cancelada', nota = TRIM(COALESCE(nota, '') || ' · Reserva de varias clases que no se completó', ' ·') WHERE ref = ?").bind(r.ref)]));
@@ -675,7 +733,8 @@ async function reservarVarias(env, d, ctx) {
   const tt = ahoraChile(), r0 = hechas[0], en = d.idioma === 'en', total = hechas.reduce((s, r) => s + r.total, 0);
   const partes = fin.map(r => { const o = opClase(r, tt.fecha); return { tipo: 'clase', id: o.id, detalle: o.detalle + ' (' + o.sub + ')', cliente: o.cliente, monto: o.monto }; });
   const ref = 'LK-' + tt.fecha.slice(2).replace(/-/g, '') + '-' + nuevaClave().slice(0, 8).toUpperCase(), vuelta = PAGINA + '?ref=' + encodeURIComponent(ref) + '&pago=';
-  const titulo = (en ? hechas.length + ' Storm surf lessons · ' : hechas.length + ' clases de surf Storm · ') + r0.personas + (en ? (r0.personas === 1 ? ' person' : ' people') : (r0.personas === 1 ? ' persona' : ' personas'));
+  const igual = hechas.every(r => r.personas === r0.personas);
+  const titulo = (en ? hechas.length + ' Storm surf lessons' : hechas.length + ' clases de surf Storm') + (igual ? ' · ' + r0.personas + (en ? (r0.personas === 1 ? ' person' : ' people') : (r0.personas === 1 ? ' persona' : ' personas')) : '');
   const o = await mpOrden(env, ref, total, titulo, [{ detalle: titulo }], { success_url: vuelta + 'ok', pending_url: vuelta + 'pendiente', failure_url: vuelta + 'error', auto_return: 'approved' }, r0.correo);
   if (!o) {
     await db.batch(hechas.flatMap(r => [db.prepare('DELETE FROM bloques WHERE ref = ?').bind(r.ref), db.prepare("UPDATE reservas SET estado = 'cancelada', nota = ? WHERE ref = ?").bind('Mercado Pago no respondió', r.ref)]));
@@ -813,7 +872,8 @@ async function estadoVarias(env, d, ctx) {
   if (!rs.length) throw err('No encontramos la reserva.');
   const est = L.estado === 'pagada' ? (rs.some(r => r.estado === 'revisar') ? 'revisar' : 'pagada') : L.estado === 'pendiente' ? 'pendiente' : 'vencida', r = rs[0];
   return { ok: true, estado: est, fecha: r.fecha, fechaLarga: fechaLarga(r.fecha), hora: r.hora, personas: r.personas, total: L.total, nombre: r.nombre.split(' ')[0], correo: r.correo,
-    clases: rs.map(x => ({ fecha: x.fecha, hora: x.hora })), ficha: est === 'pagada' || est === 'revisar' ? linkFicha(r) : '' };
+    clases: rs.map(x => ({ fecha: x.fecha, hora: x.hora, personas: x.personas, nivel: x.nivel || '' })), ficha: est === 'pagada' || est === 'revisar' ? linkFicha(r) : '',
+    ...(est === 'pagada' || est === 'revisar' ? { fichas: [...new Map(rs.map(x => [x.clave || x.ref, x])).values()].map(x => ({ personas: x.personas, nivel: x.nivel || '', link: linkFicha(x) })) } : {}) };
 }
 
 // ---------- notificaciones a la app (Panel Storm / Agenda Storm, OneSignal) ----------
