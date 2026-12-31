@@ -176,6 +176,14 @@ export async function boletasMes(env, mes) {
 }
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } });
 const fallo = m => json({ ok: false, error: m });
+/** Clase anotada a mano con link de pago que no se pagó a tiempo (Isidora 31-12): el horario se liberó y el link ya no cobra. */
+async function horarioLiberado(env, ref) {
+  if (!/^ES-/.test(String(ref || '')) || !env.DB) return '';
+  const r = await env.DB.prepare('SELECT estado, nota FROM reservas WHERE ref = ?').bind(String(ref)).first().catch(() => null);
+  if (!r || r.estado !== 'vencida' || !/Horario liberado/.test(r.nota || '')) return '';
+  return /Cliente en inglés/.test(r.nota || '') ? 'This time slot was released because the payment was not made in time. Write to us on WhatsApp and we will help you book again.'
+    : 'Este horario se liberó porque el pago no llegó a tiempo. Escríbenos por WhatsApp y te ayudamos a agendar de nuevo.';
+}
 const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, ch => '&#' + ch.charCodeAt(0) + ';');
 const html = cuerpo => new Response('<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Storm · Pago de prueba</title><style>body{font-family:system-ui,sans-serif;max-width:420px;margin:40px auto;padding:0 20px;color:#0b2a3c}.b{display:inline-block;background:#0b2a3c;color:#fff;padding:14px 20px;border-radius:12px;text-decoration:none;border:0;font-size:16px}</style></head><body>' + cuerpo + '</body></html>', { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
 
@@ -473,6 +481,7 @@ async function atender(context) {
     }
     const o = await leerOrden(env, url.searchParams.get('o'), url, { t: url.searchParams.get('t'), f: url.searchParams.get('f') });
     if (!o) return fallo('No encontramos este pago. Vuelve atrás e intenta de nuevo.');
+    { const lib = await horarioLiberado(env, o.external_reference); if (lib) return fallo(lib); }
     const online = (o.config && o.config.online) || {};
     const it = (o.items || [])[0] || {};
     // Link de pago de la Tienda: el cliente ve el detalle de lo que paga (cada producto, renta y clase con su precio)
@@ -499,6 +508,7 @@ async function atender(context) {
   const o = await leerOrden(env, d.o, url, { t: d.t, f: d.f });
   if (!o) return fallo('No encontramos este pago. Vuelve atrás e intenta de nuevo.');
   if (o.status !== 'created') return fallo(o.status === 'processed' ? 'Este pago ya está hecho.' : 'Este pago ya no está disponible. Vuelve atrás e intenta de nuevo.');
+  { const lib = await horarioLiberado(env, o.external_reference); if (lib) return fallo(lib); }
   if (d.comprobante) {
     const ref = String(o.external_reference || ''), c = d.comprobante;
     if (!conTransferencia(ref) || !env.DB) return fallo('Este pago se hace con tarjeta.');
