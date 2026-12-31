@@ -381,6 +381,7 @@
   // ¿Ese día va solo al llamado? (no tiene turno, pero puede venir si los demás están ocupados)
   const soloLlamado = (inst, fecha) => { const sv = semanaVerano(inst, fecha); return !!sv && !sv.some(h => TRAMOS_V.T.includes(h)) && alLlamado(inst, fecha, ''); };
   const soloNinosV = inst => ((E.verano || {}).soloNinos || []).includes(inst);
+  const emergenciaV = (inst, fecha) => { const v = E.verano || {}; if (!(v.ultimo || []).includes(inst) || !enVeranoF(fecha)) return false; const r = (v.primero || {})[inst]; return !(r && (r.dias || []).includes(dsem(fecha))); }; // Diego lun a vie: solo emergencia (Isidora 30-12)
   // Academia de Verano: en ese rato quien da particulares (Cristopher) queda disponible aunque su semana tipo no tenga esas horas
   function veranoSolo(inst, fecha, hora) { const v = E.verano; if (!v || !(v.solo || []).includes(inst) || !(v.dias || []).includes(dsem(fecha))) return false;
     if (v.inicio && v.fin ? fecha < v.inicio || fecha > v.fin : !(v.meses || []).includes(+fecha.slice(5, 7))) return false;
@@ -1152,7 +1153,7 @@
     h += `<div></div>` + activos.map(n => {
       const nRes = E.reservas.filter(r => r.fecha === f && va(r, n)).length;
       const libre = E.horarios.some(x => dispo(n, f, x) && !otraCosa(n, f, x) && !reservaEn(n, f, x));
-      return `<div class='es-dh'><span class='es-av'>${esc(n.slice(0, 2).toUpperCase())}</span><b>${esc(n)}</b><small>${nRes ? nRes + ' clase' + (nRes === 1 ? '' : 's') : ''}${nRes && libre ? ' · ' : ''}${libre ? (soloLlamado(n, f) ? '<i style="color:#a46a00;font-style:normal">al llamado</i>' : '<i style="color:#2f7a4d;font-style:normal">disponible</i>') : nRes ? '' : 'no disponible'}${libre && soloNinosV(n) && semanaVerano(n, f) ? ' · solo niños' : ''}</small></div>`; }).join('');
+      return `<div class='es-dh'><span class='es-av'>${esc(n.slice(0, 2).toUpperCase())}</span><b>${esc(n)}</b><small>${nRes ? nRes + ' clase' + (nRes === 1 ? '' : 's') : ''}${nRes && libre ? ' · ' : ''}${libre ? (soloLlamado(n, f) ? '<i style="color:#a46a00;font-style:normal">al llamado</i>' : emergenciaV(n, f) ? '<i style="color:#a46a00;font-style:normal">solo emergencia</i>' : '<i style="color:#2f7a4d;font-style:normal">disponible</i>') : nRes ? '' : 'no disponible'}${libre && soloNinosV(n) && semanaVerano(n, f) ? ' · solo niños' : ''}</small></div>`; }).join('');
     // columna de horas
     let horas = `<div class='es-dcol es-dhoras' style='height:${top(D_FIN)}px'>`;
     for (let m = Math.ceil(D_INI / 60) * 60; m < D_FIN; m += 60) horas += `<span style='top:${top(m)}px'>${deMin(m)}</span>`;
