@@ -697,13 +697,15 @@
   // Vista previa sin código (?demo=1&vista=sueldos): datos de ejemplo, no guarda nada. "Hoy" = viernes 15 de enero 2027.
   function demoSueldos(el){
     SV_DEMO = true; app = el;
-    const dias = sinMie => { const o = []; for(let d = 4; d <= 29; d++){ const w = new Date(2027, 0, d).getDay(); if(w === 0 || w === 6 || (sinMie && w === 3)) continue; o.push({fecha: '2027-01-' + String(d).padStart(2, '0'), falto: false, pagado: false}); } return o; };
-    const P = (nombre, cargo, dia, sinMie, fijo) => ({nombre, cargo, dia: dia || 0, fijo: fijo || 0, dias: dia ? dias(sinMie) : [], mesPagado: false});
-    const personas = [P('Isidora','',30000,1), P('Recepcionista','Recepción',35000,0), P('Diego Téllez','Federados',30000,0), P('Celeste Alvarez','Kids',25000,1), P('Emerson Donoso','Iniciante',25000,1),
-      P('Esteban Lobos','Iniciante',25000,1), P('Artemio Espinoza','Progress',25000,1), P('Iñaki Maturana','Intermedio',25000,1), P('Francisco Jara','Avanzado',25000,1), P('Jean Marie','Instructor',25000,1),
-      P('Andrea','',15000,1), P('Lila','Ayudante',0,0,100000), P('Julia','Ayudante',0,0,100000), P('Ema','Ayudante',0,0,100000), P('Ale','Ayudante',0,0,100000), P('Sofi','Catering',0,0,300000)];
-    // ejemplo: la primera semana de Diego pagada y un día que Emerson no vino
-    personas[2].dias.slice(0, 5).forEach(x => x.pagado = true); personas[4].dias[2].falto = true;
+    // tipo: 5 = lun a vie, 4 = sin miércoles, 'fds' = sábados y domingos de todo el mes
+    const dias = tipo => { const o = []; for(let d = tipo === 'fds' ? 1 : 4; d <= (tipo === 'fds' ? 31 : 29); d++){ const w = new Date(2027, 0, d).getDay();
+      if(tipo === 'fds' ? (w !== 0 && w !== 6) : (w === 0 || w === 6 || (tipo === 4 && w === 3))) continue; o.push({fecha: '2027-01-' + String(d).padStart(2, '0'), falto: false, pagado: false}); } return o; };
+    const P = (nombre, cargo, dia, tipo) => ({nombre, cargo, dia, fijo: 0, dias: dias(tipo), mesPagado: false});
+    const personas = [P('Isidora','',35000,4), P('Lilianet','Recepción',35000,5), P('Samanta','Recepción fin de semana',30000,'fds'), P('Diego Téllez','Federados',35000,5), P('Celeste Alvarez','Kids',25000,4), P('Pedro Castillo','Kids',25000,4),
+      P('Emerson Donoso','Iniciante',25000,4), P('Esteban Lobos','Iniciante',25000,4), P('Artemio Espinoza','Progress',25000,4), P('Jean Marie','Progress',25000,4), P('Iñaki Maturana','Intermedio',25000,4),
+      P('Juan Manuel Espinoza','Intermedio',30000,4), P('Francisco Jara','Avanzado',25000,4), P('Andrea','',15000,4), P('Lila Alvarez','Ayudante',8125,4), P('Ema Rodriguez','Ayudante',6250,4), P('Alejandro Heaguer','Ayudante',8125,4), P('Sofi','Catering',18750,4)];
+    // como en la planilla: Pedro y Juan Manuel solo semanas 1 y 2, Andrea parte el jueves 7
+    [5, 11].forEach(k => personas[k].dias.slice(8).forEach(x => x.falto = true)); personas[13].dias.slice(0, 2).forEach(x => x.falto = true);
     SV = {ok:true, mes:'enero 2027', meses:['enero 2027','febrero 2027'], personas, _enero: personas}; svTotales(SV); svMes = SV.mes;
     const T = Date.UTC(2027, 0, 15, 15) - Date.now(), D0 = Date.now, RD = Date; Date.now = () => D0() + T;
     window.Date = class extends RD { constructor(...a){ if(a.length) super(...a); else super(D0() + T); } static now(){ return D0() + T; } };
