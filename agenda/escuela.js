@@ -148,6 +148,9 @@
   .es-ins{display:inline-block;background:#E3F1F1;color:#0f6e74;border-radius:999px;padding:3px 10px;font-size:1.2rem;font-weight:700;margin:6px 4px 0 0}
   .es-est{display:inline-block;border-radius:999px;padding:3px 10px;font-size:1.15rem;font-weight:700;margin:6px 4px 0 0;background:#fbeee2;color:#b5662b}
   .es-com{margin:8px 0 0;font-size:1.3rem;background:#F3F1EC;border-radius:10px;padding:8px 10px;line-height:1.4}
+  .es-imp{margin:8px 0 0;font-size:1.3rem;background:#f8e3df;color:#7a2e1f;border-radius:10px;padding:8px 10px;line-height:1.4}.es-imp b{color:#a6402c}
+  .es-impc{background:#f8e3df;border:1.5px solid #e3a99c;border-radius:14px;padding:12px 14px;margin:0 0 14px;color:#7a2e1f;font-size:1.4rem;line-height:1.45}
+  .es-impc h4{margin:0 0 6px;font-size:1.45rem;color:#a6402c}.es-impc p{margin:4px 0 0}
   .es-acc{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
   .es-box{background:#F3F1EC;border-radius:14px;padding:12px;margin-top:10px}
   .es-box p{margin:0 0 8px;font-size:1.35rem}
@@ -617,6 +620,9 @@
   }
   const contacto = r => wa(r.telefono) ? `<div class='es-ct'><a class='es-ctb wa' target='_blank' rel='noopener' href='https://wa.me/${wa(r.telefono)}' title='WhatsApp' aria-label='WhatsApp'>${ICO_S.wa}</a><a class='es-ctb' href='tel:+${wa(r.telefono)}' title='Llamar' aria-label='Llamar'>${ICO_S.tel}</a></div>` : '';
   const fichasTag = r => `<span class='es-st ${r.fichasPapel || (r.fichas || []).length >= r.personas ? 'ok' : 'pend'}'><i>${ICO_S.ficha}</i>${r.fichasPapel ? 'Fichas en papel' : 'Fichas ' + (r.fichas || []).length + '/' + r.personas}</span>`;
+  // Isidora (31-12): lo importante de la ficha (alergias, medicamentos, operaciones, embarazo, otros) a la vista del instructor
+  const impTxt = x => x.items.map(i => esc(i.t) + (i.d ? ': ' + esc(i.d) : '')).join(' · ');
+  const impLinea = r => (r.importante || []).length ? `<p class='es-imp'>⚠️ ${r.importante.map(x => `<b>${esc(x.nombre.split(' ')[0])}</b> ${impTxt(x)}`).join('<br>⚠️ ')}</p>` : '';
   const gentes = r => `${r.personas} persona${r.personas === 1 ? '' : 's'}${r.menores ? ' · ' + r.menores + ' menor' + (r.menores === 1 ? '' : 'es') + ' de 8' : ''}${r.ninos ? ' · ' + r.ninos + ' de 8 a 11' : ''}${r.nivel === 'intermedio' ? ' · Intermedio' : ''}`;
   // tarjeta de la lista: se toca y abre la clase
   function tarjeta(r, admin) {
@@ -624,7 +630,7 @@
     return `<div class='es-r es-r--${E0.c} es-rv' data-ver='${esc(r.ref)}' role='button' tabindex='0'><div class='es-r-top'><div class='es-h'>${esc(r.hora)}<small>a ${fin(r.hora, r.duracion)}</small></div>
       <div class='es-who'><b>${esc(r.nombre)}</b><small>${gentes(r)}${admin && r.medio !== 'Pack' ? ' · ' + clp(r.total) : ''}</small>
       <div class='es-tags'>${est}${fichasTag(r)}${r.instructores.map(i => `<span class='es-ins'>${esc(i)}</span>`).join('')}${(r.ayudantes || []).map(i => `<span class='es-ins'>${esc(i)} · ayudante</span>`).join('')}</div></div>
-      ${contacto(r)}<span class='es-rc'>›</span></div>${r.comentario ? `<p class='es-com'>${esc(r.comentario)}</p>` : ''}</div>`;
+      ${contacto(r)}<span class='es-rc'>›</span></div>${impLinea(r)}${r.comentario ? `<p class='es-com'>${esc(r.comentario)}</p>` : ''}</div>`;
   }
   // editores de una clase (cambiar instructor, mover, datos, cancelar)
   function editor(r) {
@@ -699,6 +705,7 @@
     const esCli = admin && (E.clientes || []).some(c => c.nombre === r.nombre);
     h += `<div class='es-hero'>${avatar(r.nombre, 'xl')}<div><b${esCli ? ` class='es-tapn' data-cliv='${esc(r.nombre)}'` : ''}>${esc(r.nombre)}${esCli ? ' <span>›</span>' : ''}</b><small>${esc(flarga(r.fecha))} · ${esc(r.hora)} a ${fin(r.hora, r.duracion)}</small></div></div>`;
     h += botonesContacto(r.telefono, admin ? r.correo : '');
+    if ((r.importante || []).length) h += `<div class='es-impc'><h4>⚠️ Importante de la ficha</h4>${r.importante.map(x => `<p><b>${esc(x.nombre)}</b>: ${impTxt(x)}</p>`).join('')}</div>`;
     h += grupo('Clase', [
       fila(ICO_S.cal, esc(flarga(r.fecha)), esc(r.hora) + ' a ' + fin(r.hora, r.duracion)),
       fila(ICO_S.gente, gentes(r), ''),
