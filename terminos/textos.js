@@ -13,7 +13,7 @@ window.STORM_TERMINOS = {
     ['7. Objetos personales.', 'Storm no responde por pérdida, robo o daño de objetos personales. Te recomendamos no traer cosas de valor.'],
     ['8. Cambios o suspensión.', 'Storm puede cambiar, suspender o reagendar la clase por marejadas, cambios del mar, mal tiempo u otro riesgo natural. Por parte del cliente, la reserva no admite cambios de día ni de hora, salvo casos excepcionales que Storm evalúa.'],
     ['9. Uso de imagen.', 'Storm puede tomar fotos o videos con fines educativos o de difusión. Si no quieres aparecer, avísanos antes.'],
-    ['10. Aceptación.', 'Al reservar o pagar la clase (marcando la casilla en línea o pagando en la escuela), declaro haber leído esta declaración, entender y aceptar los riesgos y participar bajo mi responsabilidad (consentimiento informado, Decreto Supremo Nº19, turismo aventura).']
+    ['10. Aceptación.', 'Al reservar o pagar la clase, declaro haber leído esta declaración, entender y aceptar los riesgos y participar bajo mi responsabilidad (consentimiento informado, Decreto Supremo Nº19, turismo aventura).']
   ],
   en: [
     ['1. The activity.', 'Surfing is an outdoor sport with its own risks that cannot be completely eliminated, even with professional supervision. It includes theory on the sand, technique, supervised practice in the ocean and the use of a board, leash and wetsuit.'],
@@ -25,6 +25,6 @@ window.STORM_TERMINOS = {
     ['7. Personal belongings.', 'Storm is not responsible for the loss, theft or damage of personal belongings. We recommend not bringing valuables.'],
     ['8. Changes or cancellation.', 'Storm may change, cancel or reschedule the lesson due to swells, ocean conditions, bad weather or any other natural risk. On the customer’s side, the booking cannot be changed to another day or time, except in exceptional cases evaluated by Storm.'],
     ['9. Use of images.', 'Storm may take photos or videos for educational or promotional purposes. If you do not want to appear, let us know beforehand.'],
-    ['10. Acceptance.', 'By booking or paying for the lesson (ticking the box online or paying at the school), I declare that I have read this declaration, understand and accept the risks and take part under my own responsibility (informed consent, Chilean Supreme Decree No. 19, adventure tourism).']
+    ['10. Acceptance.', 'By booking or paying for the lesson, I declare that I have read this declaration, understand and accept the risks and take part under my own responsibility (informed consent, Chilean Supreme Decree No. 19, adventure tourism).']
   ]
 };
