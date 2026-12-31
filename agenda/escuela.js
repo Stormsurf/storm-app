@@ -292,6 +292,8 @@
   .es-pkadd{border:1.5px dashed #0f6e74;background:#fff;color:#0f6e74;border-radius:12px;padding:9px 12px;font:inherit;font-weight:600;width:100%;cursor:pointer}
   .es-pkb{display:flex;gap:6px;padding:0 16px 14px 62px}.es-pkb i{flex:1;max-width:46px;height:10px;border-radius:6px;background:#0f6e74}.es-pkb i.us{background:#DCD8D0}
   .es-rpago span{width:100%;font-size:1.3rem;color:#b5662b;font-weight:600}
+  .es-decir{margin:10px 0 0;padding:11px 14px;border-radius:12px;background:#FFF6DA;color:#3B2610;font-size:1.4rem;line-height:1.45}.es-decir b{display:block;font-size:1.2rem;letter-spacing:.04em;text-transform:uppercase;color:#8a6a2a;margin-bottom:2px}
+  .es-rpago .es-decir{width:100%;margin:0 0 4px}
   .es-rpago button{border:1.5px solid #e0a03a;background:#fff;color:#7a4a1a;border-radius:999px;padding:9px 14px;font:inherit;font-size:1.4rem;font-weight:600;cursor:pointer}
   .es-hero{display:flex;align-items:center;gap:16px;margin:8px auto 4px}
   .es-hero b{display:block;font-size:2.2rem;font-weight:600;line-height:1.2}.es-hero small{display:block;font-size:1.4rem;color:#77756f;margin-top:3px}
@@ -552,6 +554,9 @@
   }
 
   const MEDIOS = [['POS', 'POS'], ['Transferencia', 'Transferencia'], ['Efectivo', 'Efectivo'], ['Factura', 'Factura'], ['Mercado Pago', 'Reserva online'], ['Por pagar', 'Aún no paga']];
+  // Términos al pagar en la escuela (Isidora 31-12): sin casilla; la recepción se lo dice al cliente y el comprobante trae el link.
+  const EN_ESCUELA = ['POS', 'Efectivo', 'Transferencia', 'Factura'];
+  const DECIR = `<div class='es-decir'><b>Al cobrar, dile</b>«Al pagar estás aceptando los términos y condiciones de la escuela. Te llegan en el comprobante.»</div>`;
   const medioTxt = m => m === 'Mercado Pago' ? 'Reserva online' : m === 'Flow' ? 'Reserva online (Flow)' : /^Webpay/.test(m) ? 'Reserva online (' + m + ')' : m;
   // tabla de precios (igual que el servidor): máximo 4 personas y 2 menores de 8 por instructor (Armada); de 5 a 8 adultos, precio por persona
   // n0: instructores elegidos a mano. Si son más que los de la tabla, la clase se divide en más grupos y cada uno se cobra como una clase de su tamaño
@@ -729,7 +734,7 @@
       }
       const bu = bonoUsado(r);
       if (bu) pago = (r.medio === 'Bono' ? '' : pago) + fila('$', 'Bono a favor usado', '−' + clp(bu.monto) + (r.medio === 'Bono' ? ' · la clase quedó pagada con su bono' : ' descontados del precio de la clase'), { ic: 'ok' });
-      if (viva && (r.medio === 'Por pagar' || r.estado === 'pendiente')) pago += `<div class='es-rpago'><span>¿Ya pagó? Toca cómo:</span>${MEDIOS.filter(m => !['Por pagar', 'Mercado Pago'].includes(m[0])).map(([v, t]) => `<button data-pago='${esc(r.ref)}' data-m='${v}'>${t}</button>`).join('')}</div>`;
+      if (viva && (r.medio === 'Por pagar' || r.estado === 'pendiente')) pago += `<div class='es-rpago'>${DECIR}<span>¿Ya pagó? Toca cómo:</span>${MEDIOS.filter(m => !['Por pagar', 'Mercado Pago'].includes(m[0])).map(([v, t]) => `<button data-pago='${esc(r.ref)}' data-m='${v}'>${t}</button>`).join('')}</div>`;
       h += grupo('Pago', [pago, viva ? cobroFila(r.nombre, r.telefono) : '',
         r.linkPago && wa(r.telefono) ? fila(ICO_S.wa, 'Mandar link de pago por WhatsApp', '', { tag: 'a', at: `target='_blank' rel='noopener' href='https://wa.me/${wa(r.telefono)}?text=${encodeURIComponent(ml)}'`, ic: 'ok' }) : '',
         r.linkPago ? fila(ICO_S.link, 'Copiar link de pago', '', { tag: 'button', at: `data-lf='${esc(ml)}'` }) : '']);
@@ -770,7 +775,7 @@
     h += `<p class='es-gt'>Toca las que se cobran</p><div class='es-grp'>` + l.map(r => `<label class='es-row es-cbr'><input type='checkbox' data-cbk='${esc(r.ref)}' data-m='${debeDe(r)}'${!L || L.refs.includes(r.ref) ? ' checked' : ''}><span class='es-rx'><b>${esc(fcorta(r.fecha))} · ${esc(r.hora)}</b><small>${esc(gentes(r))}${faltaCobrar(r) && r.medio !== 'Por pagar' ? ' · diferencia' : ''}</small></span><em>${clp(debeDe(r))}</em></label>`).join('') + `</div>`;
     return h + `</div><div class='es-pgf' data-cbf><div class='es-cbt'><small data-cbn></small><b data-cbtot></b></div><p class='es-err vivo'></p>
       <button class='es-big' data-cbl>Link de pago</button>
-      <p class='es-cbq'>¿Ya pagó todo junto? Toca cómo:</p><div class='es-cbp'>${MEDIOS.filter(m => !['Por pagar', 'Mercado Pago'].includes(m[0])).map(([x, t]) => `<button data-cbm='${x}'>${t}</button>`).join('')}</div></div></div>`;
+      ${DECIR}<p class='es-cbq'>¿Ya pagó todo junto? Toca cómo:</p><div class='es-cbp'>${MEDIOS.filter(m => !['Por pagar', 'Mercado Pago'].includes(m[0])).map(([x, t]) => `<button data-cbm='${x}'>${t}</button>`).join('')}</div></div></div>`;
   }
   const clasesDe = c => { const t = wa(c.telefono), n = String(c.nombre || '').trim().toLowerCase(); return E.reservas.filter(r => r.nombre.trim().toLowerCase() === n || (t && wa(r.telefono) === t)).sort((a, b) => (b.fecha + b.hora).localeCompare(a.fecha + a.hora)); };
   function clientesVista() {
@@ -931,7 +936,7 @@
         <div class='es-2' data-pkh><label><span class='es-lb' data-pkl>Total a cobrar</span><input class='es-in' name='total' inputmode='numeric' value='${(cotiza(2, 0).precio || '')}' data-auto='1'></label>
           <label><span class='es-lb'>N° instructores</span><input class='es-in' type='number' name='nInstructores' min='1' value='${cotiza(2, 0).ins}' inputmode='numeric' data-auto='1'></label></div>
         <p class='es-edp es-dif' data-insdif hidden></p><p class='es-dif' data-bnn hidden></p>
-        <label data-pkm><span class='es-lb'>¿Cómo paga?</span><select class='es-in' name='medio'>${MEDIOS.filter(m => m[0] !== 'Mercado Pago').map(([v, t]) => `<option value='${v}'${v === 'Por pagar' ? ' selected' : ''}>${v === 'Por pagar' ? 'Aún no paga' : 'Ya pagó con ' + t}</option>`).join('')}<option value='Link de pago' data-link>Aún no paga: mandarle link de pago</option></select></label>
+        <label data-pkm><span class='es-lb'>¿Cómo paga?</span><select class='es-in' name='medio'>${MEDIOS.filter(m => m[0] !== 'Mercado Pago').map(([v, t]) => `<option value='${v}'${v === 'Por pagar' ? ' selected' : ''}>${v === 'Por pagar' ? 'Aún no paga' : 'Ya pagó con ' + t}</option>`).join('')}<option value='Link de pago' data-link>Aún no paga: mandarle link de pago</option></select></label><div data-decir hidden>${DECIR}</div>
         <label class='es-chk' data-pka><input type='checkbox' name='avisar'>Si ya pagó, mandarle el comprobante por correo</label></div>
       <label><span class='es-lb'>Nota interna</span><textarea class='es-in' name='comentario' rows='2' placeholder='Solo la ve el equipo'></textarea></label>
       <p class='es-nota' style='margin-top:14px'>El total y los instructores salen de la tabla de precios; puedes cambiarlos. Se pueden anotar clases que ya pasaron.</p>
@@ -1505,6 +1510,9 @@
         const tx = mc.querySelector('[data-tope]'); if (tx) tx.textContent = '· ' + topeTxt(p, m) + '. Si no eliges, la app elige entre los libres';
         const dz = mc.querySelector('[data-insdif]'), dh = pk ? '' : difIns(p, m, ni); if (dz) { dz.hidden = !dh; dz.innerHTML = dh; } };
       mc._re = re; re();
+      // Pagó en la escuela: sale la frase para decirle y queda marcado mandarle el comprobante (trae el link a los términos)
+      const md = mc.querySelector('[name=medio]'), dz2 = mc.querySelector('[data-decir]'), av = mc.querySelector('[name=avisar]');
+      if (md && dz2) md.addEventListener('change', () => { const en = EN_ESCUELA.includes(md.value); dz2.hidden = !en; if (av) av.checked = en && !!(mc.querySelector('[name=correo]') || {}).value; });
       mc.querySelectorAll('[name=personas],[name=menores]').forEach(i => i.addEventListener('input', re));
       mc.querySelectorAll('[name=total],[name=nInstructores]').forEach(i => i.addEventListener('input', () => { delete i.dataset.auto; }));
       mc.querySelector('[name=nInstructores]').addEventListener('change', re);

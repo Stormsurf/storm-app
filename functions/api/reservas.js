@@ -16,6 +16,7 @@
 import { reintentarBoletas, boletasMes, foliosExentos } from './pagar.js';
 import { responder, NO_ESTA } from '../lib/dudas.js';
 import { conSello } from '../lib/sello.js';
+import { anotarTerminos, LINK_TERMINOS } from '../lib/terminos.js';
 
 const TZ = 'America/Santiago';
 const MP_API = 'https://api.mercadopago.com';
@@ -608,6 +609,7 @@ async function reservar(env, d, ctx, varias) {
     catch (x) { if (!/UNIQUE|constraint/i.test(String(x.message))) throw x; }
   }
   if (!elegido) throw err('Ese horario se acaba de ocupar. Elige otro.');
+  await anotarTerminos(db, elegido.ref, 'Reserva web (casilla)');
   if (varias && (comprar || conPack) && !varias.instructor) varias.instructor = elegido.instructores[0]; // las otras clases del pack, con el mismo
   if (varias) return elegido; // varias clases: los avisos y el pago los arma reservarVarias
   if (conPack) {
@@ -988,6 +990,7 @@ function correoReservada(r, a, ins) {
     '<tr>' + (r.packInfo ? dato('Pack', 'Clase ' + r.packInfo.n + ' de ' + r.packInfo.clases) : dato('Total pagado', clp(r.total))) + '</tr>' +
     '<tr>' + dato('Reserva', esc(r.ref)) + '</tr></table></td></tr>' +
     ficha + (r.packInfo ? seccion('🏄 Tu pack de ' + r.packInfo.clases + ' clases', '<p style="margin:0;font-size:15px;line-height:1.5">' + (r.packInfo.quedan ? 'Te ' + (r.packInfo.quedan === 1 ? 'queda 1 clase' : 'quedan ' + r.packInfo.quedan + ' clases') + ', para usar hasta el <b>' + esc(fechaLarga(r.packInfo.vence)) + '</b>. Agenda las próximas cuando quieras con este link (guárdalo):' : 'Esta es la última clase de tu pack.') + '</p>' + (r.packInfo.quedan ? boton(r.packInfo.link, 'Agendar mi próxima clase', '#0f6e74', '#ffffff') : '')) : '') +
+    seccion('📄 Términos y condiciones', '<p style="margin:0;font-size:15px;line-height:1.5">Al pagar aceptaste los términos y condiciones de la escuela y la Declaración de Conocimiento y Aceptación de Riesgos. <a href="' + LINK_TERMINOS + '" style="color:#2d6e94;font-weight:700">Leer los términos</a></p>') +
     seccion('📍 Cómo llegar', '<p style="margin:0;font-size:15px;line-height:1.5">Nos encontramos en Storm, en ' + esc(a.lugar) + '.</p>' + boton(MAPA, 'Ver ubicación en el mapa', '#2C2C2B', '#ffffff')) +
     seccion('🎒 Qué traer', '<p style="margin:0;font-size:15px;line-height:1.9">' + TRAER.map(t => '✅ ' + esc(t)).join('<br>') + '</p>') +
     seccion('💙 Nosotros ponemos', '<p style="margin:0;font-size:15px;line-height:1.9">🏄 Tabla de surf y leash<br>🌊 Traje de agua (wetsuit)<br>🤙 Instructor certificado</p>') +
@@ -1015,6 +1018,7 @@ function correoReservadaEN(r, a) {
     '<tr>' + (r.packInfo ? dato('Pack', 'Lesson ' + r.packInfo.n + ' of ' + r.packInfo.clases) : dato('Total paid', clp(r.total) + ' CLP')) + '</tr>' +
     '<tr>' + dato('Booking', esc(r.ref)) + '</tr></table></td></tr>' +
     ficha + (r.packInfo ? seccion('🏄 Your pack of ' + r.packInfo.clases + ' lessons', '<p style="margin:0;font-size:15px;line-height:1.5">' + (r.packInfo.quedan ? 'You have ' + r.packInfo.quedan + ' lesson' + (r.packInfo.quedan === 1 ? '' : 's') + ' left, to use by <b>' + esc(dateLong(r.packInfo.vence)) + '</b>. Book the next ones whenever you want with this link (save it):' : 'This is the last lesson of your pack.') + '</p>' + (r.packInfo.quedan ? boton(r.packInfo.link + '&l=en', 'Book my next lesson', '#0f6e74', '#ffffff') : '')) : '') +
+    seccion('📄 Terms and conditions', '<p style="margin:0;font-size:15px;line-height:1.5">By paying, you accepted the school’s terms and conditions and the Risk Awareness and Acceptance Declaration. <a href="' + LINK_TERMINOS + '?l=en" style="color:#2d6e94;font-weight:700">Read the terms</a></p>') +
     seccion('📍 How to get there', '<p style="margin:0;font-size:15px;line-height:1.5">We meet at Storm, ' + esc(a.lugar) + '.</p>' + boton(MAPA, 'See location on the map', '#2C2C2B', '#ffffff')) +
     seccion('🎒 What to bring', '<p style="margin:0;font-size:15px;line-height:1.9">' + BRING.map(t => '✅ ' + esc(t)).join('<br>') + '</p>') +
     seccion('💙 We provide', '<p style="margin:0;font-size:15px;line-height:1.9">🏄 Surfboard and leash<br>🌊 Wetsuit<br>🤙 Certified instructor</p>') +
@@ -1031,8 +1035,8 @@ async function avisarReserva(env, r, a, soloCliente) {
   try { await autoFichas(env, r); if (!r.fichas_papel && (await fichasDe(env.DB, r.ref)).length >= r.personas) r = Object.assign({}, r, { fichasListas: true }); } catch (_) {}
   const html = enIngles(r) ? correoReservadaEN(r, a) : correoReservada(r, a, ins);
   const p = [enIngles(r) ? enviarCorreo(env, { to: r.correo, subject: 'Your surf lesson is booked! · ' + dateLong(r.fecha) + ', ' + r.hora, html,
-    body: 'Lesson booked!\n\n' + dateLong(r.fecha) + ', ' + r.hora + '\n' + r.personas + ' people · ' + a.lugar + (r.packInfo ? '\nPack: lesson ' + r.packInfo.n + ' of ' + r.packInfo.clases + (r.packInfo.quedan ? '. Book the next ones here: ' + r.packInfo.link + '&l=en' : '') : '\nTotal paid: ' + clp(r.total) + ' CLP') + (r.fichasListas ? '' : '\n\nBefore the lesson, fill in the form for each participant: ' + linkFicha(r)) + '\n\n📍 Location: ' + MAPA + '\n\n🏄 What to bring:\n' + BRING.map(t => '✅ ' + t).join('\n') + '\n\nWe provide all the equipment you need 💙\nBooking ' + r.ref }) : enviarCorreo(env, { to: r.correo, subject: '¡Tu clase de surf está reservada! · ' + cuando, html,
-    body: '¡Clase reservada!\n\n' + cuando + '\n' + r.personas + ' persona(s) · ' + a.lugar + (r.packInfo ? '\nPack: clase ' + r.packInfo.n + ' de ' + r.packInfo.clases + (r.packInfo.quedan ? '. Agenda las próximas aquí: ' + r.packInfo.link : '') : '\nTotal pagado: ' + clp(r.total)) + (r.fichasListas ? '' : '\n\nAntes de la clase, llena la ficha de cada participante: ' + linkFicha(r)) + '\n\n📍 Nuestra ubicación: ' + MAPA + '\n\n🏄 ¿Qué debes traer?\n' + TRAER.map(t => '✅ ' + t).join('\n') + '\n\nNosotros te entregamos todo el equipamiento necesario 💙\nReferencia ' + r.ref })];
+    body: 'Lesson booked!\n\n' + dateLong(r.fecha) + ', ' + r.hora + '\n' + r.personas + ' people · ' + a.lugar + (r.packInfo ? '\nPack: lesson ' + r.packInfo.n + ' of ' + r.packInfo.clases + (r.packInfo.quedan ? '. Book the next ones here: ' + r.packInfo.link + '&l=en' : '') : '\nTotal paid: ' + clp(r.total) + ' CLP') + (r.fichasListas ? '' : '\n\nBefore the lesson, fill in the form for each participant: ' + linkFicha(r)) + '\n\nBy paying, you accepted the school’s terms and conditions: ' + LINK_TERMINOS + '?l=en\n\n📍 Location: ' + MAPA + '\n\n🏄 What to bring:\n' + BRING.map(t => '✅ ' + t).join('\n') + '\n\nWe provide all the equipment you need 💙\nBooking ' + r.ref }) : enviarCorreo(env, { to: r.correo, subject: '¡Tu clase de surf está reservada! · ' + cuando, html,
+    body: '¡Clase reservada!\n\n' + cuando + '\n' + r.personas + ' persona(s) · ' + a.lugar + (r.packInfo ? '\nPack: clase ' + r.packInfo.n + ' de ' + r.packInfo.clases + (r.packInfo.quedan ? '. Agenda las próximas aquí: ' + r.packInfo.link : '') : '\nTotal pagado: ' + clp(r.total)) + (r.fichasListas ? '' : '\n\nAntes de la clase, llena la ficha de cada participante: ' + linkFicha(r)) + '\n\nAl pagar aceptaste los términos y condiciones de la escuela: ' + LINK_TERMINOS + '\n\n📍 Nuestra ubicación: ' + MAPA + '\n\n🏄 ¿Qué debes traer?\n' + TRAER.map(t => '✅ ' + t).join('\n') + '\n\nNosotros te entregamos todo el equipamiento necesario 💙\nReferencia ' + r.ref })];
   if (!soloCliente) p.push(encolarAviso(env.DB, r)); // el correo al instructor sale 10 min después, junto con el push (avisarInstructores)
   await Promise.all(p);
 }
@@ -2216,6 +2220,16 @@ async function linkAccion(env, q, d, ctx) {
 }
 /** Cobrar varias clases del mismo cliente de una vez (Isidora 27-11): POS, transferencia, efectivo o factura. Quedan todas pagadas
  *  igual que al tocar "¿Ya pagó?" en cada clase, y los links de pago que las tenían esperando se anulan (así no se cobran dos veces). */
+/** Formas de pago en la escuela (sin link): ahí no hay casilla, la recepción le dice al cliente que al pagar acepta los términos. */
+const EN_ESCUELA = ['POS', 'Efectivo', 'Transferencia', 'Factura'];
+/** Clase pagada en la escuela: anota que aceptó los términos al pagar y le manda el comprobante (con el link a los términos) si tiene correo. */
+async function pagoEnEscuela(env, q, ref, medio, ctx, sinCorreo) {
+  const db = env.DB;
+  await anotarTerminos(db, ref, 'En la escuela (' + medio + '): se le dijo al pagar', q && q.email);
+  if (sinCorreo) return;
+  const r = await db.prepare('SELECT * FROM reservas WHERE ref = ?').bind(ref).first();
+  if (r && r.correo && r.estado === 'pagada' && !r.pack) tarea(ctx, avisarReserva(env, r, await ajustes(db), true));
+}
 async function cobrarClases(env, q, d, ctx) {
   const db = env.DB, medio = String(d.medio || '');
   if (!['POS', 'Transferencia', 'Efectivo', 'Factura'].includes(medio)) throw err('¿Cómo pagó?');
@@ -2225,8 +2239,10 @@ async function cobrarClases(env, q, d, ctx) {
   const ids = new Set(ops.map(o => o.id));
   const viejos = (await db.prepare("SELECT * FROM links WHERE estado = 'pendiente'").all()).results.filter(L => partesDe(L).some(p => p.id && ids.has(p.id)));
   if (viejos.length) await db.batch(viejos.map(L => db.prepare("UPDATE links SET estado = 'anulada' WHERE ref = ? AND estado = 'pendiente'").bind(L.ref)));
+  const antes = new Set(); for (const id of ids) { const r = await db.prepare('SELECT estado, medio FROM reservas WHERE ref = ?').bind(id).first(); if (r && (r.estado === 'pendiente' || r.medio === 'Por pagar')) antes.add(id); } // las que no estaban pagadas (no una diferencia)
   await anotarPartes(env, ops.map(o => ({ tipo: 'clase', id: o.id, monto: o.monto })), medio, await quienNombre(env, q.email), ctx, false);
   await anotar(db, q, 'cobrar clases ' + [...ids].join(' ') + ' ' + medio);
+  for (const id of ids) await pagoEnEscuela(env, q, id, medio, ctx, !antes.has(id));
   return panel(env, q);
 }
 /** Revisa si el link se pagó (Webpay, Flow o Mercado Pago) y, si se pagó, anota cada parte. */
@@ -2778,7 +2794,7 @@ function saldosNuevos(r, total) {
   return saldos;
 }
 /** Editar los datos de una clase ya anotada: cliente, personas, total, medio, pago instructor y duración (día/hora/instructor van por "editar"). */
-async function datos(env, q, d) {
+async function datos(env, q, d, ctx) {
   const db = env.DB, a = await ajustes(db);
   const r = await db.prepare('SELECT * FROM reservas WHERE ref = ?').bind(String(d.ref || '')).first();
   if (!r) throw err('No encontramos la reserva.');
@@ -2829,6 +2845,8 @@ async function datos(env, q, d) {
     await linkTabla(db); for (const L of (await db.prepare("SELECT * FROM links WHERE estado = 'pendiente'").all()).results) if (partesDe(L).some(y => y.tipo === 'clase' && y.id === r.ref)) await db.prepare("UPDATE links SET estado = 'anulada' WHERE ref = ?").bind(L.ref).run();
   }
   await anotar(db, q, 'datos ' + r.ref);
+  // Pagó en la escuela (Isidora 31-12): la recepción le dijo que al pagar acepta los términos; queda anotado y le llega el comprobante con el link.
+  if (!r.pack && EN_ESCUELA.includes(medio) && (pagaAhora || (r.estado === 'pagada' && r.medio === 'Por pagar'))) await pagoEnEscuela(env, q, r.ref, medio, ctx);
   return panel(env, q);
 }
 /** Sumar o quitar un ayudante en una clase ya reservada (Isidora 6-12): se le pagan $10.000 por la clase (un administrador puede escribir otro monto).
@@ -2994,6 +3012,7 @@ async function manual(env, q, d, ctx) {
     out.nuevoLink = { ref: r.ref, url: linkStorm(o.url), nombre: r.nombre, telefono: r.telefono, fecha, hora, personas, total, instructores: ins.length };
     return out;
   }
+  if (!pack && EN_ESCUELA.includes(medio)) await pagoEnEscuela(env, q, r.ref, medio, ctx, true); // el comprobante sale abajo si marcaron "mandarle el comprobante"
   if (d.avisar && r.correo) tarea(ctx, avisarReserva(env, Object.assign({}, r, { instructores: JSON.stringify(ins) }), a));
   tarea(ctx, pushNueva(env, Object.assign({}, r, { instructores: JSON.stringify(ins) }), a, false));
   const out = await panel(env, q);
@@ -3647,7 +3666,7 @@ async function atender(context) {
     if (acc === 'cancelar') return json(await cancelar(env, q, d, context));
     if (acc === 'bono') return json(await bonoAccion(env, q, d));
     if (acc === 'ayudante') return json(await ayudante(env, q, d, context));
-    if (acc === 'datos') return json(await datos(env, q, d));
+    if (acc === 'datos') return json(await datos(env, q, d, context));
     if (acc === 'saldo') return json(await cobrarSaldo(env, q, d));
     if (acc === 'cobrar-clases') return json(await cobrarClases(env, q, d, context));
     if (acc === 'manual') return json(await manual(env, q, d, context));

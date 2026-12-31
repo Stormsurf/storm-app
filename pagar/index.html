@@ -47,6 +47,10 @@
 .pg-cp{font:inherit;font-size:1.3rem;font-weight:600;border:1.5px solid var(--line);background:#fff;border-radius:999px;padding:6px 12px;color:var(--ac);cursor:pointer;flex:none}
 .pg-up{display:block;width:100%;box-sizing:border-box;margin-top:12px;font:inherit;font-size:1.65rem;font-weight:600;padding:16px;border:0;border-radius:14px;background:var(--ac);color:#fff;cursor:pointer;text-align:center;text-decoration:none}
 .pg-up:disabled{opacity:.55}
+.pg-ter{display:flex;gap:12px;align-items:flex-start;margin-top:18px;padding:14px 16px;background:#fff;border:1.5px solid var(--line);border-radius:16px;font-size:1.45rem;line-height:1.45;cursor:pointer}
+.pg-ter input{flex:none;width:22px;height:22px;margin:1px 0 0;accent-color:var(--ac)}
+.pg-ter a{color:var(--ac);font-weight:600}
+.pg-ter.falta{border-color:#C2573F;background:#FBEFEC}
 </style>
 </head>
 <body>
@@ -58,7 +62,8 @@
   const pg = document.getElementById('pg');
   const id = new URLSearchParams(location.search).get('o') || '';
   const FIRMA = (q => q.get('t') && q.get('f') ? { t: q.get('t'), f: q.get('f') } : {})(new URLSearchParams(location.search)); // Verano: monto firmado
-  const conFirma = o => Object.assign(o, FIRMA);
+  let ACEPTA = false; // términos de la clase (Isidora 31-12): casilla obligatoria en el link de pago de una clase
+  const conFirma = o => Object.assign(o, FIRMA, ACEPTA ? { acepta: 1 } : {});
   const clp = n => '$' + Math.round(Number(n) || 0).toLocaleString('es-CL');
   const esc = t => String(t == null ? '' : t).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
   let D = null, brick = null, pagando = false;
@@ -70,8 +75,14 @@
   const ayuda = `<p class="pg-note">${EN ? 'Secure payment with Webpay (Transbank).' : 'Pago seguro con Webpay (Transbank).'}</p>`;
 
   const error = t => { const e = document.getElementById('err'); if(e){ e.hidden = !t; e.textContent = t || ''; } };
+  const terminosH = () => D.terminos ? `<label class="pg-ter" id="ter"><input type="checkbox" id="ter-ok"${ACEPTA ? ' checked' : ''}><span>${EN ? 'I accept the school’s <a href="' + esc(D.terminosLink) + '?l=en" target="_blank" rel="noopener">terms and conditions</a> and the Risk Awareness and Acceptance Declaration.' : 'Acepto los <a href="' + esc(D.terminosLink) + '" target="_blank" rel="noopener">términos y condiciones</a> de la escuela y la Declaración de Conocimiento y Aceptación de Riesgos.'}</span></label>` : '';
+  const bindTerminos = () => { const c = document.getElementById('ter-ok'); if(c) c.onchange = () => { ACEPTA = c.checked; document.getElementById('ter').classList.toggle('falta', false); if(ACEPTA) error(''); }; };
+  // true si falta marcar la casilla (y lo avisa)
+  const faltaAcepta = () => { if(!D.terminos || ACEPTA) return false; const t = document.getElementById('ter'); if(t){ t.classList.add('falta'); t.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+    error(EN ? 'To pay, please accept the terms and conditions.' : 'Para pagar, acepta los términos y condiciones.'); return true; };
 
   async function tarjeta(){
+    if(faltaAcepta()) return;
     document.getElementById('op-tarjeta').classList.add('on');
     const box = document.getElementById('brick');
     if(brick) return;
@@ -89,7 +100,7 @@
           pagando = true; error('');
           try{
             const r = await fetch('/api/pagar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
-              o: id, token: f.token, payment_method_id: f.payment_method_id, issuer_id: f.issuer_id,
+              o: id, acepta: ACEPTA ? 1 : 0, token: f.token, payment_method_id: f.payment_method_id, issuer_id: f.issuer_id,
               payment_type: (extra && extra.paymentTypeId) || f.payment_type_id || '', email: f.payer && f.payer.email, identification: f.payer && f.payer.identification
             }) }).then(x => x.json());
             if(r.ok){
@@ -129,6 +140,7 @@
     // Con Webpay (Transbank): todo lo online se paga solo con Webpay (Isidora 24-11: un solo código de comercio, ventas exentas). Sin cuenta Mercado Pago.
     if(D.webpay){
       pg.innerHTML = (D.carro ? carroH() : `<div class="pg-hero"><small>${esc(D.titulo)}</small><h1>${clp(D.monto)}</h1></div>`) + `
+        ${terminosH()}
         <h2 class="pg-h2">${EN ? 'How would you like to pay?' : '¿Cómo quieres pagar?'}</h2>
         <button class="pg-opt" id="op-wp" type="button"><i>💳</i><span><b>${EN ? 'Card' : 'Tarjeta'}</b><small>${EN ? 'Credit, debit or prepaid, Chilean or foreign (Webpay)' : 'Crédito, débito o prepago, chilena o extranjera (Webpay)'}</small></span></button>
         ${D.transferencia ? `<button class="pg-opt" id="op-tr" type="button"><i>🏦</i><span><b>${EN ? 'Bank transfer' : 'Transferencia'}</b><small>${EN ? 'Transfer and upload the receipt' : 'Transfiere y sube el comprobante'}</small></span></button>` : ''}
@@ -136,15 +148,16 @@
         <p class="pg-note">${EN ? 'Payments are processed securely by Transbank (Webpay).' : 'Pago seguro con Webpay (Transbank).'}</p>${volverApp()}`;
       const b = document.getElementById('op-wp');
       b.onclick = async () => {
-        if(b.disabled) return; b.disabled = true; b.classList.add('on'); error('');
+        if(b.disabled || faltaAcepta()) return; b.disabled = true; b.classList.add('on'); error('');
         b.querySelector('small').textContent = EN ? 'Taking you to Webpay…' : 'Te llevamos a Webpay…';
         if(!(await irExterno(''))){ b.disabled = false; b.classList.remove('on'); b.querySelector('small').textContent = EN ? 'Credit, debit or prepaid, Chilean or foreign (Webpay)' : 'Crédito, débito o prepago, chilena o extranjera (Webpay)'; }
       };
-      if(D.transferencia) document.getElementById('op-tr').onclick = () => { transferencia(); scrollTo(0, 0); };
-      avisosVuelta();
+      if(D.transferencia) document.getElementById('op-tr').onclick = () => { if(faltaAcepta()) return; transferencia(); scrollTo(0, 0); };
+      bindTerminos(); avisosVuelta();
       return;
     }
     pg.innerHTML = (D.carro ? carroH() : `<div class="pg-hero"><small>${esc(D.titulo)}</small><h1>${clp(D.monto)}</h1></div>`) + `
+      ${terminosH()}
       <h2 class="pg-h2">${EN ? 'How would you like to pay?' : '¿Cómo quieres pagar?'}</h2>
       <button class="pg-opt" id="op-tarjeta" type="button"><i>💳</i><span><b>${EN ? 'Card' : 'Tarjeta'}</b><small>${EN ? 'Credit, debit or prepaid, no Mercado Pago account needed' : 'Crédito, débito o prepago, sin cuenta Mercado Pago'}</small></span></button>
       <div id="brick"></div>
@@ -154,7 +167,7 @@
       ${ayuda}`;
     document.getElementById('op-tarjeta').onclick = tarjeta;
     if(D.flow) document.getElementById('op-flow').onclick = conFlow;
-    avisosVuelta();
+    bindTerminos(); avisosVuelta();
   }
 
   function transferencia(){
@@ -166,6 +179,7 @@
       <h2 class="pg-h2">${EN ? 'Pay by bank transfer' : 'Paga por transferencia'}</h2>
       <div class="pg-bk">${fila(EN ? 'Name' : 'Nombre', B.titular)}${fila('RUT', B.rut, 1)}${fila(EN ? 'Bank' : 'Banco', B.banco)}${fila(EN ? 'Account' : 'Cuenta', B.tipo)}${fila(EN ? 'Number' : 'Número', B.numero, 1)}${fila(EN ? 'Email' : 'Correo', B.correo)}${fila(EN ? 'Amount' : 'Monto', clp(D.monto))}</div>
       <p class="pg-note" style="margin-top:14px">${EN ? 'After transferring, upload a screenshot or PDF of the receipt. Your payment is registered when it is uploaded.' : 'Después de transferir, sube la captura o el PDF del comprobante. Tu pago queda anotado al subirlo.'}</p>
+      ${terminosH()}
       <input type="file" id="cmp" accept="image/*,application/pdf" hidden>
       <button class="pg-up" id="up" type="button">${EN ? 'Upload receipt' : 'Subir comprobante'}</button>
       <div class="pg-err" id="err" hidden></div>
@@ -174,7 +188,8 @@
     const wp2 = document.getElementById('op-wp2'); if(wp2) wp2.onclick = () => { pintar(); scrollTo(0, 0); };
     pg.querySelectorAll('[data-cp]').forEach(b => b.onclick = async () => { try{ await navigator.clipboard.writeText(b.dataset.cp.replace(/\./g, '')); b.textContent = EN ? 'Copied' : 'Copiado'; }catch(_){} });
     const up = document.getElementById('up'), inp = document.getElementById('cmp');
-    up.onclick = () => inp.click();
+    bindTerminos();
+    up.onclick = () => { if(!faltaAcepta()) inp.click(); };
     inp.onchange = async () => {
       const f = inp.files && inp.files[0]; if(!f) return;
       up.disabled = true; up.textContent = EN ? 'Uploading…' : 'Subiendo…'; error('');
@@ -216,6 +231,7 @@
 
   // Tarjeta extranjera: se paga en Flow (Webpay), que no pide RUT
   function conFlow(){
+    if(faltaAcepta()) return;
     document.getElementById('op-flow').classList.add('on');
     const box = document.getElementById('flowbox');
     if(box.innerHTML) return;
@@ -234,6 +250,7 @@
 
   // Crea el cobro en Webpay o Flow y lleva a la persona a pagar. Devuelve false si no se pudo.
   async function irExterno(email){
+    if(D.demo){ error(EN ? 'Preview: here Webpay would open.' : 'Vista previa: aquí se abriría Webpay (no se cobra nada).'); return false; }
     try{
       const r = await fetch('/api/pagar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(conFirma({ o: id, flow: 1, email })) }).then(x => x.json());
       if(r.ok && r.url && r.token_ws){ const f = document.createElement('form'); f.method = 'POST'; f.action = r.url; f.innerHTML = '<input type="hidden" name="token_ws">'; f.firstChild.value = r.token_ws; document.body.appendChild(f); f.submit(); return true; }
@@ -276,6 +293,12 @@
   if(LISTO === 'proceso'){ pg.innerHTML = `<div class="pg-hero"><small>Storm</small><h1>${EN ? 'Payment in process' : 'Pago en proceso'}</h1><p>${EN ? 'We will let you know when it is confirmed.' : 'Te avisamos cuando se confirme.'}</p></div>`; return; }
   if(LISTO === 'error'){ pg.innerHTML = `<div class="pg-hero"><small>Storm</small><h1>${EN ? 'Payment not completed' : 'El pago no se completó'}</h1><p>${EN ? 'Open the link you received again to try once more.' : 'Abre de nuevo el link que te mandamos para intentarlo otra vez.'}</p></div>`; return; }
   if(LISTO){ pg.innerHTML = `<div class="pg-ok"><b>¡Pago de prueba listo!</b><br>Llegó a Mercado Pago. Puedes devolverlo desde tu cuenta.</div>`; return; }
+  // Vista previa (solo en *.storm-app.pages.dev): ?demo=1 muestra un link de pago de clase de ejemplo, sin cobrar nada
+  if(Q.get('demo') && location.hostname !== 'app.stormsurf.cl'){
+    D = { ok: true, demo: true, estado: 'created', webpay: true, monto: 60000, titulo: 'Clase de surf', terminos: true, terminosLink: '/terminos/',
+      carro: { nombre: 'Camila', items: [{ t: 'Clase de surf · sábado 9 de enero, 11:00 · 2 personas', m: 60000 }] } };
+    pintar(); return;
+  }
   fetch('/api/pagar?o=' + encodeURIComponent(id) + (FIRMA.t ? '&t=' + encodeURIComponent(FIRMA.t) + '&f=' + encodeURIComponent(FIRMA.f) : '')).then(r => r.json()).then(r => {
     if(!r.ok){ pg.innerHTML = `<div class="pg-err">${esc(r.error)}</div>${ayuda}`; return; }
     D = r; pintar();
