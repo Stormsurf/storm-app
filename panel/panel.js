@@ -654,8 +654,8 @@
   const sueldosSwBind = pane => pane.querySelectorAll('[data-ssw]').forEach(b => b.onclick = () => { if(b.classList.contains('on')) return;
     try{ sessionStorage.setItem(KEY + '-sueldos', b.dataset.ssw); }catch(_){} fSub = b.dataset.ssw; mostrarFsub(); });
   // Categorías del Verano en orden; el cargo de la planilla Equipo Verano dice a cuál va. Sin cargo = arriba sin título.
-  const SV_CAT = [['Administradora', /admin/i], ['', /^\s*$/], ['Kids', /kid/i], ['Iniciante', /inicia/i], ['Progress', /progres/i], ['Intermedio', /intermed/i], ['Avanzado', /avanzad/i],
-    ['Federados', /federad/i], ['Ayudantes', /ayudant/i], ['Recepción', /recep/i], ['Catering', /catering|cocin|comida/i]];
+  const SV_CAT = [['', /^\s*$/], ['Kids', /kid/i], ['Iniciante', /inicia/i], ['Progress', /progres/i], ['Intermedio', /intermed/i], ['Avanzado', /avanzad/i],
+    ['Federados', /federad/i], ['Ayudantes', /ayudant/i], ['Recepción', /recep/i], ['Catering', /catering|cocin|comida/i], ['Administradora', /admin/i]];
   const svCat = c => { const i = SV_CAT.findIndex(([, re]) => re.test(String(c || ''))); return i < 0 ? SV_CAT.length : i; };
   // Bajo el nombre solo lo que el título no dice ("Recepción fin de semana" sí, "Kids" no)
   const svSub = (c, t) => { const a = String(c).trim().toLowerCase(), b = String(t).toLowerCase(); return a === b || b.startsWith(a) || a === b.replace(/s$/, '') ? '' : c; };
