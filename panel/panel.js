@@ -653,6 +653,12 @@
   const sueldosSw = on => `<div class='pn-fsw pn-ssw'><button data-ssw='gastos' class='${on==='gastos'?'on':''}'>Academia Anual</button><button data-ssw='sueldosv' class='${on==='sueldosv'?'on':''}'>Academia de Verano</button></div>`;
   const sueldosSwBind = pane => pane.querySelectorAll('[data-ssw]').forEach(b => b.onclick = () => { if(b.classList.contains('on')) return;
     try{ sessionStorage.setItem(KEY + '-sueldos', b.dataset.ssw); }catch(_){} fSub = b.dataset.ssw; mostrarFsub(); });
+  // Categorías del Verano en orden; el cargo de la planilla Equipo Verano dice a cuál va. Sin cargo = arriba sin título.
+  const SV_CAT = [['', /^\s*$/], ['Kids', /kid/i], ['Iniciante', /inicia/i], ['Progress', /progres/i], ['Intermedio', /intermed/i], ['Avanzado', /avanzad/i],
+    ['Federados', /federad/i], ['Ayudantes', /ayudant/i], ['Recepción', /recep/i], ['Catering', /catering|cocin|comida/i], ['Administradora', /admin/i]];
+  const svCat = c => { const i = SV_CAT.findIndex(([, re]) => re.test(String(c || ''))); return i < 0 ? SV_CAT.length : i; };
+  // Bajo el nombre solo lo que el título no dice ("Recepción fin de semana" sí, "Kids" no)
+  const svSub = (c, t) => { const a = String(c).trim().toLowerCase(), b = String(t).toLowerCase(); return a === b || b.startsWith(a) || a === b.replace(/s$/, '') ? '' : c; };
   function pintarSueldosV(){
     const pane = app.querySelector("[data-pane='sueldosv']"); if(!pane || !SV) return;
     const S = SV, m = mesCorto(S.mes), hoy = hoyChile(), falta = S.total - S.pagado;
@@ -663,9 +669,12 @@
         <div class='pn-stat${falta > 0 ? ' pn-stat--warn' : ''}'><small>Falta pagar</small><b>${clp(falta)}</b></div>
         <div class='pn-stat pn-stat--main'><small>Ya pagado</small><b>${clp(S.pagado)}</b><em>ya se descontó del Verano</em></div>
       </div>`;
-    h += S.personas.map((p, pi) => {
-      const listo = p.total > 0 && p.pagado >= p.total;
-      const cab = `<h3><span>${esc(p.nombre)}${p.cargo ? `<small class='pn-svc'>${esc(p.cargo)}</small>` : ''}</span>${listo ? `<span class='pn-gok'>Pagado ✓</span>` : `<span class='pn-gsal'>${clp(p.total - p.pagado)}<small>por pagar</small></span>`}</h3>`;
+    // Isidora 31-12: por categoría con título y subtotal (Isidora sola arriba), no por orden de la planilla
+    const grupos = SV_CAT.map(([t]) => ({t, ps: []})).concat({t: 'Otros', ps: []});
+    S.personas.forEach((p, pi) => grupos[svCat(p.cargo)].ps.push([p, pi]));
+    const tarjeta = ([p, pi], t) => {
+      const listo = p.total > 0 && p.pagado >= p.total, sub = p.cargo && svSub(p.cargo, t);
+      const cab = `<h3><span>${esc(p.nombre)}${sub ? `<small class='pn-svc'>${esc(sub)}</small>` : ''}</span>${listo ? `<span class='pn-gok'>Pagado ✓</span>` : `<span class='pn-gsal'>${clp(p.total - p.pagado)}<small>por pagar</small></span>`}</h3>`;
       if(!p.dia) return `<div class='pn-card pn-gp'>${cab}
         <button class='pn-fij${p.mesPagado?' on':''}' data-svmesp='${pi}'><i>${p.mesPagado?'✓':''}</i><span><b>${esc(m)} completo</b><small>${p.mesPagado?'Pagado':'Tócalo cuando le pagues'}</small></span><em>${clp(p.fijo)}</em></button></div>`;
       const n = p.dias.filter(x => !x.falto).length, sem = {};
@@ -681,7 +690,9 @@
               : `<div class='pn-gseg'><button data-svx='falta'>No vino</button><button class='on' data-svx='pagado'>✓ Pagado</button></div>`}</div>`
           : hasta.length ? `<button class='pn-nt' data-svhasta='${pi}'>✓ Pagar hasta hoy · ${clp(hasta.length * p.dia)}</button>` : ''}
       </div>`;
-    }).join('');
+    };
+    h += grupos.filter(g => g.ps.length).map(g => (g.t ? `<p class='pn-svgh'><span>${esc(g.t)}</span><b>${clp(g.ps.reduce((t, [p]) => t + p.total, 0))}</b></p>` : '')
+      + g.ps.map(x => tarjeta(x, g.t)).join('')).join('');
     h += `<p class='pn-note'>Lo anotado aquí no se descuenta de la plata del Verano: se descuenta recién cuando lo marcas pagado. Los valores y días están en la pestaña Equipo Verano de la planilla Finanzas Storm.</p>`;
     pane.innerHTML = h; bindSv(pane);
   }
@@ -697,13 +708,15 @@
   // Vista previa sin código (?demo=1&vista=sueldos): datos de ejemplo, no guarda nada. "Hoy" = viernes 15 de enero 2027.
   function demoSueldos(el){
     SV_DEMO = true; app = el;
-    const dias = sinMie => { const o = []; for(let d = 4; d <= 29; d++){ const w = new Date(2027, 0, d).getDay(); if(w === 0 || w === 6 || (sinMie && w === 3)) continue; o.push({fecha: '2027-01-' + String(d).padStart(2, '0'), falto: false, pagado: false}); } return o; };
-    const P = (nombre, cargo, dia, sinMie, fijo) => ({nombre, cargo, dia: dia || 0, fijo: fijo || 0, dias: dia ? dias(sinMie) : [], mesPagado: false});
-    const personas = [P('Isidora','',30000,1), P('Recepcionista','Recepción',35000,0), P('Diego Téllez','Federados',30000,0), P('Celeste Alvarez','Kids',25000,1), P('Emerson Donoso','Iniciante',25000,1),
-      P('Esteban Lobos','Iniciante',25000,1), P('Artemio Espinoza','Progress',25000,1), P('Iñaki Maturana','Intermedio',25000,1), P('Francisco Jara','Avanzado',25000,1), P('Jean Marie','Instructor',25000,1),
-      P('Andrea','',15000,1), P('Lila','Ayudante',0,0,100000), P('Julia','Ayudante',0,0,100000), P('Ema','Ayudante',0,0,100000), P('Ale','Ayudante',0,0,100000), P('Sofi','Catering',0,0,300000)];
-    // ejemplo: la primera semana de Diego pagada y un día que Emerson no vino
-    personas[2].dias.slice(0, 5).forEach(x => x.pagado = true); personas[4].dias[2].falto = true;
+    // tipo: 5 = lun a vie, 4 = sin miércoles, 'fds' = sábados y domingos de todo el mes
+    const dias = tipo => { const o = []; for(let d = tipo === 'fds' ? 1 : 4; d <= (tipo === 'fds' ? 31 : 29); d++){ const w = new Date(2027, 0, d).getDay();
+      if(tipo === 'fds' ? (w !== 0 && w !== 6) : (w === 0 || w === 6 || (tipo === 4 && w === 3))) continue; o.push({fecha: '2027-01-' + String(d).padStart(2, '0'), falto: false, pagado: false}); } return o; };
+    const P = (nombre, cargo, dia, tipo) => ({nombre, cargo, dia, fijo: 0, dias: dias(tipo), mesPagado: false});
+    const personas = [P('Isidora','Administradora',35000,4), P('Lilianet','Recepción',35000,5), P('Samanta','Recepción fin de semana',30000,'fds'), P('Diego Téllez','Federados',35000,5), P('Celeste Alvarez','Kids',25000,4), P('Pedro Castillo','Kids',25000,4),
+      P('Emerson Donoso','Iniciante',25000,4), P('Esteban Lobos','Iniciante',25000,4), P('Artemio Espinoza','Progress',25000,4), P('Jean Marie Perramant','Progress',25000,4), P('Iñaki Maturana','Intermedio',25000,4),
+      P('Juan Manuel Espinoza','Intermedio',30000,4), P('Francisco Jara','Avanzado',25000,4), P('Andrea Petersen','Ayudante',15000,4), P('Lila Alvarez','Ayudante',8125,4), P('Ema Rodriguez','Ayudante',6250,4), P('Alejandro Heaguer','Ayudante',8125,4), P('Sofia Scotti','Catering',18750,4)];
+    // como en la planilla: Pedro y Juan Manuel solo semanas 1 y 2, Andrea parte el jueves 7
+    [5, 11].forEach(k => personas[k].dias.slice(8).forEach(x => x.falto = true)); personas[13].dias.slice(0, 2).forEach(x => x.falto = true);
     SV = {ok:true, mes:'enero 2027', meses:['enero 2027','febrero 2027'], personas, _enero: personas}; svTotales(SV); svMes = SV.mes;
     const T = Date.UTC(2027, 0, 15, 15) - Date.now(), D0 = Date.now, RD = Date; Date.now = () => D0() + T;
     window.Date = class extends RD { constructor(...a){ if(a.length) super(...a); else super(D0() + T); } static now(){ return D0() + T; } };

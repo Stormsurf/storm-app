@@ -491,6 +491,7 @@ button.pn-chip{border:0;font:inherit;font-size:1.35rem;color:inherit;cursor:poin
 .pn-vdemo{max-width:640px;margin:0 auto 10px;font-size:1.3rem}.pn-vdemo p{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0}
 /* Sueldos Verano (14-12) */
 .pn-ssw{margin:0 0 12px}
+.pn-svgh{display:flex;justify-content:space-between;align-items:baseline;margin:22px 4px 8px;font-size:1.3rem;font-weight:600;text-transform:uppercase;letter-spacing:.05em;opacity:.7}.pn-svgh b{font-weight:600;letter-spacing:0}
 .pn-gp h3 .pn-svc{display:block;font-size:1.15rem;font-weight:500;opacity:.6;margin-top:2px}
 
 /* 20-12 · Tablas y trajes por semana (Verano) */
