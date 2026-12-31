@@ -300,7 +300,7 @@
     const guardado = {}; root.querySelectorAll('.rs-f [name]').forEach(i => guardado[i.name] = i.type === 'checkbox' ? i.checked : i.value);
     root.innerHTML = idioma() + `
       ${P ? packCab() : `<div class='rs-hero'><h1>${t('Reserva tu clase de surf', 'Book your surf lesson')}</h1><p>${t('Elige cuántos son, el día y la hora. Pagas en línea y listo.', 'Choose how many you are, the day and the time. Pay online and you are all set.')}</p>
-        <div class='rs-inc'><span>${t('1 hora y media', '1 hour 30 minutes')}</span><span>${t('Tabla y traje incluidos', 'Board and wetsuit included')}</span><span>${t('Todos los niveles', 'All levels')}</span><span>${t('Instructor certificado para todo el grupo', 'Certified instructor for the whole group')}</span></div></div>
+        <div class='rs-inc'><span>${t('1 hora y media', '1 hour 30 minutes')}</span><span>${t('Tabla y traje incluidos', 'Board and wetsuit included')}</span><span>${t('Todos los niveles', 'All levels')}</span><span>${t('Instructor certificado', 'Certified instructor')}</span></div></div>
       <div class='rs-card'><div class='rs-step'><i>1</i><h2>${t('¿Qué clase buscas?', 'Which lesson are you looking for?')}</h2></div>
         <div class='rs-niv'><button data-niv='' class='${inter?'':'on'}'><b>${t('Nivel Principiante', 'Beginner')}</b><small>${t('Desde cero o si estás empezando', 'Starting from zero or just getting started')}</small></button><button data-niv='intermedio' class='${inter?'on':''}'><b>${t('Nivel Intermedio', 'Intermediate')}</b><small>${t('Ya tomas olas solo', 'You already catch waves on your own')}</small></button></div>
         <div class='rs-step'><h2>${t('¿Cuántas personas son?', 'How many people?')}</h2></div>
