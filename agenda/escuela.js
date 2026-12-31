@@ -552,6 +552,8 @@
   }
 
   const MEDIOS = [['POS', 'POS'], ['Transferencia', 'Transferencia'], ['Efectivo', 'Efectivo'], ['Factura', 'Factura'], ['Mercado Pago', 'Reserva online'], ['Por pagar', 'Aún no paga']];
+  // Términos al pagar en la escuela (Isidora 31-12): sin casilla ni frase en pantalla; la recepción se lo dice al cliente y el comprobante trae el link.
+  const EN_ESCUELA = ['POS', 'Efectivo', 'Transferencia', 'Factura'];
   const medioTxt = m => m === 'Mercado Pago' ? 'Reserva online' : m === 'Flow' ? 'Reserva online (Flow)' : /^Webpay/.test(m) ? 'Reserva online (' + m + ')' : m;
   // tabla de precios (igual que el servidor): máximo 4 personas y 2 menores de 8 por instructor (Armada); de 5 a 8 adultos, precio por persona
   // n0: instructores elegidos a mano. Si son más que los de la tabla, la clase se divide en más grupos y cada uno se cobra como una clase de su tamaño
@@ -1505,6 +1507,9 @@
         const tx = mc.querySelector('[data-tope]'); if (tx) tx.textContent = '· ' + topeTxt(p, m) + '. Si no eliges, la app elige entre los libres';
         const dz = mc.querySelector('[data-insdif]'), dh = pk ? '' : difIns(p, m, ni); if (dz) { dz.hidden = !dh; dz.innerHTML = dh; } };
       mc._re = re; re();
+      // Pagó en la escuela: queda marcado mandarle el comprobante (trae el link a los términos)
+      const md = mc.querySelector('[name=medio]'), av = mc.querySelector('[name=avisar]');
+      if (md && av) md.addEventListener('change', () => { av.checked = EN_ESCUELA.includes(md.value) && !!(mc.querySelector('[name=correo]') || {}).value; });
       mc.querySelectorAll('[name=personas],[name=menores]').forEach(i => i.addEventListener('input', re));
       mc.querySelectorAll('[name=total],[name=nInstructores]').forEach(i => i.addEventListener('input', () => { delete i.dataset.auto; }));
       mc.querySelector('[name=nInstructores]').addEventListener('change', re);

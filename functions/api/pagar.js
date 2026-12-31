@@ -28,6 +28,7 @@
  *   que se declara exento de IVA. Por eso el link de pago es solo para clases: rentas y tienda (con IVA) se cobran con POS.
  */
 import { conSello } from '../lib/sello.js';
+import { anotarTerminos, terminosDe, LINK_TERMINOS } from '../lib/terminos.js';
 
 const MP_API = 'https://api.mercadopago.com';
 const ANUAL = 'https://script.google.com/macros/s/AKfycbyFZiJBhEoWR3-mekjXfea3O0BbDItazLHQRUkCpWOUZOwJ4612kgiGsg4ocWpGBgO3/exec';  // Anual y Adultos
@@ -290,6 +291,22 @@ async function leerOrden(env, id, url, sig) {
   return body;
 }
 
+/** ¿Este pago es de una clase y falta aceptar los términos? (Isidora 31-12: toda clase que se paga, no solo en la web)
+ * Reserva o varias clases de /reservar: ya los aceptó al reservar. Anual y Verano: los aceptan en Mi clase o al inscribirse. */
+async function pideTerminos(env, o) {
+  const ref = String((o && o.external_reference) || ''), db = env.DB;
+  if (!db || !/^(ES|LK|AD|PRUEBA)-/.test(ref)) return false;
+  if (await terminosDe(db, ref)) return false;
+  if (/^ES-/.test(ref)) { const r = await db.prepare('SELECT nota FROM reservas WHERE ref = ?').bind(ref).first().catch(() => null); return !!r && /^Agregada a mano/.test(r.nota || ''); }
+  if (/^LK-/.test(ref)) {
+    const L = await db.prepare('SELECT por, partes FROM links WHERE ref = ?').bind(ref).first().catch(() => null);
+    if (!L || L.por === 'Reserva web') return false;
+    let ps = []; try { ps = JSON.parse(L.partes || '[]'); } catch (_) {}
+    return ps.some(p => p.tipo === 'clase');
+  }
+  return true; // Adultos (y la prueba de la vista previa)
+}
+
 /** Avisa al programa que corresponde, igual que el aviso de Mercado Pago. Ese programa vuelve a leer la orden en Mercado Pago. */
 async function avisar(env, ref, id, origen) {
   if (/^PRUEBA-/.test(ref)) return;
@@ -486,7 +503,8 @@ async function atender(context) {
     const tr = conTransferencia(o.external_reference);
     let subido = false;
     if (tr && env.DB) { await compTabla(env.DB); subido = !!(await env.DB.prepare('SELECT clave FROM comprobantes WHERE orden = ?').bind(o.id).first()); }
-    return json({ carro, transferencia: tr ? BANCO : null, soloTransferencia: soloTransferencia(o.external_reference), subido,
+    const terminos = await pideTerminos(env, o);
+    return json({ carro, terminos, terminosLink: terminos ? LINK_TERMINOS : '', transferencia: tr ? BANCO : null, soloTransferencia: soloTransferencia(o.external_reference), subido,
       ok: true, estado: o.status, monto: Number(o.total_amount), titulo: it.title || o.description || 'Pago Storm',
       cuenta: o.checkout_url || '', vuelta: online.success_url || '', volver: online.failure_url || '',
       publicKey: env.MP_PUBLIC_KEY || PUBLIC_KEY, flow: flowListo(env) || !!webpayCfg(env), webpay: !!webpayCfg(env)
@@ -499,6 +517,10 @@ async function atender(context) {
   const o = await leerOrden(env, d.o, url, { t: d.t, f: d.f });
   if (!o) return fallo('No encontramos este pago. Vuelve atrás e intenta de nuevo.');
   if (o.status !== 'created') return fallo(o.status === 'processed' ? 'Este pago ya está hecho.' : 'Este pago ya no está disponible. Vuelve atrás e intenta de nuevo.');
+  if (await pideTerminos(env, o)) { // clase: sin la casilla no se paga, y queda anotado que la aceptó
+    if (!d.acepta) return fallo('Para pagar, acepta los términos y condiciones de la clase. / Please accept the terms and conditions.');
+    await anotarTerminos(env.DB, o.external_reference, 'Link de pago (casilla)');
+  }
   if (d.comprobante) {
     const ref = String(o.external_reference || ''), c = d.comprobante;
     if (!conTransferencia(ref) || !env.DB) return fallo('Este pago se hace con tarjeta.');

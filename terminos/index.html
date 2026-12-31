@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="es-CL">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Términos y condiciones · Storm</title>
+<meta name="theme-color" content="#EFECE8">
+<link rel="icon" href="/icons/storm-app-192.png">
+<link rel="apple-touch-icon" href="/icons/storm-app-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/app.css?v=2">
+<style>
+.tm{max-width:620px;margin:0 auto;padding:0 18px 48px;color:#2C2C2B}
+.tm-l{display:flex;justify-content:center;gap:6px;margin:4px 0 0}
+.tm-l button{font:inherit;font-size:1.3rem;font-weight:600;border:1.5px solid rgba(44,44,43,.12);background:#fff;border-radius:999px;padding:6px 14px;cursor:pointer;color:#2C2C2B}
+.tm-l button.on{background:#2C2C2B;color:#fff;border-color:#2C2C2B}
+.tm h1{text-align:center;font-weight:600;font-size:3rem;line-height:1.15;margin:16px 0 6px}
+.tm-sub{text-align:center;font-size:1.45rem;opacity:.7;margin:0 auto 18px;max-width:42ch;line-height:1.45}
+.tm-box{background:#fff;border:1.5px solid rgba(44,44,43,.09);border-radius:18px;padding:6px 20px}
+.tm-box p{font-size:1.5rem;line-height:1.55;margin:14px 0}
+.tm-pdf{display:block;text-align:center;margin:18px 0 0;font-size:1.4rem;color:#2d6e94}
+.tm-ws{display:block;text-align:center;margin:10px 0 0;font-size:1.35rem;opacity:.65;color:inherit}
+</style>
+</head>
+<body>
+<header class="ap-top"><a href="https://www.stormsurf.cl" target="_blank" rel="noopener" aria-label="Storm"><img src="/img/storm-logo.png" alt="Storm" width="96" height="52"></a></header>
+<main class="tm" id="tm"></main>
+<script src="/terminos/textos.js?v=1"></script>
+<script>
+(() => {
+  // Página pública con los términos de las clases de Storm. Link en el comprobante y en el pago. ?l=en para inglés.
+  const q = new URLSearchParams(location.search).get('l');
+  let L = q === 'en' || q === 'es' ? q : (/^es\b/i.test(navigator.language || 'es') ? 'es' : 'en');
+  try{ const g = localStorage.getItem('storm-lang'); if(g && !q) L = g; }catch(_){}
+  const esc = t => String(t).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  function pintar(){
+    const t = (es, en) => L === 'en' ? en : es;
+    document.documentElement.lang = L === 'en' ? 'en' : 'es-CL';
+    document.title = t('Términos y condiciones · Storm', 'Terms and conditions · Storm');
+    document.getElementById('tm').innerHTML = `<div class="tm-l"><button data-l="es" class="${L === 'es' ? 'on' : ''}">Español</button><button data-l="en" class="${L === 'en' ? 'on' : ''}">English</button></div>
+      <h1>${t('Términos y condiciones', 'Terms and conditions')}</h1>
+      <p class="tm-sub">${t('Y Declaración de Conocimiento y Aceptación de Riesgos de las clases de surf de Storm. Al reservar o pagar una clase, los aceptas.', 'And Risk Awareness and Acceptance Declaration for Storm surf lessons. By booking or paying for a lesson, you accept them.')}</p>
+      <div class="tm-box">${window.STORM_TERMINOS[L].map(x => `<p><b>${esc(x[0])}</b> ${esc(x[1])}</p>`).join('')}</div>
+      <a class="tm-pdf" href="${window.STORM_TERMINOS_PDF}" target="_blank" rel="noopener">${t('Ver el documento completo (PDF)', 'See the full document (PDF, in Spanish)')}</a>
+      <a class="tm-ws" href="https://wa.me/56966392504" target="_blank" rel="noopener">${t('¿Dudas? Escríbenos por WhatsApp', 'Questions? Message us on WhatsApp')}</a>`;
+    document.querySelectorAll('[data-l]').forEach(b => b.onclick = () => { L = b.dataset.l; try{ localStorage.setItem('storm-lang', L); }catch(_){} pintar(); });
+  }
+  pintar();
+})();
+</script>
+</body>
+</html>
