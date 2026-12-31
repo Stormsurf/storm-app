@@ -17,7 +17,7 @@
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/app.css?v=2">
 <script src="/agenda/gift/gift.js?v=3"></script>
-<script src="/agenda/escuela.js?v=56"></script>
+<script src="/agenda/escuela.js?v=57"></script>
 </head>
 <body>
 <header class="ap-top"><a href="https://www.stormsurf.cl" target="_blank" rel="noopener" aria-label="Storm"><img src="/img/storm-logo.png" alt="Storm" width="96" height="52"></a></header>
@@ -295,11 +295,24 @@
     const f = new Date(E.hoy + 'T12:00:00'); f.setDate(f.getDate() + 1);
     StormEscuela.linkListo({ ref: 'DEMO-LINK', nombre: 'Martina Ejemplo', telefono: '+56977778888', fecha: f.toISOString().slice(0, 10), hora: '11:00', personas: 2, total: 60000, instructores: 1, url: 'https://app.stormsurf.cl/pagar/?o=EJEMPLO' });
   }
+  // ?demo=1&vista=importante (Isidora 31-12): cómo ve el instructor lo importante de la ficha (alergias, medicamentos…). Clases de ejemplo, no se guarda nada.
+  function demoImportante(){
+    const E = StormEscuela.datos(); if(!E) return;
+    const dia = d => { const f = new Date(E.hoy + 'T12:00:00'); f.setDate(f.getDate() + d); return f.toISOString().slice(0, 10); };
+    const base = { estado: 'pagada', medio: 'Webpay', total: 70000, personas: 2, menores: 0, ayudantes: [], duracion: 90, telefono: '+56911112222', instructores: ['Diego'] };
+    E.rol = 'instructor'; E.yo = 'Diego';
+    E.reservas = [
+      Object.assign({}, base, { ref: 'DEMO-I1', fecha: dia(0), hora: '11:00', nombre: 'Familia Pérez (ejemplo)', fichas: ['Camila Pérez', 'Tomás Pérez'],
+        importante: [{ nombre: 'Tomás Pérez', items: [{ t: 'Alergia', d: 'Penicilina y picaduras de abeja' }] }, { nombre: 'Camila Pérez', items: [{ t: 'Operación reciente', d: 'Rodilla, marzo 2026' }] }] }),
+      Object.assign({}, base, { ref: 'DEMO-I2', fecha: dia(0), hora: '15:30', nombre: 'Ana Soto (ejemplo)', personas: 1, total: 35000, fichas: ['Ana Soto'], importante: [] }),
+      Object.assign({}, base, { ref: 'DEMO-I3', fecha: dia(1), hora: '09:30', nombre: 'Luis Rojas (ejemplo)', personas: 1, total: 35000, fichas: ['Luis Rojas'], importante: [{ nombre: 'Luis Rojas', items: [{ t: 'Medicamentos contraindicados', d: 'Usa inhalador para el asma' }] }] })];
+    StormEscuela.ir('dia');
+  }
   function abrir(){
     if(DEMO){ const vista = (/[?&]vista=([a-z]+)/.exec(location.search) || [])[1] || ''; // ?demo=1&vista=bono: bono a favor con clientes de ejemplo (Isidora 19-12)
-      app.innerHTML = `<div class='pn-head'><div><h1>Agenda Storm</h1><p>Vista previa · ${vista === 'bono' ? 'bono a favor con clientes de ejemplo · no se guarda nada' : vista === 'fichas' || vista === 'link' ? 'clases de ejemplo · no se guarda nada' : 'solo mirar'}</p></div></div><div class='pn-escuela'></div>`;
+      app.innerHTML = `<div class='pn-head'><div><h1>Agenda Storm</h1><p>Vista previa · ${vista === 'bono' ? 'bono a favor con clientes de ejemplo · no se guarda nada' : vista === 'fichas' || vista === 'link' ? 'clases de ejemplo · no se guarda nada' : vista === 'importante' ? 'como la ve Diego · clases de ejemplo · no se guarda nada' : 'solo mirar'}</p></div></div><div class='pn-escuela'></div>`;
       const dia = (/[?&]dia=(\d{4}-\d{2}-\d{2})/.exec(location.search) || [])[1]; // ?demo=1&dia=2027-01-04: abre ese día (horario de Verano)
-      StormEscuela.cargar(app.querySelector('.pn-escuela'), {email:'vista-previa', demo:'1', vista}).then(() => { if(vista === 'bono') StormEscuela.clase('DEMO-JAVIERA'); if(vista === 'fichas') demoFichas(); if(vista === 'link') demoLink(); if(dia) StormEscuela.dia(dia); }); return; }
+      StormEscuela.cargar(app.querySelector('.pn-escuela'), {email:'vista-previa', demo:'1', vista}).then(() => { if(vista === 'bono') StormEscuela.clase('DEMO-JAVIERA'); if(vista === 'fichas') demoFichas(); if(vista === 'link') demoLink(); if(vista === 'importante') demoImportante(); if(dia) StormEscuela.dia(dia); }); return; }
     if(!auth) return login();
     app.innerHTML = `<div class='pn-head'><div><h1>Agenda Storm</h1><p>Clases particulares</p></div><button class='pn-link' id='pn-out'>Salir</button></div><div class='pn-escuela'></div>`;
     document.getElementById('pn-out').onclick = () => { borrar(); auth = null; login(); };

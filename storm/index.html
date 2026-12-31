@@ -19,7 +19,7 @@
 <link rel="stylesheet" href="/panel/panel.css?v=28">
 <script>window.STORM_SHELL = true;</script>
 <script src="/agenda/gift/gift.js?v=3"></script>
-<script src="/agenda/escuela.js?v=56"></script>
+<script src="/agenda/escuela.js?v=57"></script>
 <style>
 .pn-go{background:#0f6e74}.pn-in:focus{border-color:#0f6e74}
 .ap-top{display:none}
@@ -629,6 +629,8 @@ button.sp-fr{width:100%;border:0;text-align:left;font:inherit;color:inherit;curs
     const part = E ? E.reservas.filter(r => r.estado !== 'cancelada' && (equipo || r.instructores.includes(yo))) : [];
     const hoyF = E ? E.hoy : '';
     const partHoy = part.filter(r => r.fecha === hoyF);
+    // Isidora (31-12): lo importante de la ficha (alergias, medicamentos, operaciones…) se ve sin abrir la clase
+    const impHoy = r => (r.importante || []).length ? `<small style='display:block;color:#a6402c;font-weight:700;margin-top:2px'>⚠️ ${r.importante.map(x => esc(x.nombre.split(' ')[0]) + ': ' + x.items.map(i => esc(i.t) + (i.d ? ' ' + esc(i.d) : '')).join(', ')).join(' · ')}</small>` : '';
     const falta = r => (r.saldos || []).some(x => !x.medio);
     const espera = part.filter(r => r.fecha >= hoyF && (r.estado === 'pendiente' || r.medio === 'Por pagar' || falta(r)));
     // clases que ya pasaron y siguen sin pagar (para cobrarlas)
@@ -655,7 +657,7 @@ button.sp-fr{width:100%;border:0;text-align:left;font:inherit;color:inherit;curs
     if(rec && window.StormCheck) h += StormCheck.html();
     // línea de tiempo del día
     const lineas = [];
-    partHoy.forEach(r => lineas.push({ h: r.hora, html: `<button class='sp-line' data-clase='${esc(r.ref)}'><span class='h'>${esc(r.hora)}</span><span><b>${esc(r.nombre)}</b><small>${r.personas} persona${r.personas === 1 ? '' : 's'} · ${r.instructores.map(esc).join(' y ')}</small></span><span class='tag'>Particular</span></button>` }));
+    partHoy.forEach(r => lineas.push({ h: r.hora, html: `<button class='sp-line' data-clase='${esc(r.ref)}'><span class='h'>${esc(r.hora)}</span><span><b>${esc(r.nombre)}</b><small>${r.personas} persona${r.personas === 1 ? '' : 's'} · ${r.instructores.map(esc).join(' y ')}</small>${impHoy(r)}</span><span class='tag'>Particular</span></button>` }));
     acadHoy.forEach(c => lineas.push({ h: String(c.horario || '').slice(0, 5), html: `<button class='sp-line anual${c.cancelada ? ' cancel' : ''}' data-acl='${esc(StormPanel.clave(c))}'><span class='h'>${esc(String(c.horario || '').replace(/\s*hrs?\.?$/i, ''))}</span><span><b>${esc(c.clase)}</b><small>${c.cancelada ? 'Cancelada' : (c.van || 0) + ' alumnos'}</small></span><span class='tag'>Anual</span></button>` }));
     aduHoy.forEach(c => lineas.push({ h: String(c.hora || c.horario || '').slice(0, 5).padStart(5, '0'), html: aduLinea(c) }));
     lineas.sort((a, b) => a.h < b.h ? -1 : 1);
@@ -672,7 +674,7 @@ button.sp-fr{width:100%;border:0;text-align:left;font:inherit;color:inherit;curs
     const acadMan = P && anualVisible() ? (P.clases || []).filter(c => c.cuando === 'Mañana') : [];
     const aduMan = hoyF ? aduDe(sumar(hoyF, 1)) : [];
     if(man.length || acadMan.length || aduMan.length){
-      h += `<p class='sp-h3'>Mañana</p>` + man.map(r => `<button class='sp-line' data-clase='${esc(r.ref)}'><span class='h'>${esc(r.hora)}</span><span><b>${esc(r.nombre)}</b><small>${r.personas} persona${r.personas === 1 ? '' : 's'} · ${r.instructores.map(esc).join(' y ')}</small></span><span class='tag'>Particular</span></button>`).join('')
+      h += `<p class='sp-h3'>Mañana</p>` + man.map(r => `<button class='sp-line' data-clase='${esc(r.ref)}'><span class='h'>${esc(r.hora)}</span><span><b>${esc(r.nombre)}</b><small>${r.personas} persona${r.personas === 1 ? '' : 's'} · ${r.instructores.map(esc).join(' y ')}</small>${impHoy(r)}</span><span class='tag'>Particular</span></button>`).join('')
         + acadMan.map(c => `<button class='sp-line anual${c.cancelada ? ' cancel' : ''}' data-acl='${esc(StormPanel.clave(c))}'><span class='h'>${esc(String(c.horario || '').replace(/\s*hrs?\.?$/i, ''))}</span><span><b>${esc(c.clase)}</b><small>${c.cancelada ? 'Cancelada' : (c.van || 0) + ' alumnos'}</small></span><span class='tag'>Anual</span></button>`).join('')
         + aduMan.map(aduLinea).join('');
     }
