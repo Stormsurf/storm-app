@@ -148,6 +148,9 @@
   .es-ins{display:inline-block;background:#E3F1F1;color:#0f6e74;border-radius:999px;padding:3px 10px;font-size:1.2rem;font-weight:700;margin:6px 4px 0 0}
   .es-est{display:inline-block;border-radius:999px;padding:3px 10px;font-size:1.15rem;font-weight:700;margin:6px 4px 0 0;background:#fbeee2;color:#b5662b}
   .es-com{margin:8px 0 0;font-size:1.3rem;background:#F3F1EC;border-radius:10px;padding:8px 10px;line-height:1.4}
+  .es-imp{margin:8px 0 0;font-size:1.3rem;background:#f8e3df;color:#7a2e1f;border-radius:10px;padding:8px 10px;line-height:1.4}.es-imp b{color:#a6402c}
+  .es-impc{background:#f8e3df;border:1.5px solid #e3a99c;border-radius:14px;padding:12px 14px;margin:0 0 14px;color:#7a2e1f;font-size:1.4rem;line-height:1.45}
+  .es-dbi{display:block;margin-top:2px;color:#a6402c!important;font-weight:700}.es-impc h4{margin:0 0 6px;font-size:1.45rem;color:#a6402c}.es-impc p{margin:4px 0 0}
   .es-acc{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
   .es-box{background:#F3F1EC;border-radius:14px;padding:12px;margin-top:10px}
   .es-box p{margin:0 0 8px;font-size:1.35rem}
@@ -432,7 +435,7 @@
 
   // A mano se puede anotar a cualquier hora (cada 30 min, 7:00 a 19:30), no solo los bloques de la web
   const horasMano = () => { const l = new Set(E.horarios); for (let m = 7 * 60; m <= 19 * 60 + 30; m += 30) l.add(String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0')); return [...l].sort(); };
-  const msgLink = L => 'Hola ' + L.nombre.split(' ')[0] + '! Te dejo el link para pagar tu clase de surf con Storm: ' + flarga(L.fecha).toLowerCase() + ' a las ' + L.hora + ', ' + L.personas + (L.personas === 1 ? ' persona' : ' personas') + (L.instructores > 1 ? ' con ' + L.instructores + ' instructores' : '') + ', ' + clp(L.total) + '. Al pagar te llega el comprobante y la ficha para llenar.\n' + L.url;
+  const msgLink = L => 'Hola ' + L.nombre.split(' ')[0] + '! Te dejo el link para pagar tu clase de surf con Storm: ' + flarga(L.fecha).toLowerCase() + ' a las ' + L.hora + ', ' + L.personas + (L.personas === 1 ? ' persona' : ' personas') + (L.instructores > 1 ? ' con ' + L.instructores + ' instructores' : '') + ', ' + clp(L.total) + '. Por favor realiza el pago apenas recibas este mensaje, porque si no el horario se libera. Al pagar te llega el comprobante y la ficha para llenar.\n' + L.url;
   const sv = d => `<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'>${d}</svg>`;
   const ICO = {
     dia: sv("<rect x='3.5' y='5' width='17' height='15' rx='3'/><path d='M3.5 10h17M8 3v4M16 3v4'/>"),
@@ -617,6 +620,9 @@
   }
   const contacto = r => wa(r.telefono) ? `<div class='es-ct'><a class='es-ctb wa' target='_blank' rel='noopener' href='https://wa.me/${wa(r.telefono)}' title='WhatsApp' aria-label='WhatsApp'>${ICO_S.wa}</a><a class='es-ctb' href='tel:+${wa(r.telefono)}' title='Llamar' aria-label='Llamar'>${ICO_S.tel}</a></div>` : '';
   const fichasTag = r => `<span class='es-st ${r.fichasPapel || (r.fichas || []).length >= r.personas ? 'ok' : 'pend'}'><i>${ICO_S.ficha}</i>${r.fichasPapel ? 'Fichas en papel' : 'Fichas ' + (r.fichas || []).length + '/' + r.personas}</span>`;
+  // Isidora (31-12): lo importante de la ficha (alergias, medicamentos, operaciones, embarazo, otros) a la vista del instructor
+  const impTxt = x => x.items.map(i => esc(i.t) + (i.d ? ': ' + esc(i.d) : '')).join(' · ');
+  const impLinea = r => (r.importante || []).length ? `<p class='es-imp'>⚠️ ${r.importante.map(x => `<b>${esc(x.nombre.split(' ')[0])}</b> ${impTxt(x)}`).join('<br>⚠️ ')}</p>` : '';
   const gentes = r => `${r.personas} persona${r.personas === 1 ? '' : 's'}${r.menores ? ' · ' + r.menores + ' menor' + (r.menores === 1 ? '' : 'es') + ' de 8' : ''}${r.ninos ? ' · ' + r.ninos + ' de 8 a 11' : ''}${r.nivel === 'intermedio' ? ' · Intermedio' : ''}`;
   // tarjeta de la lista: se toca y abre la clase
   function tarjeta(r, admin) {
@@ -624,7 +630,7 @@
     return `<div class='es-r es-r--${E0.c} es-rv' data-ver='${esc(r.ref)}' role='button' tabindex='0'><div class='es-r-top'><div class='es-h'>${esc(r.hora)}<small>a ${fin(r.hora, r.duracion)}</small></div>
       <div class='es-who'><b>${esc(r.nombre)}</b><small>${gentes(r)}${admin && r.medio !== 'Pack' ? ' · ' + clp(r.total) : ''}</small>
       <div class='es-tags'>${est}${fichasTag(r)}${r.instructores.map(i => `<span class='es-ins'>${esc(i)}</span>`).join('')}${(r.ayudantes || []).map(i => `<span class='es-ins'>${esc(i)} · ayudante</span>`).join('')}</div></div>
-      ${contacto(r)}<span class='es-rc'>›</span></div>${r.comentario ? `<p class='es-com'>${esc(r.comentario)}</p>` : ''}</div>`;
+      ${contacto(r)}<span class='es-rc'>›</span></div>${impLinea(r)}${r.comentario ? `<p class='es-com'>${esc(r.comentario)}</p>` : ''}</div>`;
   }
   // editores de una clase (cambiar instructor, mover, datos, cancelar)
   function editor(r) {
@@ -699,6 +705,7 @@
     const esCli = admin && (E.clientes || []).some(c => c.nombre === r.nombre);
     h += `<div class='es-hero'>${avatar(r.nombre, 'xl')}<div><b${esCli ? ` class='es-tapn' data-cliv='${esc(r.nombre)}'` : ''}>${esc(r.nombre)}${esCli ? ' <span>›</span>' : ''}</b><small>${esc(flarga(r.fecha))} · ${esc(r.hora)} a ${fin(r.hora, r.duracion)}</small></div></div>`;
     h += botonesContacto(r.telefono, admin ? r.correo : '');
+    if ((r.importante || []).length) h += `<div class='es-impc'><h4>⚠️ Importante de la ficha</h4>${r.importante.map(x => `<p><b>${esc(x.nombre)}</b>: ${impTxt(x)}</p>`).join('')}</div>`;
     h += grupo('Clase', [
       fila(ICO_S.cal, esc(flarga(r.fecha)), esc(r.hora) + ' a ' + fin(r.hora, r.duracion)),
       fila(ICO_S.gente, gentes(r), ''),
@@ -1172,7 +1179,7 @@
       });
       E.reservas.filter(r => r.fecha === f && va(r, n)).forEach(r => {
         const a = aMin(r.hora);
-        col += `<button class='es-db${r.estado === 'pendiente' ? ' pend' : ''}' data-dr='${esc(r.ref)}' style='top:${top(a)}px;height:${alto(r.duracion || E.duracion) - 2}px'>${r.medio ? `<i class='es-dbp${estadoDe(r).c === 'ok' ? '' : ' no'}'>$</i>` : ''}<em class='es-dbh'>${esc(r.hora)}<span class='es-dbf'>–${esc(fin(r.hora, r.duracion))}</span></em><b>${esc(r.nombre)}</b><small>${r.personas} pers.${r.nivel === 'intermedio' ? ' · Interm.' : ''}${r.menores ? ' · ' + r.menores + ' niños' : ''}${r.estado === 'pendiente' ? ' · esperando pago' : ''}${r.instructores.includes(n) ? '' : ' · ayudante'}</small></button>`;
+        col += `<button class='es-db${r.estado === 'pendiente' ? ' pend' : ''}' data-dr='${esc(r.ref)}' style='top:${top(a)}px;height:${alto(r.duracion || E.duracion) - 2}px'>${r.medio ? `<i class='es-dbp${estadoDe(r).c === 'ok' ? '' : ' no'}'>$</i>` : ''}<em class='es-dbh'>${esc(r.hora)}<span class='es-dbf'>–${esc(fin(r.hora, r.duracion))}</span></em><b>${esc(r.nombre)}</b><small>${r.personas} pers.${r.nivel === 'intermedio' ? ' · Interm.' : ''}${r.menores ? ' · ' + r.menores + ' niños' : ''}${r.estado === 'pendiente' ? ' · esperando pago' : ''}${r.instructores.includes(n) ? '' : ' · ayudante'}</small>${(r.importante || []).length ? `<small class='es-dbi'>⚠️ ${r.importante.map(x => esc(x.items.map(i => i.t).join(', '))).join(' · ')}</small>` : ''}</button>`;
       });
       if (f === E.hoy) { const ahora = new Date(), m = ahora.getHours() * 60 + ahora.getMinutes(); if (m > D_INI && m < D_FIN) col += `<div class='es-ahora' style='top:${top(m)}px'></div>`; }
       h += col + `</div>`;
@@ -1630,5 +1637,6 @@
   window.StormEscuela = { cargar, refrescar, datos: () => E, ir: x => { sub = x; solo = null; msg = ''; vista = null; pila = []; manualOn = false; if (x === 'ajustes') ajTab = ''; if (pane) pintar(); }, nueva: () => { manualOn = true; msg = ''; if (pane) pintar(); }, clase: ref => { vista = { t: 'clase', ref }; pila = []; manualOn = false; msg = ''; if (pane) pintar(); window.scrollTo({ top: 0 }); },
     // Varias clases a la vez (Hoy > particulares sin pagar): una sola abre esa clase; varias, Reservas con solo esas
     lista: (t, refs) => { if (!E) return; const l = E.reservas.filter(r => refs.includes(r.ref)); if (l.length) verSolo(t, l); else { sub = 'reservas'; solo = null; vista = null; if (pane) pintar(); } },
-    dia: f => { sub = 'dia'; solo = null; diaVer = f; vista = null; if (pane) pintar(); } };
+    dia: f => { sub = 'dia'; solo = null; diaVer = f; vista = null; if (pane) pintar(); },
+    linkListo: L => { linkNuevo = L; sub = 'dia'; vista = null; if (pane) pintar(); window.scrollTo({ top: 0 }); } }; // vista previa ?demo=1&vista=link
 })();
