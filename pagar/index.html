@@ -52,11 +52,12 @@
 .pg-ter a{color:var(--ac);font-weight:600}
 .pg-ter.falta{border-color:#C2573F;background:#FBEFEC}
 /* Isidora 31-12: dos opciones como en un checkout: "Webpay | Crédito y débito" y "Mercado Pago | Tarjetas y Apple Pay", con logos */
-.pg-med{display:flex;align-items:center;gap:12px;width:100%;margin-top:10px;border:1.5px solid var(--line);border-radius:16px;padding:15px 14px;background:#fff;font:inherit;color:var(--ink);text-align:left;cursor:pointer;flex-wrap:wrap}
-.pg-med>u{flex:none;width:22px;height:22px;border-radius:50%;border:1.5px solid #B9C3C7;box-sizing:border-box}
-.pg-med>span{flex:1 1 150px;min-width:0;font-size:1.6rem;line-height:1.3}.pg-med>span b{font-weight:600}.pg-med>span em{font-style:normal;opacity:.35;margin:0 5px}
+.pg-med{display:grid;grid-template-columns:22px 1fr;align-items:center;column-gap:12px;row-gap:9px;width:100%;margin-top:10px;border:1.5px solid var(--line);border-radius:16px;padding:15px 14px;background:#fff;font:inherit;color:var(--ink);text-align:left;cursor:pointer}
+.pg-med>u{width:22px;height:22px;border-radius:50%;border:1.5px solid #B9C3C7;box-sizing:border-box}
+.pg-med>span{min-width:0;font-size:1.6rem;line-height:1.3}.pg-med>span b{font-weight:600}.pg-med>span em{font-style:normal;opacity:.35;margin:0 5px}
 .pg-med>span small{display:block;font-size:1.25rem;opacity:.6;margin-top:3px}
-.pg-logos{display:flex;gap:5px;flex:none;margin-left:auto}.pg-logos svg{display:block;width:40px;height:26px;border-radius:5px}
+.pg-logos{grid-column:2;display:flex;gap:5px}.pg-logos svg{display:block;width:40px;height:26px;border-radius:5px}
+@media (min-width:560px){.pg-med{grid-template-columns:22px 1fr auto}.pg-logos{grid-column:3}}
 .pg-med.on{border-color:var(--ac);background:var(--ac-soft)}.pg-med.on>u{border:7px solid var(--ac)}
 .pg-med:disabled{cursor:default}
 </style>
