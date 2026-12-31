@@ -150,7 +150,7 @@
   .es-com{margin:8px 0 0;font-size:1.3rem;background:#F3F1EC;border-radius:10px;padding:8px 10px;line-height:1.4}
   .es-imp{margin:8px 0 0;font-size:1.3rem;background:#f8e3df;color:#7a2e1f;border-radius:10px;padding:8px 10px;line-height:1.4}.es-imp b{color:#a6402c}
   .es-impc{background:#f8e3df;border:1.5px solid #e3a99c;border-radius:14px;padding:12px 14px;margin:0 0 14px;color:#7a2e1f;font-size:1.4rem;line-height:1.45}
-  .es-impc h4{margin:0 0 6px;font-size:1.45rem;color:#a6402c}.es-impc p{margin:4px 0 0}
+  .es-dbi{display:block;margin-top:2px;color:#a6402c!important;font-weight:700}.es-impc h4{margin:0 0 6px;font-size:1.45rem;color:#a6402c}.es-impc p{margin:4px 0 0}
   .es-acc{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
   .es-box{background:#F3F1EC;border-radius:14px;padding:12px;margin-top:10px}
   .es-box p{margin:0 0 8px;font-size:1.35rem}
@@ -1179,7 +1179,7 @@
       });
       E.reservas.filter(r => r.fecha === f && va(r, n)).forEach(r => {
         const a = aMin(r.hora);
-        col += `<button class='es-db${r.estado === 'pendiente' ? ' pend' : ''}' data-dr='${esc(r.ref)}' style='top:${top(a)}px;height:${alto(r.duracion || E.duracion) - 2}px'>${r.medio ? `<i class='es-dbp${estadoDe(r).c === 'ok' ? '' : ' no'}'>$</i>` : ''}<em class='es-dbh'>${esc(r.hora)}<span class='es-dbf'>–${esc(fin(r.hora, r.duracion))}</span></em><b>${esc(r.nombre)}</b><small>${r.personas} pers.${r.nivel === 'intermedio' ? ' · Interm.' : ''}${r.menores ? ' · ' + r.menores + ' niños' : ''}${r.estado === 'pendiente' ? ' · esperando pago' : ''}${r.instructores.includes(n) ? '' : ' · ayudante'}</small></button>`;
+        col += `<button class='es-db${r.estado === 'pendiente' ? ' pend' : ''}' data-dr='${esc(r.ref)}' style='top:${top(a)}px;height:${alto(r.duracion || E.duracion) - 2}px'>${r.medio ? `<i class='es-dbp${estadoDe(r).c === 'ok' ? '' : ' no'}'>$</i>` : ''}<em class='es-dbh'>${esc(r.hora)}<span class='es-dbf'>–${esc(fin(r.hora, r.duracion))}</span></em><b>${esc(r.nombre)}</b><small>${r.personas} pers.${r.nivel === 'intermedio' ? ' · Interm.' : ''}${r.menores ? ' · ' + r.menores + ' niños' : ''}${r.estado === 'pendiente' ? ' · esperando pago' : ''}${r.instructores.includes(n) ? '' : ' · ayudante'}</small>${(r.importante || []).length ? `<small class='es-dbi'>⚠️ ${r.importante.map(x => esc(x.items.map(i => i.t).join(', '))).join(' · ')}</small>` : ''}</button>`;
       });
       if (f === E.hoy) { const ahora = new Date(), m = ahora.getHours() * 60 + ahora.getMinutes(); if (m > D_INI && m < D_FIN) col += `<div class='es-ahora' style='top:${top(m)}px'></div>`; }
       h += col + `</div>`;
