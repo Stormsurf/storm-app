@@ -436,8 +436,8 @@
     root.innerHTML = `<div class='rs-card rs-done'><div class='rs-skel' style='height:120px'></div><p>${t('Revisando tu pago…', 'Checking your payment…')}</p></div>`;
     let r = null;
     for(let i = 0; i < 20; i++){
-      try{ r = await post({accion:'estado', ref}); }catch(x){ r = {error: x.message}; } // si la consulta falla, se vuelve a intentar
-      if((r.estado && r.estado !== 'pendiente') || pago === 'error' || (r.error && i >= 3)) break; // pagada, revisar, cancelada o vencida: se muestra al tiro
+      try{ r = await post({accion:'estado', ref}); }catch(x){ r = {error: x.message}; }
+      if(r.estado === 'pagada' || r.estado === 'revisar' || pago === 'error' || r.error) break;
       await new Promise(ok => setTimeout(ok, 3000));
     }
     const pintarVuelta = () => {
@@ -466,12 +466,11 @@
       bindIdioma(pintarVuelta);
       return;
     }
-    // Volvió con el pago aprobado (pago=ok) pero aún no se ve confirmado, o la consulta falló: nunca decir "no se hizo ningún cobro"
-    const cancelada = r && r.estado === 'cancelada', pendiente = !cancelada && pago !== 'error' && (!r || r.error || r.estado === 'pendiente' || pago === 'ok');
+    const pendiente = r && r.estado === 'pendiente' && pago !== 'error';
     root.innerHTML = idioma() + `<div class='rs-card rs-done'><div class='ic' style='background:#fbeee2;color:#b5662b'>${pendiente ? '…' : '!'}</div>
-      <h2>${cancelada ? t('Esta clase fue cancelada', 'This lesson was cancelled') : pendiente ? t('Tu pago está en revisión', 'Your payment is being processed') : t('El pago no se completó', 'The payment was not completed')}</h2>
-      <p>${cancelada ? t('Si ya pagaste, te contactamos para cambiar la hora o devolverte el dinero.', 'If you already paid, we will contact you to change the time or refund you.') : pendiente ? t('Apenas se confirme el pago te llega el comprobante por correo. Guardamos tu horario por unos minutos.', 'As soon as the payment is confirmed you will get the receipt by email. We are holding your time for a few minutes.') : t('No se hizo ningún cobro. Puedes intentarlo de nuevo.', 'You were not charged. You can try again.')}</p>
-      <a class='rs-btn2' href='/reservar/'>${pendiente || cancelada ? t('Volver', 'Back') : t('Intentar de nuevo', 'Try again')}</a></div>
+      <h2>${pendiente ? t('Tu pago está en revisión', 'Your payment is being processed') : t('El pago no se completó', 'The payment was not completed')}</h2>
+      <p>${pendiente ? t('Apenas se confirme el pago te llega el comprobante por correo. Guardamos tu horario por unos minutos.', 'As soon as the payment is confirmed you will get the receipt by email. We are holding your time for a few minutes.') : t('No se hizo ningún cobro. Puedes intentarlo de nuevo.', 'You were not charged. You can try again.')}</p>
+      <a class='rs-btn2' href='/reservar/'>${pendiente ? t('Volver', 'Back') : t('Intentar de nuevo', 'Try again')}</a></div>
       <a class='rs-wa' target='_blank' rel='noopener' href='${waLink(t('Hola Storm, tuve un problema al pagar mi clase', 'Hi Storm, I had a problem paying for my lesson') + ' (' + ref + ')')}'>${t('¿Problemas? Escríbenos por WhatsApp', 'Problems? Message us on WhatsApp')}</a>`;
     bindIdioma(pintarVuelta);
     };
