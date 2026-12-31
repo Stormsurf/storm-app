@@ -55,7 +55,7 @@
 .pg-med{display:grid;grid-template-columns:22px 1fr;align-items:center;column-gap:12px;row-gap:9px;width:100%;margin-top:10px;border:1.5px solid var(--line);border-radius:16px;padding:15px 14px;background:#fff;font:inherit;color:var(--ink);text-align:left;cursor:pointer}
 .pg-med>u{width:22px;height:22px;border-radius:50%;border:1.5px solid #B9C3C7;box-sizing:border-box}
 .pg-med>span{min-width:0;font-size:1.6rem;line-height:1.3}.pg-med>span b{font-weight:600}.pg-med>span em{font-style:normal;opacity:.35;margin:0 5px}
-.pg-med>span small{display:block;font-size:1.25rem;opacity:.6;margin-top:3px}
+.pg-med>span small{display:block;font-size:1.25rem;opacity:.6;margin-top:3px}.pg-med>span small[hidden]{display:none}
 .pg-logos{grid-column:2;display:flex;gap:5px}.pg-logos svg{display:block;width:40px;height:26px;border-radius:5px}
 @media (min-width:560px){.pg-med{grid-template-columns:22px 1fr auto}.pg-logos{grid-column:3}}
 .pg-med.on{border-color:var(--ac);background:var(--ac-soft)}.pg-med.on>u{border:7px solid var(--ac)}
@@ -162,7 +162,7 @@
         <h2 class="pg-h2">${EN ? 'How would you like to pay?' : '¿Cómo quieres pagar?'}</h2>
         <button class="pg-med" id="op-wp" type="button"><u></u><span><b>Webpay</b><em>|</em>${EN ? 'Credit and debit' : 'Crédito y débito'}<small hidden></small></span>${logos(['webpay', 'visa', 'master'])}</button>
         ${D.mp ? `<button class="pg-med" id="op-mp" type="button"><u></u><span><b>Mercado Pago</b><em>|</em>${EN ? 'Cards and Apple Pay' : 'Tarjetas y Apple Pay'}<small hidden></small></span>${logos(['mp', 'visa', 'master', 'apple'])}</button>` : ''}
-        ${D.transferencia ? `<button class="pg-opt" id="op-tr" type="button"><i>🏦</i><span><b>${EN ? 'Bank transfer' : 'Transferencia'}</b><small>${EN ? 'Transfer and upload the receipt' : 'Transfiere y sube el comprobante'}</small></span></button>` : ''}
+        ${D.transferencia ? `<button class="pg-med" id="op-tr" type="button"><u></u><span><b>${EN ? 'Bank transfer' : 'Transferencia'}</b><em>|</em>${EN ? 'Upload the receipt' : 'Sube el comprobante'}</span></button>` : ''}
         <div class="pg-err" id="err" hidden></div>
         <p class="pg-note">${D.mp ? (EN ? 'Secure payment with Webpay (Transbank) or Mercado Pago. No installments.' : 'Pago seguro con Webpay (Transbank) o Mercado Pago.') : (EN ? 'Payments are processed securely by Transbank (Webpay).' : 'Pago seguro con Webpay (Transbank).')}</p>${volverApp()}`;
       // Tocar una opción lleva a pagar ahí (Webpay o Mercado Pago)
