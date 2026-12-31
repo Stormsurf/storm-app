@@ -87,7 +87,9 @@
   const pendientes = () => colaLeer().length;
   function enFondo(body, que, ok, mal){
     const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-    const c = colaLeer(); c.push({ id, que, body: Object.assign({}, body, { idem: id }) }); colaGuardar(c);
+    // Un pago de Adultos que se vuelve a mandar con "Reintentar" lleva el mismo código, así la planilla no lo anota dos veces (31-12).
+    const mismo = body.idem && body.accion === 'adultos-pago-manual';
+    const c = colaLeer(); c.push({ id, que, body: Object.assign({}, body, { idem: mismo ? body.idem : id }) }); colaGuardar(c);
     alListo[id] = { ok, mal };
     if(navigator.onLine !== false) estado('Guardado ✓', false, true);
     procesar(); return id;
