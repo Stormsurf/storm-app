@@ -308,7 +308,7 @@
       Object.assign({}, base, { ref: 'DEMO-I3', fecha: dia(1), hora: '09:30', nombre: 'Luis Rojas (ejemplo)', personas: 1, total: 35000, fichas: ['Luis Rojas'], importante: [{ nombre: 'Luis Rojas', items: [{ t: 'Medicamentos contraindicados', d: 'Usa inhalador para el asma' }] }] })];
     StormEscuela.ir('dia');
   }
-  // ?demo=1&vista=terminos (Isidora 31-12): clase de ejemplo sin pagar; al cobrar en la escuela sale la frase de los términos para decirle al cliente.
+  // ?demo=1&vista=terminos (Isidora 31-12): clase de ejemplo sin pagar, para cobrarla en la escuela.
   function demoTerminos(){
     const E = StormEscuela.datos(); if(!E) return;
     E.reservas = E.reservas.concat([{ ref: 'DEMO-T1', estado: 'pagada', medio: 'Por pagar', total: 60000, personas: 2, menores: 0, ayudantes: [], fichas: [], duracion: 90, telefono: '+56977778888', correo: 'ejemplo@correo.cl',
