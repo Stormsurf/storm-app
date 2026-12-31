@@ -653,8 +653,8 @@
   const sueldosSw = on => `<div class='pn-fsw pn-ssw'><button data-ssw='gastos' class='${on==='gastos'?'on':''}'>Academia Anual</button><button data-ssw='sueldosv' class='${on==='sueldosv'?'on':''}'>Academia de Verano</button></div>`;
   const sueldosSwBind = pane => pane.querySelectorAll('[data-ssw]').forEach(b => b.onclick = () => { if(b.classList.contains('on')) return;
     try{ sessionStorage.setItem(KEY + '-sueldos', b.dataset.ssw); }catch(_){} fSub = b.dataset.ssw; mostrarFsub(); });
-  // Categorías del Verano en orden; el cargo de la planilla Equipo Verano dice a cuál va. Sin cargo = arriba sin título (Isidora).
-  const SV_CAT = [['', /^\s*$/], ['Kids', /kid/i], ['Iniciante', /inicia/i], ['Progress', /progres/i], ['Intermedio', /intermed/i], ['Avanzado', /avanzad/i],
+  // Categorías del Verano en orden; el cargo de la planilla Equipo Verano dice a cuál va. Sin cargo = arriba sin título.
+  const SV_CAT = [['Administradora', /admin/i], ['', /^\s*$/], ['Kids', /kid/i], ['Iniciante', /inicia/i], ['Progress', /progres/i], ['Intermedio', /intermed/i], ['Avanzado', /avanzad/i],
     ['Federados', /federad/i], ['Ayudantes', /ayudant/i], ['Recepción', /recep/i], ['Catering', /catering|cocin|comida/i]];
   const svCat = c => { const i = SV_CAT.findIndex(([, re]) => re.test(String(c || ''))); return i < 0 ? SV_CAT.length : i; };
   // Bajo el nombre solo lo que el título no dice ("Recepción fin de semana" sí, "Kids" no)
@@ -712,7 +712,7 @@
     const dias = tipo => { const o = []; for(let d = tipo === 'fds' ? 1 : 4; d <= (tipo === 'fds' ? 31 : 29); d++){ const w = new Date(2027, 0, d).getDay();
       if(tipo === 'fds' ? (w !== 0 && w !== 6) : (w === 0 || w === 6 || (tipo === 4 && w === 3))) continue; o.push({fecha: '2027-01-' + String(d).padStart(2, '0'), falto: false, pagado: false}); } return o; };
     const P = (nombre, cargo, dia, tipo) => ({nombre, cargo, dia, fijo: 0, dias: dias(tipo), mesPagado: false});
-    const personas = [P('Isidora','',35000,4), P('Lilianet','Recepción',35000,5), P('Samanta','Recepción fin de semana',30000,'fds'), P('Diego Téllez','Federados',35000,5), P('Celeste Alvarez','Kids',25000,4), P('Pedro Castillo','Kids',25000,4),
+    const personas = [P('Isidora','Administradora',35000,4), P('Lilianet','Recepción',35000,5), P('Samanta','Recepción fin de semana',30000,'fds'), P('Diego Téllez','Federados',35000,5), P('Celeste Alvarez','Kids',25000,4), P('Pedro Castillo','Kids',25000,4),
       P('Emerson Donoso','Iniciante',25000,4), P('Esteban Lobos','Iniciante',25000,4), P('Artemio Espinoza','Progress',25000,4), P('Jean Marie Perramant','Progress',25000,4), P('Iñaki Maturana','Intermedio',25000,4),
       P('Juan Manuel Espinoza','Intermedio',30000,4), P('Francisco Jara','Avanzado',25000,4), P('Andrea Petersen','Ayudante',15000,4), P('Lila Alvarez','Ayudante',8125,4), P('Ema Rodriguez','Ayudante',6250,4), P('Alejandro Heaguer','Ayudante',8125,4), P('Sofia Scotti','Catering',18750,4)];
     // como en la planilla: Pedro y Juan Manuel solo semanas 1 y 2, Andrea parte el jueves 7
