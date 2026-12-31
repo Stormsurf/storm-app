@@ -432,11 +432,7 @@
 
   // A mano se puede anotar a cualquier hora (cada 30 min, 7:00 a 19:30), no solo los bloques de la web
   const horasMano = () => { const l = new Set(E.horarios); for (let m = 7 * 60; m <= 19 * 60 + 30; m += 30) l.add(String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0')); return [...l].sort(); };
-  // Hasta cuándo se guarda el horario de una clase con link de pago (Isidora 31-12): "hoy a las 16:30", "mañana a las 9:00", "el sábado 3 de enero a las 10:00"
-  const hastaTxt = ms => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santiago', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(ms)).map(x => [x.type, x.value]));
-    const f = p.year + '-' + p.month + '-' + p.day, h = (+p.hour) + ':' + p.minute, h0 = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santiago', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date()).map(x => [x.type, x.value])), hoy = h0.year + '-' + h0.month + '-' + h0.day;
-    return (f === hoy ? 'hoy' : f === sumar(hoy, 1) ? 'mañana' : 'el ' + flarga(f).toLowerCase()) + ' a las ' + h; };
-  const msgLink = L => 'Hola ' + L.nombre.split(' ')[0] + '! Te dejo el link para pagar tu clase de surf con Storm: ' + flarga(L.fecha).toLowerCase() + ' a las ' + L.hora + ', ' + L.personas + (L.personas === 1 ? ' persona' : ' personas') + (L.instructores > 1 ? ' con ' + L.instructores + ' instructores' : '') + ', ' + clp(L.total) + '.' + (L.pagaHasta ? ' Tienes hasta ' + hastaTxt(L.pagaHasta) + ' para pagar; si no, el horario se libera para otra persona.' : '') + ' Al pagar te llega el comprobante y la ficha para llenar.\n' + L.url;
+  const msgLink = L => 'Hola ' + L.nombre.split(' ')[0] + '! Te dejo el link para pagar tu clase de surf con Storm: ' + flarga(L.fecha).toLowerCase() + ' a las ' + L.hora + ', ' + L.personas + (L.personas === 1 ? ' persona' : ' personas') + (L.instructores > 1 ? ' con ' + L.instructores + ' instructores' : '') + ', ' + clp(L.total) + '. El pago tiene que ser realizado ahora, porque si no el horario se libera. Al pagar te llega el comprobante y la ficha para llenar.\n' + L.url;
   const sv = d => `<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'>${d}</svg>`;
   const ICO = {
     dia: sv("<rect x='3.5' y='5' width='17' height='15' rx='3'/><path d='M3.5 10h17M8 3v4M16 3v4'/>"),
@@ -485,7 +481,7 @@
     let h = `<style>${css}</style>`, cuerpo = '';
     const toast = msg; msg = '';
     if (linkNuevo) { const L = linkNuevo;
-      cuerpo += `<div class='pn-card' style='border:2px solid #0f6e74'><h3>Link de pago listo</h3><p class='pn-sub'>${esc(L.nombre)} · ${esc(flarga(L.fecha))} ${esc(L.hora)} · ${L.personas} persona${L.personas === 1 ? '' : 's'} · ${clp(L.total)}. ${L.pagaHasta ? 'El horario queda guardado hasta ' + esc(hastaTxt(L.pagaHasta)) + '. Si no paga, se libera solo.' : 'El horario queda guardado aunque no pague: si no viene, cancélala a mano.'}</p>
+      cuerpo += `<div class='pn-card' style='border:2px solid #0f6e74'><h3>Link de pago listo</h3><p class='pn-sub'>${esc(L.nombre)} · ${esc(flarga(L.fecha))} ${esc(L.hora)} · ${L.personas} persona${L.personas === 1 ? '' : 's'} · ${clp(L.total)}. El horario queda guardado aunque no pague: si no viene, cancélala a mano.</p>
         <div class='es-acc'>${wa(L.telefono) ? `<a class='es-btn' style='text-decoration:none' target='_blank' rel='noopener' href='https://wa.me/${wa(L.telefono)}?text=${encodeURIComponent(msgLink(L))}'>Mandar por WhatsApp</a>` : ''}<button class='es-btn sec' data-lf='${esc(msgLink(L))}'>Copiar mensaje</button><button class='pn-link' data-lnx>Cerrar</button></div></div>`; }
     const IT = recep ? [['dia', 'Agenda'], ['reservas', 'Clases'], ['packs', 'Packs']] : admin ? [['dia', 'Agenda'], ['reservas', 'Clases'], ['packs', 'Packs'], ['pagos', 'Pagos'], ['ajustes', 'Ajustes']] : [['dia', 'Agenda'], ['reservas', 'Mis clases'], ['calendario', 'Disponibilidad'], ['pagos', 'Mis pagos']];
     const TIT = { dia: 'Agenda del día', clientes: 'Clientes', reservas: admin ? 'Clases' : 'Mis clases', calendario: admin ? 'Disponibilidad de instructores' : 'Mi disponibilidad', pagos: admin ? 'Pagos a instructores' : 'Mis pagos', ajustes: 'Ajustes' };
@@ -609,7 +605,7 @@
   const bonoTxt = b => clp(b.quedan) + (b.usado ? ' de ' + clp(b.monto) : '') + ' · ' + (b.vencido ? 'venció' : 'vence') + ' el ' + fcorta(b.vence);
   function estadoDe(r) {
     if (r.estado === 'cancelada') return { c: 'gris', i: '×', t: 'Cancelada' };
-    if (r.estado === 'pendiente') return { c: 'pend', i: '$', t: r.linkPago && r.nota && /mano/.test(r.nota) ? 'Esperando pago' + (r.pagaHasta ? ' hasta ' + hastaTxt(r.pagaHasta) : '') : 'Pagando ahora' };
+    if (r.estado === 'pendiente') return { c: 'pend', i: '$', t: r.linkPago && r.nota && /mano/.test(r.nota) ? 'Esperando pago' : 'Pagando ahora' };
     if (r.estado === 'revisar') return { c: 'mal', i: '!', t: 'Revisar: ' + (r.nota || '') };
     if (r.medio === 'Pack') { const k = packDeClase(r), n = k ? (k.refs || []).indexOf(r.ref) + 1 : 0; return { c: 'ok', i: '$', t: 'Pack' + (n ? ' · clase ' + n + ' de ' + k.clases : '') }; }
     if (r.medio === 'Gift card') return { c: 'ok', i: '$', t: 'Gift card' + (r.pack ? ' ' + r.pack : '') };
@@ -698,7 +694,7 @@
   function paginaClase(r, admin) {
     const E0 = estadoDe(r), nf = (r.fichas || []).length, viva = r.estado !== 'cancelada';
     const pide = 'Hola ' + r.nombre.split(' ')[0] + ', antes de la clase de surf necesitamos la ficha de cada participante (2 minutos): ' + (r.linkFicha || '');
-    const ml = r.linkPago ? msgLink({ nombre: r.nombre, fecha: r.fecha, hora: r.hora, personas: r.personas, instructores: r.instructores.length, total: r.total, url: r.linkPago, pagaHasta: r.pagaHasta }) : '';
+    const ml = r.linkPago ? msgLink({ nombre: r.nombre, fecha: r.fecha, hora: r.hora, personas: r.personas, instructores: r.instructores.length, total: r.total, url: r.linkPago }) : '';
     let h = `<div class='es-pg'>${cabeza('Clase')}<div class='es-pgb'>`;
     const esCli = admin && (E.clientes || []).some(c => c.nombre === r.nombre);
     h += `<div class='es-hero'>${avatar(r.nombre, 'xl')}<div><b${esCli ? ` class='es-tapn' data-cliv='${esc(r.nombre)}'` : ''}>${esc(r.nombre)}${esCli ? ' <span>›</span>' : ''}</b><small>${esc(flarga(r.fecha))} · ${esc(r.hora)} a ${fin(r.hora, r.duracion)}</small></div></div>`;
@@ -728,7 +724,7 @@
       if (bu) pago = (r.medio === 'Bono' ? '' : pago) + fila('$', 'Bono a favor usado', '−' + clp(bu.monto) + (r.medio === 'Bono' ? ' · la clase quedó pagada con su bono' : ' descontados del precio de la clase'), { ic: 'ok' });
       if (viva && (r.medio === 'Por pagar' || r.estado === 'pendiente')) pago += `<div class='es-rpago'><span>¿Ya pagó? Toca cómo:</span>${MEDIOS.filter(m => !['Por pagar', 'Mercado Pago'].includes(m[0])).map(([v, t]) => `<button data-pago='${esc(r.ref)}' data-m='${v}'>${t}</button>`).join('')}</div>`;
       h += grupo('Pago', [pago, viva ? cobroFila(r.nombre, r.telefono) : '',
-        r.linkPago && wa(r.telefono) ? fila(ICO_S.wa, 'Mandar link de pago por WhatsApp', r.pagaHasta ? 'Si no paga hasta ' + hastaTxt(r.pagaHasta) + ', el horario se libera solo' : '', { tag: 'a', at: `target='_blank' rel='noopener' href='https://wa.me/${wa(r.telefono)}?text=${encodeURIComponent(ml)}'`, ic: 'ok' }) : '',
+        r.linkPago && wa(r.telefono) ? fila(ICO_S.wa, 'Mandar link de pago por WhatsApp', '', { tag: 'a', at: `target='_blank' rel='noopener' href='https://wa.me/${wa(r.telefono)}?text=${encodeURIComponent(ml)}'`, ic: 'ok' }) : '',
         r.linkPago ? fila(ICO_S.link, 'Copiar link de pago', '', { tag: 'button', at: `data-lf='${esc(ml)}'` }) : '']);
     }
     if (r.estado !== 'pendiente') {
