@@ -432,7 +432,7 @@
 
   // A mano se puede anotar a cualquier hora (cada 30 min, 7:00 a 19:30), no solo los bloques de la web
   const horasMano = () => { const l = new Set(E.horarios); for (let m = 7 * 60; m <= 19 * 60 + 30; m += 30) l.add(String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0')); return [...l].sort(); };
-  const msgLink = L => 'Hola ' + L.nombre.split(' ')[0] + '! Te dejo el link para pagar tu clase de surf con Storm: ' + flarga(L.fecha).toLowerCase() + ' a las ' + L.hora + ', ' + L.personas + (L.personas === 1 ? ' persona' : ' personas') + (L.instructores > 1 ? ' con ' + L.instructores + ' instructores' : '') + ', ' + clp(L.total) + '. El pago tiene que ser realizado ahora, porque si no el horario se libera. Al pagar te llega el comprobante y la ficha para llenar.\n' + L.url;
+  const msgLink = L => 'Hola ' + L.nombre.split(' ')[0] + '! Te dejo el link para pagar tu clase de surf con Storm: ' + flarga(L.fecha).toLowerCase() + ' a las ' + L.hora + ', ' + L.personas + (L.personas === 1 ? ' persona' : ' personas') + (L.instructores > 1 ? ' con ' + L.instructores + ' instructores' : '') + ', ' + clp(L.total) + '. Por favor realiza el pago apenas recibas este mensaje, porque si no el horario se libera. Al pagar te llega el comprobante y la ficha para llenar.\n' + L.url;
   const sv = d => `<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'>${d}</svg>`;
   const ICO = {
     dia: sv("<rect x='3.5' y='5' width='17' height='15' rx='3'/><path d='M3.5 10h17M8 3v4M16 3v4'/>"),
