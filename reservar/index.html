@@ -125,6 +125,17 @@
 .rs-lang{display:flex;justify-content:flex-end;gap:4px;margin:0 0 4px}
 .rs-lang button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:5px 12px;font:inherit;font-size:1.25rem;font-weight:600;cursor:pointer;color:var(--ink)}
 .rs-lang button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+/* Isidora 31-12: elegir cómo pagar aquí mismo (Webpay o Mercado Pago), sin pasar por otra pantalla */
+.rs-como{margin:18px 0 2px;font-size:1.7rem;font-weight:600;text-align:center}
+.rs-tot{display:flex;justify-content:space-between;align-items:baseline;margin-top:14px;font-size:1.5rem;color:var(--mute)}.rs-tot b{font-size:2.2rem;color:var(--ink)}
+.rs-med{display:grid;grid-template-columns:22px 1fr;align-items:center;column-gap:12px;row-gap:9px;width:100%;margin-top:10px;border:1.5px solid var(--line, #E3E1DC);border-radius:16px;padding:15px 14px;background:#fff;font:inherit;color:var(--ink);text-align:left;cursor:pointer}
+.rs-med>u{width:22px;height:22px;border-radius:50%;border:1.5px solid #B9C3C7;box-sizing:border-box}
+.rs-med>span{min-width:0;font-size:1.55rem;line-height:1.3}.rs-med>span b{font-weight:600}.rs-med>span em{font-style:normal;opacity:.35;margin:0 5px}
+.rs-med>span small{display:block;font-size:1.25rem;color:var(--mute);margin-top:3px}.rs-med>span small[hidden]{display:none}
+.rs-med:disabled{cursor:default}.rs-off .rs-med{opacity:.45}
+.rs-med.on{border-color:var(--ink)}.rs-med.on>u{border:7px solid var(--ink)}
+.rs-logos{grid-column:2;display:flex;gap:6px;font-style:normal}.rs-logos b{display:flex;align-items:center;justify-content:center;width:44px;height:28px;box-sizing:border-box;padding:5px 6px;background:#fff;border:1px solid #DADDE0;border-radius:6px}.rs-logos b.wp{width:62px}.rs-logos img{display:block;max-width:100%;max-height:100%}
+@media (min-width:560px){.rs-med{grid-template-columns:22px 1fr auto}.rs-logos{grid-column:3}}
 </style>
 </head>
 <body>
@@ -267,6 +278,18 @@
     return h;
   }
 
+  // Logos oficiales (los mismos de /pagar, en /img/pagos/)
+  const LOGO = { webpay: ['webpay.svg', 'Webpay', 'wp'], visa: ['visa.svg', 'Visa'], master: ['mastercard.svg', 'Mastercard'], mp: ['mercadopago.svg', 'Mercado Pago'], apple: ['apple-pay.svg', 'Apple Pay'] };
+  const logos = l => "<i class='rs-logos'>" + l.map(k => `<b class='${LOGO[k][2] || ''}'><img src='/img/pagos/${LOGO[k][0]}' alt='${LOGO[k][1]}'></b>`).join('') + '</i>';
+  // La reserva ya creada (para no crear otra si vuelve atrás o elige el otro medio): se reutiliza mientras los datos sean los mismos.
+  let RES = null; try{ RES = JSON.parse(sessionStorage.getItem('storm-reserva-pago') || 'null'); }catch(_){}
+  // Abre el pago elegido (Webpay o Mercado Pago) de una orden de Storm. Devuelve { ok } o { error, vencida }.
+  async function abrirPago(o, medio){
+    const r = await fetch('/api/pagar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(medio === 'mp' ? { o, mp: 1 } : { o, flow: 1 }) }).then(x => x.json()).catch(() => ({ ok: false, error: t('No pudimos conectarnos. Revisa tu internet e intenta de nuevo.', 'We could not connect. Check your internet and try again.') }));
+    if(r.ok && r.url && r.token_ws){ const fm = document.createElement('form'); fm.method = 'POST'; fm.action = r.url; fm.innerHTML = '<input type="hidden" name="token_ws">'; fm.firstChild.value = r.token_ws; document.body.appendChild(fm); fm.submit(); return { ok: true }; }
+    if(r.ok && r.url){ location.href = r.url; return { ok: true }; }
+    return { error: r.error || t('No se pudo iniciar el pago.', 'Could not start the payment.'), vencida: /ya no está disponible|ya está hecho|No encontramos/.test(r.error || '') };
+  }
   const botonTxt = (listo, precio) => P ? (S.turnos.length > 1 ? t('Agendar mis ' + S.turnos.length + ' clases', 'Book my ' + S.turnos.length + ' lessons') : t('Agendar mi clase', 'Book my lesson')) : !listo ? t('Pagar', 'Pay') : S.pack ? t('Pagar pack ', 'Pay pack ') + clp(precioPack(precio)) : t('Pagar ', 'Pay ') + clp(precio * S.turnos.length);
   function pintar(){
     const p = S.personas, G = grupos(p, S.menores, S.ninos), precio = totalDe(p, S.menores, S.ninos), listo1 = p > 0, listo2 = listo1 && S.turnos.length > 0;
@@ -305,9 +328,13 @@
           <label class='rs-chk'><input type='checkbox' name='acepta'> ${t('Acepto los términos y condiciones y la Declaración de Conocimiento y Aceptación de Riesgos.', 'I accept the terms and conditions and the Risk Awareness and Acceptance Declaration.')}</label>
         </div>
         ${listo2 ? `<div class='rs-sum'>${S.turnos.map(x => `<b>${fd(x.fecha)}</b>, ${t('de', 'from')} ${x.hora} ${t('a', 'to')} ${fin(x.hora)}`).join('<br>')}${S.pack && !P ? `<br>🎟️ ${t('Pack de', 'Pack of')} ${PK().clases} ${t('clases', 'lessons')}: ${PK().clases - S.turnos.length ? t('agendas ' + S.turnos.length + ' ahora y te ' + (PK().clases - S.turnos.length === 1 ? 'queda 1' : 'quedan ' + (PK().clases - S.turnos.length)) + ' para después', 'you book ' + S.turnos.length + ' now and ' + (PK().clases - S.turnos.length) + ' left for later') : t('agendas todas ahora', 'you book them all now')}` : ''}${S.turnos.length > 1 && !P && !(S.pack) ? `<br>${S.turnos.length} ${t('clases', 'lessons')} × ${clp(precio)} = <b>${clp(precio * S.turnos.length)}</b>` : ''}<br>${inter ? t('Clase intermedia · ', 'Intermediate lesson · ') : ''}${pl(p, 'persona', 'personas', 'person', 'people')}${conInstr(G.length)}${S.menores ? ' · ' + S.menores + t(' menor' + (S.menores===1?'':'es') + ' de 8', ' under 8') : ''}${S.ninos ? ' · ' + S.ninos + t(' de 7 a 11', ' aged 7 to 11') : ''} · ${esc(D.lugar || 'Playa de Matanzas')}</div>` : ''}
-        <button class='rs-go' id='rs-go'${listo2?'':' disabled'}>${botonTxt(listo2, precio)}</button>
+        ${P ? `<button class='rs-go' id='rs-go'${listo2?'':' disabled'}>${botonTxt(listo2, precio)}</button>` : `<div${listo2 ? '' : " class='rs-off'"}>
+          ${listo2 ? `<div class='rs-tot'><span>Total</span><b>${clp(S.pack ? precioPack(precio) : precio * S.turnos.length)}</b></div>` : ''}
+          <p class='rs-como'>${t('¿Cómo quieres pagar?', 'How would you like to pay?')}</p>
+          <button class='rs-med' data-medio='webpay'${listo2?'':' disabled'}><u></u><span><b>Webpay</b><em>|</em>${t('Crédito y débito', 'Credit and debit')}<small hidden></small></span>${logos(['webpay', 'visa', 'master'])}</button>
+          <button class='rs-med' data-medio='mp'${listo2?'':' disabled'}><u></u><span><b>Mercado Pago</b><em>|</em>${t('Tarjetas y Apple Pay', 'Cards and Apple Pay')}<small hidden></small></span>${logos(['mp', 'visa', 'master', 'apple'])}</button></div>`}
         <p class='rs-err' id='rs-err' hidden></p>
-        ${P ? '' : `<p class='rs-mp'>🔒 ${t('Pago seguro en línea', 'Secure online payment')}</p>`}
+        ${P ? '' : `<p class='rs-mp'>🔒 ${t('Pago seguro con Webpay (Transbank) o Mercado Pago. Sin cuotas.', 'Secure payment with Webpay (Transbank) or Mercado Pago. No installments.')}</p>`}
       </div>
       ${P ? '' : giftBox()}
       <a class='rs-wa' target='_blank' rel='noopener' href='${waLink(t('Hola Storm, tengo una pregunta sobre las clases de surf', 'Hi Storm, I have a question about the surf lessons'))}'>${t('¿Dudas? Escríbenos por WhatsApp', 'Questions? Message us on WhatsApp')}</a>`;
@@ -336,22 +363,48 @@
     const gcg = $('#rs-gcgo'); if(gcg){ gcg.onclick = usarGift; $('#rs-gc').onkeydown = ev => { if(ev.key === 'Enter') usarGift(); }; }
     const pkn = $('#rs-pack-no'); if(pkn) pkn.onclick = () => { S.pack = false; pintar(); };
     const pk = $('#rs-pack'); if(pk) pk.onclick = () => { S.pack = !S.pack; if(tope()){ S.turnos = S.turnos.filter(x => x.fecha <= tope()); if(S.fecha > tope()) S.fecha = ''; } S.turnos = S.turnos.slice(0, maxTurnos()); pintar(); };
+    root.querySelectorAll('[data-medio]').forEach(b => b.onclick = () => reservarYPagar(b));
     const go = $('#rs-go');
-    if(go) go.onclick = async () => {
+    if(go) go.onclick = () => reservarYPagar(go);
+  }
+  // Al volver atrás desde Webpay o Mercado Pago (Safari guarda la página): los botones vuelven a estar listos
+  window.addEventListener('pageshow', ev => { if(ev.persisted && root.querySelector('[data-medio]')) pintar(); });
+  async function reservarYPagar(go){
+    {
       const f = {}; root.querySelectorAll('.rs-f [name]').forEach(i => f[i.name] = i.type === 'checkbox' ? i.checked : i.value.trim());
       const e = $('#rs-err'), msg = s => { e.hidden = false; e.textContent = s; };
       if(f.nombre.length < 2) return msg(t('Escribe tu nombre.', 'Please write your name.'));
       if(f.telefono.replace(/\D/g,'').length < 8) return msg(t('Revisa tu teléfono.', 'Please check your phone number.'));
       if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f.correo)) return msg(t('Revisa tu correo.', 'Please check your email.'));
       if(!f.acepta) return msg(t('Para reservar, acepta los términos y condiciones y la Declaración de Aceptación de Riesgos.', 'To book, please accept the terms and conditions and the Risk Acceptance Declaration.'));
-      go.disabled = true; go.textContent = P ? t('Agendando…', 'Booking…') : t('Conectando con el pago…', 'Connecting to payment…'); e.hidden = true;
+      const medio = go.dataset.medio, todos = [...root.querySelectorAll('[data-medio]')], sm = medio ? go.querySelector('small') : null;
+      const listo = () => { if(medio){ todos.forEach(x => x.disabled = false); go.classList.remove('on'); sm.hidden = true; } else { go.disabled = false; go.textContent = botonTxt(true, totalDe(S.personas, S.menores, S.ninos)); } };
+      if(medio){ todos.forEach(x => x.disabled = true); go.classList.add('on'); sm.hidden = false; sm.textContent = t('Te llevamos a ', 'Taking you to ') + (medio === 'mp' ? 'Mercado Pago' : 'Webpay') + '…'; }
+      else { go.disabled = true; go.textContent = t('Agendando…', 'Booking…'); }
+      e.hidden = true;
+      const clave = JSON.stringify([S.nivel, S.personas, S.menores, S.ninos, S.turnos, S.pack, f.nombre, f.telefono, f.correo, f.comentario]);
+      // Ya reservado con estos mismos datos (volvió atrás o eligió el otro medio): solo se abre el pago, sin otra reserva
+      if(medio && RES && RES.clave === clave && RES.o){
+        const a = await abrirPago(RES.o, medio);
+        if(a.ok) return;
+        if(!a.vencida){ listo(); return msg(a.error); }
+        RES = null; try{ sessionStorage.removeItem('storm-reserva-pago'); }catch(_){}
+      }
       try{
         const r = await post(Object.assign({accion:'reservar', nivel: S.nivel, personas: S.personas, menores: S.menores, ninos: S.ninos, fecha: S.turnos[0].fecha, hora: S.turnos[0].hora, turnos: S.turnos, idioma: L, pack: P ? q.get('pack') : S.pack ? 'comprar' : '', k: P ? q.get('k') : ''}, f));
         try{ sessionStorage.setItem('storm-reserva', JSON.stringify({ref: r.ref})); }catch(_){}
         if(r.pack){ try{ history.replaceState(null, '', '/reservar/?ref=' + encodeURIComponent(r.ref) + '&pago=ok'); }catch(_){} window.scrollTo(0, 0); return vuelta(r.ref, 'ok'); }
-        location.href = (u => { const m = /[?&]order_id=(ORD[A-Z0-9]+)/.exec(u || ''); return m ? '/pagar/?o=' + m[1] + '&l=' + L : /\/pagar\/\?o=/.test(u || '') ? u + '&l=' + L : u; })(r.url);
-      }catch(x){ go.disabled = false; go.textContent = botonTxt(true, totalDe(S.personas, S.menores, S.ninos)); msg(x.message); if(/ocup|ya no/.test(x.orig || '')) cargar(); }
-    };
+        const link = (u => { const m = /[?&]order_id=(ORD[A-Z0-9]+)/.exec(u || ''); return m ? '/pagar/?o=' + m[1] + '&l=' + L : /\/pagar\/\?o=/.test(u || '') ? u + '&l=' + L : u; })(r.url);
+        const o = (/[?&]o=([A-Z0-9]+)/.exec(link || '') || [])[1];
+        if(medio && o){
+          RES = { clave, o, ref: r.ref }; try{ sessionStorage.setItem('storm-reserva-pago', JSON.stringify(RES)); }catch(_){}
+          const a = await abrirPago(o, medio);
+          if(a.ok) return;
+          listo(); return msg(a.error); // la hora queda guardada: puede intentar de nuevo con cualquiera de los dos
+        }
+        location.href = link;
+      }catch(x){ listo(); msg(x.message); if(/ocup|ya no/.test(x.orig || '')) cargar(); }
+    }
   }
 
   // Vuelta desde el pago
