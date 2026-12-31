@@ -864,9 +864,10 @@ async function avisarInstructores(env, r, a) {
   const ins = parseLista(r.instructores), dur = durDe(a, r);
   const cuando = diaCorto(r.fecha) + ' · ' + r.hora + ' a ' + deMin(aMin(r.hora) + dur), cuandoC = fechaLarga(r.fecha) + ', ' + r.hora + ' hrs';
   const lista = (await env.DB.prepare('SELECT nombre, correo FROM instructores').all()).results.filter(i => ins.includes(i.nombre) && i.correo);
-  await Promise.all([enviarPush(env, lista.map(i => i.correo), 'Nueva clase particular 🏄', cuando + '\n' + quienClase(r) + (ins.length > 1 ? ' · con ' + ins.join(' y ') : ''), r.ref)].concat(
+  let imp = ''; try { const l = importantes(await fichasDe(env.DB, r.ref)); if (l.length) imp = '\n⚠️ ' + importanteTxt(l).replace(/\n/g, '\n⚠️ '); } catch (_) {}
+  await Promise.all([enviarPush(env, lista.map(i => i.correo), 'Nueva clase particular 🏄', cuando + '\n' + quienClase(r) + (ins.length > 1 ? ' · con ' + ins.join(' y ') : '') + imp, r.ref)].concat(
     lista.map(i => enviarCorreo(env, { to: i.correo, subject: 'Nueva clase particular · ' + cuandoC,
-      body: 'Hola ' + i.nombre + ',\n\nTienes una clase particular:\n' + cuandoC + '\n' + r.personas + ' persona(s)' + edades(r) + '\nCliente: ' + r.nombre + ' · ' + r.telefono + (r.comentario ? '\nComentario: ' + r.comentario : '') + '\n\nLa ves en Agenda Storm: ' + PANEL + '\n\nEquipo Storm' }))));
+      body: 'Hola ' + i.nombre + ',\n\nTienes una clase particular:\n' + cuandoC + '\n' + r.personas + ' persona(s)' + edades(r) + '\nCliente: ' + r.nombre + ' · ' + r.telefono + (r.comentario ? '\nComentario: ' + r.comentario : '') + (imp ? '\n\nImportante de la ficha:' + imp : '') + '\n\nLa ves en Agenda Storm: ' + PANEL + '\n\nEquipo Storm' }))));
 }
 /** Correo corto a Isidora por CADA clase nueva (web, pack, varias, a mano), porque la notificación de la app se pasa (Isidora 6-12). */
 async function pagoTexto(env, r) {
@@ -906,7 +907,9 @@ async function pushResumen(env, a) {
   if (!results.length) return 0;
   const porIns = {};
   results.forEach(r => parseLista(r.instructores).forEach(i => (porIns[i] = porIns[i] || []).push(r)));
-  const linea = r => r.hora + ' ' + quienClase(r);
+  const imp = {};
+  for (const r of results) { try { const l = importantes(await fichasDe(env.DB, r.ref)); if (l.length) imp[r.ref] = l; } catch (_) {} }
+  const linea = r => r.hora + ' ' + quienClase(r) + (imp[r.ref] ? '\n⚠️ ' + importanteTxt(imp[r.ref]).replace(/\n/g, '\n⚠️ ') : '');
   const lista = (await env.DB.prepare('SELECT nombre, correo FROM instructores').all()).results;
   const p = Object.keys(porIns).map(i => { const l = porIns[i], c = (lista.find(x => x.nombre === i) || {}).correo;
     return c ? enviarPush(env, [c], 'Mañana tienes ' + l.length + ' clase' + (l.length === 1 ? '' : 's') + ' 🌊', l.map(linea).join('\n')) : null; }).filter(Boolean);
@@ -1208,8 +1211,8 @@ async function panel(env, q) {
     leerOcupaciones(db, hoy, hasta, a, ins),
     db.prepare("SELECT valor FROM ajustes WHERE clave = 'anualSync'").first()
   ]);
-  const fic = await db.prepare('SELECT ref, n, nombre FROM fichas WHERE ref IN (SELECT ref FROM reservas WHERE fecha BETWEEN ? AND ?)').bind(desde, hasta).all();
-  const fichasPor = {}; fic.results.forEach(f => (fichasPor[f.ref] = fichasPor[f.ref] || []).push(f.nombre));
+  const fic = await db.prepare('SELECT ref, n, nombre, datos FROM fichas WHERE ref IN (SELECT ref FROM reservas WHERE fecha BETWEEN ? AND ?)').bind(desde, hasta).all();
+  const fichasPor = {}, impPor = {}; fic.results.forEach(f => { (fichasPor[f.ref] = fichasPor[f.ref] || []).push(f.nombre); const x = importanteDe(f); if (x) (impPor[f.ref] = impPor[f.ref] || []).push(x); });
   const guardadas = new Set((await db.prepare('SELECT DISTINCT ref FROM bloques WHERE hasta > 0').all()).results.map(x => x.ref));
   let reservas = res.results.filter(r => r.estado !== 'pendiente' || guardadas.has(r.ref) || aMano(r));
   if (!todo) reservas = reservas.filter(r => enClase(r).includes(q.yo));
@@ -1217,7 +1220,7 @@ async function panel(env, q) {
     const vigPor = await vigentesPanel(db, reservas, fichasPor, hoy).catch(() => ({}));
     for (const ref of Object.keys(vigPor)) {
       const r = reservas.find(x => x.ref === ref);
-      try { if (await autoFichas(env, r)) fichasPor[ref] = (await fichasDe(db, ref)).map(f => f.nombre); } catch (_) {}
+      try { if (await autoFichas(env, r)) { const fs = await fichasDe(db, ref); fichasPor[ref] = fs.map(f => f.nombre); impPor[ref] = importantes(fs); } } catch (_) {}
     }
   }
   const out = { ok: true, rol: q.rol, yo: q.yo, hoy, duracion: a.duracion, horarios: a.horarios,
@@ -1229,7 +1232,7 @@ async function panel(env, q) {
     ocupaciones: ocu.filter(o => todo || leToca(o, q.yo)).map(o => ({ id: o.id, origen: o.origen, instructor: o.instructor, fecha: o.fecha, dia: o.dia, desde: o.desde, hasta: o.hasta, motivo: o.motivo, despues: o.despues || '' })),
     anualSync: sync ? JSON.parse(sync.valor) : null,
     excepciones: exc.results.filter(e => todo || e.instructor === q.yo).map(e => ({ instructor: e.instructor, fecha: e.fecha, hora: e.hora, libre: !!e.libre })),
-    reservas: reservas.map(r => Object.assign(filaPanel(r, todo), { fichas: fichasPor[r.ref] || [], linkFicha: linkFicha(r) })), link: PAGINA,
+    reservas: reservas.map(r => Object.assign(filaPanel(r, todo), { fichas: fichasPor[r.ref] || [], importante: impPor[r.ref] || [], linkFicha: linkFicha(r) })), link: PAGINA,
     vacaciones: (await vacacionesLista(db, hoy)).filter(v => todo || v.instructor === q.yo) };
   if (admin) {
     out.ajustes = { precios: a.precios, pagos: a.pagos, intermedio: a.intermedio, horarios: a.horarios, minHoras: a.minHoras, maxSeguidas: a.maxSeguidas, horaTarde: a.horaTarde, cierreNoche: a.cierreNoche, mismoDia: a.mismoDia, escuela: a.escuela, diasAdelante: a.diasAdelante, maxWeb: a.maxWeb, porPersona: a.porPersona, lugar: a.lugar, admins: a.admins, recepcion: a.recepcion || [], pack: a.pack };
@@ -3106,6 +3109,15 @@ async function guardarFijo(env, q, d) {
 
 // ---------- Ficha de inscripción y aceptación del riesgo (Sernatur) ----------
 const fichasDe = async (db, ref) => (await db.prepare('SELECT n, nombre, datos, firma, creada FROM fichas WHERE ref = ? ORDER BY n').bind(ref).all()).results;
+// Isidora (31-12): lo importante de la ficha (salud) lo debe saber el instructor sin abrirla. Experiencia, seguro y régimen de comida no cuentan.
+const IMPORTA = { alergias: 'Alergia', medicamentos: 'Medicamentos contraindicados', operaciones: 'Operación reciente', embarazada: 'Embarazada', otros: 'Otro' };
+function importanteDe(f) {
+  let d = {}; try { d = typeof f.datos === 'string' ? JSON.parse(f.datos) : (f.datos || {}); } catch (_) {}
+  const dec = d.declaracion || {}, items = Object.keys(IMPORTA).filter(k => dec[k] && dec[k].si).map(k => ({ t: IMPORTA[k], d: String(dec[k].detalle || '') }));
+  return items.length ? { nombre: f.nombre || d.nombre || '', items } : null;
+}
+const importantes = fs => fs.map(importanteDe).filter(Boolean);
+const importanteTxt = l => l.map(x => x.nombre.split(' ')[0] + ': ' + x.items.map(i => i.t + (i.d ? ' (' + i.d + ')' : '')).join(', ')).join('\n');
 async function reservaConClave(env, d) {
   const r = await env.DB.prepare('SELECT * FROM reservas WHERE ref = ?').bind(String(d.r || d.ref || '')).first();
   if (!r || !r.clave || String(d.k || '') !== r.clave || r.estado === 'cancelada') throw err('Este link de la ficha no es válido. Escríbenos por WhatsApp.');
@@ -3155,6 +3167,7 @@ async function usarFicha(env, r, f) {
   let n = 1; while (usados.has(n)) n++;
   await env.DB.prepare('INSERT OR REPLACE INTO fichas (ref, n, nombre, datos, firma, creada, ip) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(r.ref, n, f.nombre, f.datos, f.firma, f.creada, f.ip).run();
   await fichasAJuntas(env, r);
+  try { if (!(await avisoEsperando(env.DB, r.ref))) await avisarImportante(env, r, [f]); } catch (e) { console.error(e); } // si el aviso de clase nueva aún no sale, ese aviso ya lo lleva
   return f.nombre;
 }
 async function buscarFicha(env, r, d) {
@@ -3267,7 +3280,21 @@ async function fichasGuardar(env, d, request, lista) {
     if (x.firmante && !mismaP(x.firmante, x.nombre)) await guardarRut(env.DB, x.firmante, mismaP(x.firmante, r.nombre) ? r.telefono : '', x.rutFirmante, 'ficha');
   }
   await fichasAJuntas(env, r);
+  try { await avisarImportante(env, r, limpias.map(f => ({ nombre: f.datos.nombre, datos: f.datos }))); } catch (e) { console.error(e); }
   return fichaVer(env, d);
+}
+// Isidora (31-12): si una ficha recién llenada trae algo importante, aviso al tiro a los instructores de esa clase (y de las reservadas juntas que vienen)
+async function avisarImportante(env, r, fs) {
+  const imp = importantes(fs);
+  if (!imp.length) return;
+  const hoy = ahoraChile().fecha;
+  const clases = r.clave ? (await env.DB.prepare("SELECT * FROM reservas WHERE clave = ? AND estado IN ('pagada', 'revisar', 'pendiente') AND fecha >= ? ORDER BY fecha, hora").bind(r.clave, hoy).all()).results : (r.fecha >= hoy ? [r] : []);
+  if (!clases.length) return;
+  const lista = (await env.DB.prepare('SELECT nombre, correo FROM instructores').all()).results;
+  const porCorreo = {};
+  clases.forEach(c => parseLista(c.instructores).concat(Object.keys(ayudantesDe(c))).forEach(n => { const i = lista.find(x => x.nombre === n); if (i && i.correo) (porCorreo[i.correo] = porCorreo[i.correo] || []).push(c); }));
+  await Promise.all(Object.keys(porCorreo).map(c => { const l = porCorreo[c];
+    return enviarPush(env, [c], '⚠️ Importante en la ficha · ' + r.nombre.split(' ')[0], importanteTxt(imp) + '\nClase ' + l.map(x => diaCorto(x.fecha) + ' ' + x.hora).join(', '), l[0].ref); }));
 }
 // Varias clases reservadas juntas (misma clave, mismas personas): la ficha se llena una vez y queda en cada clase
 async function fichasAJuntas(env, r) {
