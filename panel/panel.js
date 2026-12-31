@@ -1432,6 +1432,8 @@
     nombres = nombres.filter(n => !/prueba/i.test(n));
     if(!ES_ADMIN || !AUT || !nombres.length) return '';
     const faltan = nombres.filter(n => !autDe(acad, n));
+    // Verano: la tarjeta solo aparece si falta alguna.
+    if(acad === 'verano' && !faltan.length) return '';
     return `<div class='pn-card pn-autres${faltan.length ? '' : ' pn-autres--ok'}'><h3>Autorizaciones aceptadas<span class='pn-count'>${nombres.length - faltan.length} de ${nombres.length}</span></h3>
       <p class='pn-sub'>${faltan.length ? `Faltan: ${faltan.map(n => `<button class='pn-autfalta' data-aut='${esc(acad + '|' + n)}'>${esc(n)}</button>`).join(' ')}` : 'Todos los alumnos tienen la autorización y exención de responsabilidad aceptada por su apoderado/a. 👌'}</p></div>`;
   }
@@ -2023,6 +2025,19 @@
     };
     como(/[?&]como=recepcion/.test(location.search) ? 'Recepción' : 'Celeste');
   }
+  // Vista previa sin código (Isidora 30-12): ?demo=1&vista=autorizaciones. La tarjeta "Autorizaciones aceptadas" del Verano solo aparece si falta alguna.
+  function demoAut(el){
+    demoHoy(el); ES_ADMIN = true;
+    const caso = falta => {
+      const al = VER.alumnos.map(a => a.nombre), sin = falta ? ['Tomás Díaz', 'Martina Soto'] : [];
+      AUT = al.filter(n => !sin.includes(n)).map((n, i) => ({id:'d' + i, academia:'verano', alumno:n, apoderado:'Apoderado/a de ejemplo', fecha:'2026-12-20', como:'web'}));
+      VER = Object.assign({}, VER, {rol:'admin', recepcion:false, miGrupo:[], ultimos:[], revisar:[]}); vNiv = ''; vAbierto = ''; autAbierta = '';
+      el.innerHTML = `<div class='pn-vdemo'><p>Vista previa con niños de ejemplo · no se guarda nada.<br><button class='pn-gbtn${falta ? '' : ' on'}' data-caso='0'>Todas aceptadas</button><button class='pn-gbtn${falta ? ' on' : ''}' data-caso='1'>Faltan 2</button></p></div><div class='pn-verano'></div>`;
+      el.querySelectorAll('[data-caso]').forEach(b => b.onclick = () => caso(b.dataset.caso === '1'));
+      pintarVerano(el.querySelector('.pn-verano'));
+    };
+    caso(/[?&]falta=1/.test(location.search));
+  }
   function pintarVerano(pane){
     const admin = VER.rol !== 'instructor', rec = !admin && !!VER.recepcion; // rec: la recepción ve contactos del apoderado, nunca montos ni pagos
     const soloMio = !admin && !rec, v = soloMio ? vSoloMio(VER) : VER;
@@ -2313,6 +2328,7 @@
       montar(el, a){ app = el; auth = a; load(); },
       demoAvisos: el => demoAvisos(el),
       demoGrupo: el => demoGrupo(el), // vista previa sin código: cada instructor ve solo su grupo del Verano
+      demoAut: el => demoAut(el), // vista previa sin código: autorizaciones del Verano solo si falta alguna
       demoHoy: el => demoHoy(el), // vista previa sin código: qué toca hoy en el Verano
       demoEquipo: el => demoEquipo(el), // vista previa sin código: tablas y trajes por semana (Verano)
       demoPlata: el => demoPlata(el), // vista previa sin código: gastos grandes aparte
