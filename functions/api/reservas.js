@@ -2574,9 +2574,10 @@ async function ventasDias(env, mes) {
  *  Lo hecho cada día: cada clase particular en el día de la clase (con su valor completo, aunque se haya pagado antes o falte pagar;
  *  la de un pack vale el pack dividido por sus clases), cada renta el día que salió y la tienda el día de la venta.
  *  Las academias (Anual, Adultos, Verano) no tienen "clase del día": van aparte con lo que pagaron ese día.
- *  Cada día se compara con el mismo día de la semana del año anterior (364 días antes). */
+ *  Ganancia de clases = clases del día − pago a los instructores de esas clases (Isidora: "no solo lo que vendimos, sino lo que ganamos").
+ *  Cada día se compara con el mismo día de la semana del año anterior (364 días antes: viernes con viernes) y, al abrirlo, con la misma fecha. */
 const HECHO_TIPO = m => m === 'Pack' ? 'Pack' : m === 'Gift card' ? 'Gift card' : m === 'Bono' ? 'Bono a favor' : m === 'Por pagar' || m === 'Falta pagar' || m === 'Link de pago' ? 'Falta pagar' : ({ pos: 'POS', efectivo: 'Efectivo', transferencia: 'Transferencia', online: 'Online' })[VD_GRUPO(m)] || '';
-const HECHO_VACIO = f => ({ fecha: f, total: 0, tipos: {}, lista: [], aparte: 0, aparteTipos: {}, aparteLista: [] });
+const HECHO_VACIO = f => ({ fecha: f, total: 0, tipos: {}, lista: [], instructores: 0, sinPago: 0, aparte: 0, aparteTipos: {}, aparteLista: [] });
 /** Clases, rentas y tienda de cada día del mes (hasta hoy), en el día en que se hicieron. */
 async function hechoBase(env, mes) {
   const db = env.DB, hoy = ahoraChile().fecha, desde = mes + '-01', hasta = mes + '-31' < hoy ? mes + '-31' : hoy, dias = {};
@@ -2586,7 +2587,7 @@ async function hechoBase(env, mes) {
     const x = dia(f); x.total += monto; x.tipos[tipo] = (x.tipos[tipo] || 0) + monto; x.lista.push({ tipo, monto, que: String(que || '').trim(), como: como || '', hora: hora || '' }); };
   const vacio = { results: [] }, q1 = (sql, ...b) => db.prepare(sql).bind(...b).all().catch(() => vacio);
   const [res, pks, ren, ven, bns] = (await Promise.all([
-    q1("SELECT ref, nombre, fecha, hora, total, medio, pack FROM reservas WHERE estado = 'pagada' AND fecha >= ? AND fecha <= ?", desde, hasta),
+    q1("SELECT ref, nombre, fecha, hora, total, medio, pack, pago_instructor, instructores FROM reservas WHERE estado = 'pagada' AND fecha >= ? AND fecha <= ?", desde, hasta),
     q1("SELECT id, total, clases FROM packs"),
     q1("SELECT id, fecha, hora, monto, pago, nombre FROM rentas WHERE estado = 'activa' AND fecha >= ? AND fecha <= ?", desde, hasta),
     q1("SELECT id, fecha, hora, monto, pago, detalle, area FROM ventas WHERE estado = 'activa' AND fecha >= ? AND fecha <= ?", desde, hasta),
@@ -2597,7 +2598,10 @@ async function hechoBase(env, mes) {
   const pack = {}; pks.forEach(p => pack[p.id] = p);
   res.forEach(r => { const p = r.pack && pack[r.pack], dePack = r.medio === 'Pack' && p;
     const monto = dePack ? (p.total || 0) / (p.clases || 1) : (r.total || 0) + (bono[r.ref] || 0);
-    add(r.fecha, 'clases', monto, 'Clase ' + (r.nombre || ''), HECHO_TIPO(r.medio) || (bono[r.ref] ? 'Bono a favor' : ''), r.hora); });
+    add(r.fecha, 'clases', monto, 'Clase ' + (r.nombre || ''), HECHO_TIPO(r.medio) || (bono[r.ref] ? 'Bono a favor' : ''), r.hora);
+    const x = dias[r.fecha]; if (!x) return; const pi = Math.round(Number(r.pago_instructor) || 0); x.instructores += pi;
+    const it = x.lista[x.lista.length - 1]; if (it && it.tipo === 'clases') it.instructor = pi;
+    if (!pi && parseLista(r.instructores).length) x.sinPago++; }); // clase con instructor pero sin pago definido
   ren.forEach(x => add(x.fecha, 'rentas', (x.monto || 0) + (bono[x.id] || 0), 'Renta ' + (x.nombre || ''), HECHO_TIPO(x.pago), x.hora));
   ven.filter(x => x.area !== 'anual').forEach(x => add(x.fecha, x.area === 'renta' ? 'rentas' : 'tienda', (x.monto || 0) + (bono[x.id] || 0), x.detalle || 'Tienda', HECHO_TIPO(x.pago), x.hora));
   return dias;
@@ -2609,23 +2613,26 @@ async function hechoDias(env, mes) {
   // Academias: lo que pagaron ese día (mismo cálculo que "por día del pago").
   pagos.dias.forEach(d => d.lista.filter(i => i.tipo === 'anual' || i.tipo === 'adultos').concat(d.veranoLista).forEach(i => { const x = dia(d.fecha);
     x.aparte += i.monto; x.aparteTipos[i.tipo] = (x.aparteTipos[i.tipo] || 0) + i.monto; x.aparteLista.push(i); }));
-  // El año anterior: mismo día de la semana (364 días antes). Antes del Panel, de la planilla "Ventas Diarias 2026" (enero a junio, día por día).
-  const refs = diasEntre(desde, hasta).map(f => sumarDias(f, -364));
-  const antes = await totalesHechos(env, refs);
+  // El año anterior: mismo día de la semana (364 días antes) y la misma fecha (un 29 de febrero no tiene). Antes del Panel, de la planilla "Ventas Diarias 2026".
+  const sem = f => sumarDias(f, -364), todos = diasEntre(desde, hasta);
+  const antes = await totalesHechos(env, [...new Set(todos.map(sem).concat(todos.map(anioAntes).filter(Boolean)))]);
+  const ref = f => f && f in antes ? Object.assign({ fecha: f }, antes[f]) : null;
   const lista = diasEntre(desde, hasta).filter(f => f >= PANEL_DESDE).map(f => { const x = dias[f] || HECHO_VACIO(f);
-    const r = sumarDias(f, -364); x.antes = r in antes ? { fecha: r, total: antes[r] } : null;
+    x.ganancia = (x.tipos.clases || 0) - x.instructores; x.antes = ref(sem(f)); x.mismaFecha = ref(anioAntes(f));
     x.lista.sort((a, b) => (a.hora || '').localeCompare(b.hora || '') || b.monto - a.monto); return x; }).reverse();
   const sumar = k => lista.reduce((o, x) => { Object.keys(x[k]).forEach(t => o[t] = (o[t] || 0) + x[k][t]); return o; }, {});
   const conAntes = lista.every(x => x.antes);
-  return { mes, hoy, desde: PANEL_DESDE, total: lista.reduce((t, x) => t + x.total, 0), tipos: sumar('tipos'), aparte: sumar('aparteTipos'),
-    antes: conAntes && lista.length ? { total: lista.reduce((t, x) => t + x.antes.total, 0), desde: lista[lista.length - 1].antes.fecha, hasta: lista[0].antes.fecha } : null, dias: lista };
+  const suma = (k, l = lista) => l.reduce((t, x) => t + (k(x) || 0), 0);
+  return { mes, hoy, desde: PANEL_DESDE, total: suma(x => x.total), ganancia: suma(x => x.ganancia), instructores: suma(x => x.instructores), sinPago: suma(x => x.sinPago), tipos: sumar('tipos'), aparte: sumar('aparteTipos'),
+    antes: conAntes && lista.length ? { total: suma(x => x.antes.total), ganancia: suma(x => x.antes.ganancia), desde: lista[lista.length - 1].antes.fecha, hasta: lista[0].antes.fecha } : null, dias: lista };
 }
+const anioAntes = f => f.slice(5) === '02-29' ? '' : (+f.slice(0, 4) - 1) + f.slice(4);
 const diasEntre = (a, b) => { const o = []; for (let f = a; f <= b; f = sumarDias(f, 1)) o.push(f); return o; };
-/** Total hecho (clases + rentas + tienda) de cada día pedido, del Panel o de la planilla 2026. Sin dato: el día no aparece. */
+/** De cada día pedido: total hecho (clases + rentas + tienda) y ganancia de clases (clases − instructores), del Panel o de la planilla 2026. Sin dato: el día no aparece. */
 async function totalesHechos(env, fechas) {
   const o = {}, meses = new Set();
-  fechas.forEach(f => { if (f >= PANEL_DESDE) meses.add(f.slice(0, 7)); else if (f >= '2026-01-01' && f <= '2026-06-30') { const v = VENTAS_2026[f]; o[f] = v ? v[0] + v[1] + v[2] : 0; } });
-  for (const m of meses) { const h = await hechoBase(env, m); fechas.filter(f => f.slice(0, 7) === m && f <= ahoraChile().fecha).forEach(f => o[f] = (h[f] || {}).total || 0); }
+  fechas.forEach(f => { if (f >= PANEL_DESDE) meses.add(f.slice(0, 7)); else if (f >= '2026-01-01' && f <= '2026-06-30') { const v = VENTAS_2026[f] || [0, 0, 0, 0]; o[f] = { total: v[0] + v[1] + v[2], ganancia: v[0] - v[3] }; } });
+  for (const m of meses) { const h = await hechoBase(env, m); fechas.filter(f => f.slice(0, 7) === m && f <= ahoraChile().fecha).forEach(f => { const x = h[f]; o[f] = { total: x ? x.total : 0, ganancia: x ? (x.tipos.clases || 0) - x.instructores : 0 }; }); }
   return o;
 }
 async function revisadosTabla(db) { await db.prepare("CREATE TABLE IF NOT EXISTS cuadres (fecha TEXT PRIMARY KEY, dt INTEGER NOT NULL DEFAULT 0, de INTEGER NOT NULL DEFAULT 0, nota TEXT NOT NULL DEFAULT '', por TEXT NOT NULL DEFAULT '', ms INTEGER NOT NULL DEFAULT 0)").run(); }

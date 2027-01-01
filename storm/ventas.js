@@ -3,7 +3,8 @@
    el total de cada día del mes, por tipo (clases, rentas, tienda, academias) y por forma de pago (online, POS, efectivo, transferencia).
    Al tocar un día se ve cosa por cosa. Solo administradores.
    Isidora (1-1-2027): la venta del día = lo que se hizo ese día (cada clase el día de la clase, no el día en que entró la plata),
-   comparada con el mismo día de la semana del año anterior. "Día del pago" sigue disponible arriba. */
+   más la ganancia de clases (clases − instructores), comparadas con el mismo día de la semana del año anterior (viernes con viernes);
+   al abrir el día también sale la misma fecha. "Día del pago" sigue disponible arriba. */
 (() => {
   const API = '/api/reservas';
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -69,13 +70,18 @@
   .vd-ant{font-size:1.3rem;color:#6d6c68;margin-top:4px}
   .vd-ant b{font-weight:700;white-space:nowrap}.vd-ant .up{color:#1d7a46}.vd-ant .dn{color:#a6402c}
   .vd-res .vd-ant{font-size:1.4rem;margin-top:6px}
+  .vd-gan{display:flex;justify-content:space-between;gap:10px;font-size:1.45rem;margin-top:6px}
+  .vd-gan b{font-weight:700;white-space:nowrap}.vd-gan small{display:block;font-size:1.2rem;color:#8a8986}
+  .vd-res .vd-gan{font-size:1.6rem;margin-top:12px;padding-top:10px;border-top:1px solid #f0eeea}
+  .vd-aviso{font-size:1.3rem;color:#a6402c;margin-top:6px}
   .vd-demo{background:#E3F1F1;color:#0b4f53;border-radius:14px;padding:10px 14px;font-size:1.35rem;margin-bottom:12px}`;
   let el = null, auth = null, mes = '', datos = {}, abiertos = new Set(), demo = false, pide = 0, modo = 'hecho';
   const clave = () => modo + ':' + mes;
   const fCorta = f => { const [a, b, c] = f.split('-').map(Number); return DIAS[new Date(Date.UTC(a, b - 1, c)).getUTCDay()].slice(0, 3) + ' ' + c + ' ' + MESES[b - 1].slice(0, 3) + ' ' + a; };
-  // Comparación con el año anterior: "Año pasado (vie 2 ene 2026) $954.390 · −40%"
-  const compara = (hoyM, ant, txt) => { if (!ant) return ''; const d = ant.total ? Math.round((hoyM - ant.total) / ant.total * 100) : null;
-    return `<div class='vd-ant'>${txt} <b>${clp(ant.total)}</b>${d === null ? '' : ` · <b class='${d >= 0 ? 'up' : 'dn'}'>${d >= 0 ? '▲ +' : '▼ '}${d}%</b>`}</div>`; };
+  // Comparación con el año anterior: "Vie 2 ene 2026 · venta $954.390 ▼ -40% · ganancia $391.750 ▼ -18%"
+  const pct = (a, b) => { if (!b) return ''; const d = Math.round((a - b) / Math.abs(b) * 100); return ` <b class='${d >= 0 ? 'up' : 'dn'}'>${d >= 0 ? '▲ +' : '▼ '}${d}%</b>`; };
+  const compara = (x, ant, txt) => !ant ? '' : `<div class='vd-ant'>${txt}: venta <b>${clp(ant.total)}</b>${pct(x.total, ant.total)} · ganancia <b>${clp(ant.ganancia)}</b>${pct(x.ganancia, ant.ganancia)}</div>`;
+  const Fc = f => { const t = fCorta(f); return t[0].toUpperCase() + t.slice(1); };
   const AP = { anual: 'Academia Anual', adultos: 'Academia Adultos', verano: 'Academia de Verano' };
   const hoyChile = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santiago' }).format(new Date());
   function css() { if (document.getElementById('vd-css')) return; const s = document.createElement('style'); s.id = 'vd-css'; s.textContent = CSS; document.head.appendChild(s); }
@@ -124,8 +130,10 @@
     const apTxt = t => Object.keys(AP).filter(k => t[k]).map(k => CORTO[k] + ' ' + clp(t[k])).join(' · ');
     const apTot = Object.values(d.aparte || {}).reduce((t, v) => t + v, 0);
     const a = d.antes, rango = a ? (a.desde === a.hasta ? fCorta(a.desde) : fCorta(a.desde).replace(/ \d{4}$/, '') + ' al ' + fCorta(a.hasta)) : '';
+    const gan = x => `<div class='vd-gan'><span>Ganancia de clases<small>Clases ${clp(x.tipos.clases || 0)} − instructores ${clp(x.instructores || 0)}</small></span><b>${clp(x.ganancia || 0)}</b></div>`;
     const resumen = `<div class='vd-res'><small>Vendido en ${esc(MESES[+mes.slice(5) - 1])}${mes === hoy.slice(0, 7) ? ' hasta hoy' : ''}</small><div class='vd-big'>${clp(d.total)}</div>
-      ${compara(d.total, a, 'Año pasado (' + esc(rango) + '):')}
+      ${gan(d)}${d.sinPago ? `<div class='vd-aviso'>${d.sinPago === 1 ? '1 clase no tiene' : d.sinPago + ' clases no tienen'} el pago del instructor anotado.</div>` : ''}
+      ${compara(d, a, 'Año pasado (' + esc(rango) + ')')}
       <div class='vd-prom'>${n ? 'Promedio por día ' + clp(d.total / n) : ''}${conVenta < n && n ? ' · ' + (n - conVenta) + (n - conVenta === 1 ? ' día sin ventas' : ' días sin ventas') : ''}</div>
       ${d.total ? `<p class='vd-sub'>Qué se vendió</p><div class='vd-filas'>${TIPOS.filter(([k]) => d.tipos[k]).sort((x, y) => d.tipos[y[0]] - d.tipos[x[0]]).map(([k, t]) => `<div><span>${t}</span><b>${clp(d.tipos[k])}</b></div>`).join('')}</div>` : ''}
       ${apTot ? `<div class='vd-ver'><span>Academias<small>Lo que pagaron, aparte: ${esc(apTxt(d.aparte))}</small></span><b>${clp(apTot)}</b></div>` : ''}</div>`;
@@ -133,11 +141,12 @@
         <div class='vd-top'><span><i>›</i>${esc(diaTxt(x.fecha, hoy))}</span><b>${clp(x.total)}</b></div>
         <div class='vd-bar'><em style='width:${Math.max(2, Math.round(x.total / max * 100))}%'></em></div>
         <div class='vd-lin'>${esc(lineaTipos(x.tipos))}${x.aparte ? `<span class='vd-vl'>Aparte: ${esc(apTxt(x.aparteTipos))}</span>` : ''}</div>
-        ${compara(x.total, x.antes, x.antes ? 'Año pasado (' + esc(fCorta(x.antes.fecha)) + '):' : '')}
-        <div class='vd-det'>${x.lista.length ? `<p class='vd-sub'>Cosa por cosa</p>${x.lista.map(item).join('')}` : ''}${x.aparteLista.length ? `<p class='vd-sub'>Academias · aparte</p>${x.aparteLista.map(itemAp).join('')}` : ''}</div></div>`
-      : `<div class='vd-dia cero'><div class='vd-top'><span>${esc(diaTxt(x.fecha, hoy))}</span><b>Sin ventas</b></div>${compara(0, x.antes, x.antes ? 'Año pasado (' + esc(fCorta(x.antes.fecha)) + '):' : '')}</div>`).join('');
+        ${x.total ? gan(x) : ''}
+        ${compara(x, x.antes, x.antes ? esc(Fc(x.antes.fecha)) : '')}
+        <div class='vd-det'>${x.mismaFecha ? `<p class='vd-sub'>Misma fecha del año pasado</p>${compara(x, x.mismaFecha, esc(Fc(x.mismaFecha.fecha)))}` : ''}${x.lista.length ? `<p class='vd-sub'>Cosa por cosa</p>${x.lista.map(item).join('')}` : ''}${x.aparteLista.length ? `<p class='vd-sub'>Academias · aparte</p>${x.aparteLista.map(itemAp).join('')}` : ''}</div></div>`
+      : `<div class='vd-dia cero'><div class='vd-top'><span>${esc(diaTxt(x.fecha, hoy))}</span><b>Sin ventas</b></div>${compara(x, x.antes, x.antes ? esc(Fc(x.antes.fecha)) : '')}</div>`).join('');
     el.innerHTML = `<div class='vd'>${demo ? `<div class='vd-demo'>Vista previa · datos de ejemplo, no se guarda nada.</div>` : ''}${cab}${resumen}<div class='vd-dias'>${dias || `<div class='vd-vacio'>Todavía no hay ventas este mes.</div>`}</div>
-      <p class='vd-nota'>Cuenta lo que se hizo cada día: cada clase particular el día de la clase (aunque se haya pagado antes o falte pagar; la de un pack vale el pack dividido por sus clases), cada renta el día que salió y la tienda el día de la venta. Las academias no tienen clase del día: van aparte con lo que pagaron. Se compara con el mismo día de la semana del año pasado (clases, rentas y tienda de la planilla 2026, que tiene cada día de enero a junio; de julio a noviembre no hay días para comparar).${mes === PRIMER_MES ? ' Noviembre parte el 24, cuando todo empezó a anotarse en el Panel.' : ''}</p></div>`;
+      <p class='vd-nota'>Cuenta lo que se hizo cada día: cada clase particular el día de la clase (aunque se haya pagado antes o falte pagar; la de un pack vale el pack dividido por sus clases), cada renta el día que salió y la tienda el día de la venta. Las academias no tienen clase del día: van aparte con lo que pagaron. La ganancia de clases es el valor de las clases menos lo que se paga a sus instructores (la tienda y las rentas no se restan porque tienen otros costos). Se compara con el mismo día de la semana del año pasado, y al abrir el día también con la misma fecha (de la planilla 2026, que tiene cada día de enero a junio; de julio a noviembre no hay días para comparar).${mes === PRIMER_MES ? ' Noviembre parte el 24, cuando todo empezó a anotarse en el Panel.' : ''}</p></div>`;
     enlazar();
   }
   function enlazar() {
@@ -172,18 +181,21 @@
   }
   // Vista previa "Día de la clase": los mismos ejemplos, con la academia aparte y el año pasado inventado.
   function demoHecho(p) {
-    const COMO = { online: 'Online', pos: 'POS', efectivo: 'Efectivo', transferencia: 'Transferencia' }, ej = [954390, 388000, 0, 312500, 176000];
-    const menos = f => new Date(Date.UTC(...f.split('-').map((x, i) => i === 1 ? x - 1 : +x)) - 364 * 86400000).toISOString().slice(0, 10);
+    const COMO = { online: 'Online', pos: 'POS', efectivo: 'Efectivo', transferencia: 'Transferencia' }, ej = [[954390, 391750], [388000, 150000], [0, 0], [312500, 120000], [176000, 60000]], mf = [403980, 140000];
+    const sem = f => new Date(Date.UTC(...f.split('-').map((x, i) => i === 1 ? x - 1 : +x)) - 364 * 86400000).toISOString().slice(0, 10), menos = f => (+f.slice(0, 4) - 1) + f.slice(4);
     const dias = []; for (let f = p.hoy; f >= p.desde; f = new Date(Date.UTC(...f.split('-').map((x, i) => i === 1 ? x - 1 : +x)) - 86400000).toISOString().slice(0, 10)) {
       const x = p.dias.find(y => y.fecha === f), i = dias.length;
       const lista = x ? x.lista.map(y => Object.assign({}, y, { que: y.que.replace(/ \(\d\d\/\d\d\)/, '').replace(/^Pack /, 'Clase ') , como: /^Pack|Clase Javiera/.test(y.que) ? 'Pack' : COMO[y.medio] || '' })) : [];
       if (lista.length) lista.forEach(y => { if (y.que === 'Clase Javiera Muñoz') y.monto = 40500; });
       const tipos = {}; lista.forEach(y => tipos[y.tipo] = (tipos[y.tipo] || 0) + y.monto);
       const ap = x ? x.veranoLista : [];
-      dias.push({ fecha: f, total: lista.reduce((t, y) => t + y.monto, 0), tipos, lista, aparte: ap.reduce((t, y) => t + y.monto, 0), aparteTipos: ap.length ? { verano: ap.reduce((t, y) => t + y.monto, 0) } : {}, aparteLista: ap, antes: { fecha: menos(f), total: ej[i % ej.length] } }); }
+      const ins = Math.round((tipos.clases || 0) * 0.4 / 5000) * 5000, e = ej[i % ej.length];
+      dias.push({ fecha: f, total: lista.reduce((t, y) => t + y.monto, 0), tipos, lista, instructores: ins, ganancia: (tipos.clases || 0) - ins, aparte: ap.reduce((t, y) => t + y.monto, 0), aparteTipos: ap.length ? { verano: ap.reduce((t, y) => t + y.monto, 0) } : {}, aparteLista: ap,
+        antes: { fecha: sem(f), total: e[0], ganancia: e[1] }, mismaFecha: { fecha: menos(f), total: mf[0], ganancia: mf[1] } }); }
     const sumar = k => dias.reduce((o, x) => { Object.keys(x[k]).forEach(t => o[t] = (o[t] || 0) + x[k][t]); return o; }, {});
-    return { ok: true, mes: p.mes, hoy: p.hoy, desde: p.desde, total: dias.reduce((t, x) => t + x.total, 0), tipos: sumar('tipos'), aparte: sumar('aparteTipos'),
-      antes: { total: dias.reduce((t, x) => t + x.antes.total, 0), desde: dias[dias.length - 1].antes.fecha, hasta: dias[0].antes.fecha }, dias };
+    const s2 = k => dias.reduce((t, x) => t + k(x), 0);
+    return { ok: true, mes: p.mes, hoy: p.hoy, desde: p.desde, total: s2(x => x.total), ganancia: s2(x => x.ganancia), instructores: s2(x => x.instructores), sinPago: 0, tipos: sumar('tipos'), aparte: sumar('aparteTipos'),
+      antes: { total: s2(x => x.antes.total), ganancia: s2(x => x.antes.ganancia), desde: dias[dias.length - 1].antes.fecha, hasta: dias[0].antes.fecha }, dias };
   }
   window.StormVentas = {
     montar(e, a) { css(); el = e; auth = a; },
