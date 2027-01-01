@@ -1049,7 +1049,7 @@
       const anH = x => {
         if (!c.admin) return fila(esc(x.que), '¿Se cobró con POS? Si pagó online, en efectivo o por transferencia, cámbialo en la app.' + (x.otro ? ` La máquina cobró ${clp(x.monto)} ${esc(diaL(x.otro.fecha))}: avísale a Isidora.` : ''), x.monto);
         if (x.otro) return fila(esc(x.que), `La máquina lo cobró ${esc(diaL(x.otro.fecha))}${x.otro.hora ? ' a las ' + esc(x.otro.hora) : ''}${x.otro.que ? ' (' + esc(x.otro.que) + ')' : ''}.`, x.monto,
-          btn(`<button class='rn-vol' data-mv='${x.k}' data-mva='${x.otro.fecha}'>${esc(aDia(x.otro.fecha))}</button><button class='rn-lk' data-mvd='${x.k}'>Otro día</button>`) + (eligeDia === x.k ? diasH(x) : ''));
+          btn(`<button class='rn-lk' data-mv='${x.k}' data-mva='${x.otro.fecha}'>${esc(aDia(x.otro.fecha))}</button>`));
         return fila(esc(x.que), '¿Se cobró con POS? Si pagó online, en efectivo o por transferencia, cámbialo en la app.', x.monto,
           x.tipo ? btn(`<button class='rn-lk' data-mvd='${x.k}'>Se pagó otro día</button>`) + (eligeDia === x.k ? diasH(x) : '') : '');
       };
@@ -1058,7 +1058,7 @@
         const sub = (x.hora ? esc(x.hora) + ' · ' : '');
         if (!x.otro) return fila(esc(x.que), sub + 'Anótalo en la app con POS.', x.monto);
         if (!c.admin) return fila(esc(x.que), sub + `Está anotado ${esc(diaL(x.otro.fecha))} (${esc(x.otro.que)}): avísale a Isidora.`, x.monto);
-        return fila(esc(x.que), sub + `Está anotado ${esc(diaL(x.otro.fecha))}: ${esc(x.otro.que)}.`, x.monto, btn(`<button class='rn-vol' data-mvm='${x.k}'>${esc(aDia(c.fecha))}</button>`));
+        return fila(esc(x.que), sub + `Está anotado ${esc(diaL(x.otro.fecha))}: ${esc(x.otro.que)}.`, x.monto, btn(`<button class='rn-lk' data-mvm='${x.k}'>${esc(aDia(c.fecha))}</button>`));
       };
       const h = (sA.length ? `<p style='font-size:1.25rem;font-weight:700;margin:10px 2px 0'>Anotado con POS que no está en la máquina</p><div class='rn-ci rn-cjl'>${sA.map(anH).join('')}</div>` : '')
         + (sM.length ? `<p style='font-size:1.25rem;font-weight:700;margin:10px 2px 0'>Pasó por la máquina y no está anotado con POS</p><div class='rn-ci rn-cjl'>${sM.map(mqH).join('')}</div>` : '')
