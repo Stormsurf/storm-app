@@ -434,6 +434,11 @@ body:has(.mc-hero--login) .ap-top{display:none}
   }
   function demo(b){
     // Vista previa de una familia del Verano cuando el programa del Verano no responde: ?demo=1&falla=verano
+    // Vista previa de una familia que solo tiene la Anual: ?demo=1&solo=anual
+    if(q.get('solo') === 'anual'){
+      if(b.accion === 'mi-verano') return Promise.resolve({ok:true, hijos:[]});
+      if(b.accion === 'adultos-mi') return Promise.resolve({ok:true, alumno:null});
+    }
     if(q.get('falla') === 'verano'){
       if(b.accion === 'mi-verano') return Promise.reject(new Error('Acción desconocida'));
       if(b.accion === 'mis-clases') return Promise.resolve({ok:true, alumnos:[]});
@@ -713,7 +718,11 @@ body:has(.mc-hero--login) .ap-top{display:none}
   // ---------- Academia Anual / Academia de Verano ----------
   const VISTA = KEY + '-vista';
   let D = {anual:null, verano:null, adultos:null}, vista = '';
-  const hayAnual = () => !!(D.anual && D.anual.alumnos && D.anual.alumnos.length);
+  // Enero y febrero: la Academia Anual no se muestra (ni la pestaña), para que las familias del Verano no se confundan.
+  // Vuelve sola el 1 de marzo (Isidora 1-1-2027). La vista previa puede simular otra fecha con ?demo=1&mes=3.
+  const mesHoy = () => (DEMO && q.get('mes')) ? (+q.get('mes') - 1) : new Date().getMonth();
+  const anualOculta = () => SIN_ANUAL.includes(mesHoy());
+  const hayAnual = () => !anualOculta() && !!(D.anual && D.anual.alumnos && D.anual.alumnos.length);
   const hayVerano = () => !!(D.verano && D.verano.hijos && D.verano.hijos.length);
   const hayAdultos = () => !!(D.adultos && D.adultos.alumno);
   function selector(){
@@ -736,7 +745,16 @@ body:has(.mc-hero--login) .ap-top{display:none}
   }
   function mostrar(){
     hero();
-    if(vista === 'adultos') renderAdultos(D.adultos); else if(vista === 'verano') renderVerano(D.verano); else render(D.anual);
+    if(vista === 'adultos') renderAdultos(D.adultos); else if(vista === 'verano') renderVerano(D.verano); else if(anualOculta()) anualEnMarzo(D.anual); else render(D.anual);
+  }
+  // Ene-feb, familia sin Verano ni Adultos: mensaje corto (Anual vuelve en marzo) o "no encontramos inscripciones". Sin pagos.
+  function anualEnMarzo(d){
+    const tiene = !!(d && d.alumnos && d.alumnos.length);
+    document.querySelectorAll('body > .mc-nav').forEach(n => n.remove());
+    app.innerHTML = saludo(tiene ? nombres(d.alumnos.map(a => a.alumno)) : '') + msg + (tiene
+      ? `<div class='mc-card'><p style='margin:0'><b>La Academia Anual vuelve en marzo.</b><br>Nos vemos pronto en el agua 🌊</p></div>`
+      : `<div class='mc-card'><p style='margin:0'>No encontramos inscripciones con este correo. Si inscribiste a tus hijos en la Academia de Verano con otro correo, sal y entra con ese.</p></div>`);
+    document.getElementById('mc-out').onclick = () => { borrar(); auth = null; msg = ''; D = {anual:null, verano:null, adultos:null}; vista = ''; hero(); login(); };
   }
   // Informes de fin de mes (los escribe Storm; vienen con los datos de la Academia Anual).
   function informesCard(acad){
@@ -1297,7 +1315,7 @@ body:has(.mc-hero--login) .ap-top{display:none}
     const elegirVista = () => {
       let pref = ''; try{ pref = localStorage.getItem(VISTA) || ''; }catch(_){}
       if(DEMO && q.get('vista')) pref = q.get('vista'); // vista previa: ?demo=1&vista=verano abre en Verano
-      const m = new Date().getMonth();
+      const m = mesHoy();
       const vs = [hayAnual() && 'anual', hayVerano() && 'verano', hayAdultos() && 'adultos'].filter(Boolean);
       if(!vs.length) vista = 'anual';
       else if(vs.length === 1) vista = vs[0];
@@ -1334,7 +1352,7 @@ body:has(.mc-hero--login) .ap-top{display:none}
       // (nunca "Aún no vemos mensualidades" ni "Pagar mensualidad"). Tampoco se guarda, para no quedar pegado en lo vacío.
       const verV = v || (verFallo && viejo && viejo.verano) || null;
       const nuevo = {anual: a || {alumnos:[]}, verano: verV, adultos: ad && ad.alumno ? ad : null};
-      if(verFallo && !hay(nuevo)) return sinVerano();
+      if(verFallo && !verV && !nuevo.adultos && (anualOculta() || !hay(nuevo))) return sinVerano();
       uso('entro');
       Object.assign(actual, nuevo); pintar();
       if(!fallo && !verFallo) guardarDatos(nuevo); // solo se guarda lo que se pudo mostrar
