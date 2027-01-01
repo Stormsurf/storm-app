@@ -1312,6 +1312,8 @@ body:has(.mc-hero--login) .ap-top{display:none}
     if(!auth) return login();
     Object.keys(CALP).forEach(k => delete CALP[k]); mesesCal().nombres.forEach(calMes); // el calendario se pide junto con las clases
     let viejo = q.get('pago') ? null : leerDatos();
+    // Ene-feb: lo guardado sin Verano ni Adultos no se muestra (se espera al Verano, para no mostrar "vuelve en marzo" o "no encontramos").
+    if(viejo && anualOculta() && !(viejo.verano && viejo.verano.hijos && viejo.verano.hijos.length) && !viejo.adultos) viejo = null;
     const elegirVista = () => {
       let pref = ''; try{ pref = localStorage.getItem(VISTA) || ''; }catch(_){}
       if(DEMO && q.get('vista')) pref = q.get('vista'); // vista previa: ?demo=1&vista=verano abre en Verano
@@ -1328,11 +1330,14 @@ body:has(.mc-hero--login) .ap-top{display:none}
     if(!viejo) app.innerHTML = `<div class='mc-skel'></div><div class='mc-skel'></div>`;
     ultimaCarga = Date.now();
     // Cada academia se muestra apenas llega (no se espera a la más lenta).
+    const hayV = d => !!(d && d.verano && d.verano.hijos && d.verano.hijos.length);
     const hay = d => !!(d && ((d.anual && d.anual.alumnos && d.anual.alumnos.length) || (d.verano && d.verano.hijos && d.verano.hijos.length) || d.adultos));
     const actual = viejo ? Object.assign({}, viejo) : {anual:{alumnos:[]}, verano:null, adultos:null};
     const llego = {};
     const pintar = () => {
       if(!hay(actual)) return;
+      // Ene-feb: no se dibuja nada hasta que responda el Verano (si no, una familia del Verano ve "La Anual vuelve en marzo" un rato).
+      if(anualOculta() && !llego.v && !hayV(actual) && !actual.adultos) return;
       if(D && JSON.stringify(D) === JSON.stringify(actual)) return;
       const a = document.activeElement; if(D && a && app.contains(a) && /INPUT|TEXTAREA|SELECT/.test(a.tagName) && a.value) return;
       D = JSON.parse(JSON.stringify(actual)); elegirVista(); mostrarSeguro(true);
