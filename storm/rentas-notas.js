@@ -9,6 +9,7 @@
   const DIAS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
   const sv = d => `<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'>${d}</svg>`;
   const ICO = {
+    body: sv("<rect x='7' y='3' width='10' height='18' rx='4'/><path d='M7 17h10'/>"),
     tabla: sv("<path d='M12 2.5c3.5 3 4.5 9 3 14.5-.6 2.2-1.6 3.8-3 4.5-1.4-.7-2.4-2.3-3-4.5-1.5-5.5-.5-11.5 3-14.5Z'/><path d='M12 7v10'/>"),
     traje: sv("<path d='M9 3h6l1 3 3 2-1 5-2-1v9H8v-9l-2 1-1-5 3-2 1-3Z'/><path d='M12 6v6'/>"),
     ok: sv("<path d='m5 12.5 4.5 4.5L19 7.5'/>"),
@@ -332,7 +333,7 @@
   // ---------- Rentas ----------
   const hoy = () => (R && R.hoy) || (N && N.hoy) || new Date().toISOString().slice(0, 10);
   const fechaC = f => { const [y, m, d] = f.split('-'); return DIAS[new Date(+y, m - 1, +d).getDay()] + ' ' + (+d) + '/' + (+m); };
-  const queEs = x => [x.tablas ? x.tablas + (x.tablas === 1 ? ' tabla soft' : ' tablas soft') : '', x.fibras ? x.fibras + (x.fibras === 1 ? ' tabla de fibra' : ' tablas de fibra') : '', x.trajes ? x.trajes + (x.trajes === 1 ? ' traje' : ' trajes') : ''].filter(Boolean).join(' y ');
+  const queEs = x => [x.tablas ? x.tablas + (x.tablas === 1 ? ' tabla soft' : ' tablas soft') : '', x.fibras ? x.fibras + (x.fibras === 1 ? ' tabla de fibra' : ' tablas de fibra') : '', x.bodys ? x.bodys + (x.bodys === 1 ? ' bodyboard' : ' bodyboards') : '', x.trajes ? x.trajes + (x.trajes === 1 ? ' traje' : ' trajes') : ''].filter(Boolean).join(' y ');
   // Isidora (25-11): día completo puede ser por varios días (1 tabla × 3 días). La cantidad es de equipos; los días van aparte.
   const diasDe = x => x.tiempo === 'dia' ? Math.max(1, x.dias || 1) : 1;
   const tiempoT = (t, d) => t !== 'dia' ? 'Medio día' : (d || 1) > 1 ? d + ' días completos' : 'Día completo';
@@ -346,9 +347,9 @@
   const tarde = x => { if (x.devuelta) return false; const v = vuelve(x.fecha, x.hora, x); return v.h ? v.f + ' ' + v.h < hoy() + ' ' + ahoraH() : v.f < hoy(); };
   function tarjeta(x) {
     const t = tarde(x), wl = wa(x.telefono);
-    const msg = encodeURIComponent('Hola ' + x.nombre.split(' ')[0] + ', te escribimos de Storm por ' + ((x.tablas || x.fibras) && x.trajes || (x.tablas && x.fibras) ? 'el equipo' : (x.tablas || x.fibras) ? ((x.tablas || x.fibras) > 1 ? 'las tablas' : 'la tabla') : (x.trajes > 1 ? 'los trajes' : 'el traje')) + ' que arrendaste. ¿A qué hora lo traes? 🌊');
+    const msg = encodeURIComponent('Hola ' + x.nombre.split(' ')[0] + ', te escribimos de Storm por ' + (x.bodys ? ((x.tablas || x.fibras || x.trajes) ? 'el equipo' : x.bodys > 1 ? 'los bodyboards' : 'el bodyboard') : (x.tablas || x.fibras) && x.trajes || (x.tablas && x.fibras) ? 'el equipo' : (x.tablas || x.fibras) ? ((x.tablas || x.fibras) > 1 ? 'las tablas' : 'la tabla') : (x.trajes > 1 ? 'los trajes' : 'el traje')) + ' que arrendaste. ¿A qué hora lo traes? 🌊');
     return `<div class='rn-c${t ? ' tarde' : ''}${x.devuelta ? ' vuelta' : ''}'>
-      <div class='rn-top'><div class='rn-ic'>${x.tablas ? `<i>${ICO.tabla}${x.tablas > 1 ? `<b>${x.tablas}</b>` : ''}</i>` : ''}${x.fibras ? `<i class='fib'>${ICO.tabla}${x.fibras > 1 ? `<b>${x.fibras}</b>` : ''}</i>` : ''}${x.trajes ? `<i>${ICO.traje}${x.trajes > 1 ? `<b>${x.trajes}</b>` : ''}</i>` : ''}</div>
+      <div class='rn-top'><div class='rn-ic'>${x.tablas ? `<i>${ICO.tabla}${x.tablas > 1 ? `<b>${x.tablas}</b>` : ''}</i>` : ''}${x.fibras ? `<i class='fib'>${ICO.tabla}${x.fibras > 1 ? `<b>${x.fibras}</b>` : ''}</i>` : ''}${x.bodys ? `<i>${ICO.body}${x.bodys > 1 ? `<b>${x.bodys}</b>` : ''}</i>` : ''}${x.trajes ? `<i>${ICO.traje}${x.trajes > 1 ? `<b>${x.trajes}</b>` : ''}</i>` : ''}</div>
         <div class='rn-tx'><b>${esc(x.nombre)}</b><small>${esc(queEs(x))} · ${tiempoT(x.tiempo, diasDe(x))}</small>
           <small>${x.devuelta ? 'Salió ' + esc(x.hora) + ' · volvió ' + esc(x.devueltaHora) : (x.fecha === hoy() ? 'Salió hoy ' + esc(x.hora) + (x.tiempo === 'dia' ? '' : hace(x.fecha, x.hora)) : 'Salió ' + fechaC(x.fecha) + ' ' + esc(x.hora)) + (x.tiempo === 'dia' ? ' · vuelve ' + vuelveT(vuelve(x.fecha, x.hora, x)) : '')}${x.por ? ' · anotó ' + esc(x.por) : ''}</small>
           ${x.nota ? `<small class='rn-nt'>${esc(x.nota)}</small>` : ''}${!x.firmada && !x.devuelta ? `<small class='rn-fh'>Falta firmar la hoja</small>` : ''}</div>
@@ -383,7 +384,7 @@
     const devHoy = dev.filter(x => x.fecha === hoy());
     const mes = R.rentas.filter(x => x.fecha.slice(0, 7) === hoy().slice(0, 7));
     const sum = (l, k, t) => l.filter(x => !t || x.tiempo === t).reduce((s, x) => s + (x[k] || 0) * diasDe(x), 0); // día completo cuenta cada día
-    const nT = af.reduce((s, x) => s + x.tablas + (x.fibras || 0), 0), nJ = af.reduce((s, x) => s + x.trajes, 0);
+    const nT = af.reduce((s, x) => s + x.tablas + (x.fibras || 0), 0), nB = af.reduce((s, x) => s + (x.bodys || 0), 0), nJ = af.reduce((s, x) => s + x.trajes, 0);
     const vHoy = (R.ventas || []).filter(v => v.fecha === hoy());
     let h = `<div class='rn'><div class='rn-2'><button class='rn-go' data-rnnueva>${sv("<path d='M12 5v14M5 12h14'/>")}Nueva renta</button><button class='rn-go sec' data-tienda>${ICO.carro}Cobrar</button></div>
       ${veranoAbierto() ? `<button class='rn-go ver' data-verano>${ICO.sol}Inscribir en Verano</button>` : ''}
@@ -391,13 +392,13 @@
       ${veranoHoy()}
       ${linksH()}
       <p class='rn-h'>Tablas</p>${stockLinea()}
-      <p class='rn-h'>Afuera ahora ${af.length ? `<em>${[nT ? nT + (nT === 1 ? ' tabla' : ' tablas') : '', nJ ? nJ + (nJ === 1 ? ' traje' : ' trajes') : ''].filter(Boolean).join(' · ')}</em>` : ''}</p>
+      <p class='rn-h'>Afuera ahora ${af.length ? `<em>${[nT ? nT + (nT === 1 ? ' tabla' : ' tablas') : '', nB ? nB + (nB === 1 ? ' body' : ' bodys') : '', nJ ? nJ + (nJ === 1 ? ' traje' : ' trajes') : ''].filter(Boolean).join(' · ')}</em>` : ''}</p>
       ${af.length ? af.map(tarjeta).join('') : `<div class='rn-vacio'>No hay tablas ni trajes afuera. 🌊</div>`}`;
     const otras = verDev ? dev : devHoy;
     h += `<p class='rn-h gris'>${verDev ? 'Volvieron (últimos 30 días)' : 'Volvieron hoy'}</p>` + (otras.length ? otras.map(tarjeta).join('') : `<div class='rn-vacio'>Todavía nada.</div>`)
       + (dev.length > devHoy.length || verDev ? `<button class='rn-lk' data-verdev>${verDev ? 'Ver solo las de hoy' : 'Ver días anteriores'}</button>` : '');
     h += `<p class='rn-h gris'>Este mes</p><div class='rn-res'>
-      <div><b>${sum(mes, 'tablas', 'medio') + sum(mes, 'fibras', 'medio')}</b><span>tablas medio día</span></div><div><b>${sum(mes, 'tablas', 'dia') + sum(mes, 'fibras', 'dia')}</b><span>tablas día completo</span></div>
+      <div><b>${sum(mes, 'tablas', 'medio') + sum(mes, 'fibras', 'medio') + sum(mes, 'bodys', 'medio')}</b><span>tablas medio día</span></div><div><b>${sum(mes, 'tablas', 'dia') + sum(mes, 'fibras', 'dia') + sum(mes, 'bodys', 'dia')}</b><span>tablas día completo</span></div>
       <div><b>${sum(mes, 'trajes', 'medio')}</b><span>trajes medio día</span></div><div><b>${sum(mes, 'trajes', 'dia')}</b><span>trajes día completo</span></div></div>
       <p class='rn-h'>Vendido hoy ${vHoy.length ? `<em>${clp(vHoy.reduce((a, v) => a + v.monto, 0))}</em>` : ''}</p>
       ${vHoy.length ? vHoy.map(v => `<div class='rn-v'><span>${esc(v.detalle)}<small>${esc(v.hora)} · ${esc(pagoT(v.pago))}${v.por ? ' · ' + esc(v.por) : ''}</small></span><b>${clp(v.monto)}</b></div>`).join('') + `<button class='rn-lk rojo' data-vborrar>Borrar una venta (me equivoqué)</button>` : `<div class='rn-vacio'>Todavía nada.</div>`}
@@ -433,13 +434,13 @@
     w.onclick = async e => { if (e.target === w || e.target.closest('.rn-x')) return w.remove(); const b = e.target.closest('[data-p]'); if (b && await hacer('rentas', { op: 'pago', id, pago: b.dataset.p }, b)) w.remove(); };
   }
   // Formulario de renta (lo usan Nueva renta y el carro de Cobrar)
-  const rPR = () => (R && R.precios) || { tablas: { medio: 10000, dia: 20000 }, fibras: { medio: 20000, dia: 40000 }, trajes: { medio: 10000, dia: 20000 } };
-  const rHay = n => n.tablas + n.fibras + n.trajes > 0;
-  const rMonto = n => n.montoAMano ? Number(n.monto) || 0 : (n.tiempo && rHay(n) ? diasDe(n) * ['tablas', 'fibras', 'trajes'].reduce((t, k) => t + n[k] * (rPR()[k][n.tiempo] || 0), 0) : 0);
-  const rQue = n => [n.tablas ? n.tablas + ' soft' : '', n.fibras ? n.fibras + ' fibra' : '', n.trajes ? n.trajes + (n.trajes === 1 ? ' traje' : ' trajes') : ''].filter(Boolean).join(' · ') + (diasDe(n) > 1 ? ' · ' + n.dias + ' días' : '');
-  const rVacia = () => ({ tablas: 0, fibras: 0, trajes: 0, tiempo: '', dias: 1, pago: '', nombre: '', telefono: '', nota: '', monto: '', montoAMano: false, editar: false });
+  const rPR = () => (R && R.precios) || { tablas: { medio: 10000, dia: 20000 }, fibras: { medio: 20000, dia: 40000 }, bodys: { medio: 5000, dia: 10000 }, trajes: { medio: 10000, dia: 20000 } };
+  const rHay = n => n.tablas + n.fibras + (n.bodys || 0) + n.trajes > 0;
+  const rMonto = n => n.montoAMano ? Number(n.monto) || 0 : (n.tiempo && rHay(n) ? diasDe(n) * ['tablas', 'fibras', 'bodys', 'trajes'].reduce((t, k) => t + (n[k] || 0) * ((rPR()[k] || {})[n.tiempo] || 0), 0) : 0);
+  const rQue = n => [n.tablas ? n.tablas + ' soft' : '', n.fibras ? n.fibras + ' fibra' : '', n.bodys ? n.bodys + ' body' : '', n.trajes ? n.trajes + (n.trajes === 1 ? ' traje' : ' trajes') : ''].filter(Boolean).join(' · ') + (diasDe(n) > 1 ? ' · ' + n.dias + ' días' : '');
+  const rVacia = () => ({ tablas: 0, fibras: 0, bodys: 0, trajes: 0, tiempo: '', dias: 1, pago: '', nombre: '', telefono: '', nota: '', monto: '', montoAMano: false, editar: false });
   const rArriba = n => `<p class='rn-q' style='margin-top:4px'>¿Qué se lleva?</p>
-        <div class='rn-st'>${[['tablas', 'Tabla soft', ICO.tabla], ['fibras', 'Tabla de fibra', ICO.tabla], ['trajes', 'Traje', ICO.traje]].map(([k, t, ic]) => `<div class='${n[k] ? 'on' : ''}'><i>${ic}</i><span>${t}</span><button data-m='${k}' aria-label='Menos'>−</button><b>${n[k]}</b><button data-p='${k}' aria-label='Más'>+</button></div>`).join('')}</div>
+        <div class='rn-st'>${[['tablas', 'Tabla soft', ICO.tabla], ['fibras', 'Tabla de fibra', ICO.tabla], ['bodys', 'Bodyboard', ICO.body], ['trajes', 'Traje', ICO.traje]].map(([k, t, ic]) => `<div class='${n[k] ? 'on' : ''}'><i>${ic}</i><span>${t}</span><button data-m='${k}' aria-label='Menos'>−</button><b>${n[k]}</b><button data-p='${k}' aria-label='Más'>+</button></div>`).join('')}</div>
         <p class='rn-q'>¿Cuánto tiempo?</p>
         <div class='rn-ch dos'>${[['medio', 'Medio día'], ['dia', 'Día completo']].map(([k, t]) => `<button class='${n.tiempo === k ? 'on' : ''}' data-t='${k}'>${t}</button>`).join('')}</div>
         ${n.tiempo === 'dia' ? `<div class='rn-st rn-dias'><div class='on'><span>¿Cuántos días?</span><button data-dm aria-label='Menos'>−</button><b>${n.dias}</b><button data-dp aria-label='Más'>+</button></div></div><p class='rn-vu'>${n.id ? 'Salió ' + (n.fecha === hoy() ? 'hoy' : fechaC(n.fecha)) + ' ' + esc(n.hora) : 'Sale hoy ' + ahoraH()} · vuelve ${vuelveT(n.id ? vuelve(n.fecha, n.hora, n) : vuelve(hoy(), ahoraH(), n))}</p>` : ''}`;
@@ -479,7 +480,7 @@
   function abrirNueva(id) {
     const x = typeof id === 'string' && R && R.rentas.find(y => y.id === id); if (typeof id === 'string' && !x) return;
     const ya = x ? x.monto + (x.aparte || 0) : 0, debia = !x || debe(x);
-    nueva = x ? Object.assign(rVacia(), { id: x.id, fecha: x.fecha, hora: x.hora, tablas: x.tablas, fibras: x.fibras || 0, trajes: x.trajes, tiempo: x.tiempo, dias: diasDe(x), nombre: x.nombre, telefono: x.telefono || '', nota: x.nota || '', pago: debia ? x.pago : '' }) : rVacia();
+    nueva = x ? Object.assign(rVacia(), { id: x.id, fecha: x.fecha, hora: x.hora, tablas: x.tablas, fibras: x.fibras || 0, bodys: x.bodys || 0, trajes: x.trajes, tiempo: x.tiempo, dias: diasDe(x), nombre: x.nombre, telefono: x.telefono || '', nota: x.nota || '', pago: debia ? x.pago : '' }) : rVacia();
     if (x && ya !== rMonto(nueva)) { nueva.monto = String(ya); nueva.montoAMano = true; }
     const hay = () => rHay(nueva), monto = () => rMonto(nueva), que = () => rQue(nueva), dif = () => debia ? 0 : monto() - ya;
     // Bono a favor (Isidora 25-12): si quien arrienda tiene uno, aparece ya marcado y paga la renta (o parte)
@@ -712,7 +713,7 @@
       w.innerHTML = `<div class='rn-cart rn-ok2'><div class='rn-cb'><div class='rn-big'>✓</div><h2>Cobro guardado</h2><p>${clp(v.totalOk)} · ${esc(medio)}</p><p class='rn-res' style='text-align:center'>${esc(v.resOk)}</p></div><div class='rn-cf'><button class='rn-go' data-fin>Listo</button></div></div>`;
       setTimeout(() => { if (w.isConnected && v.paso === 'listo') w.remove(); }, 2500);
     }
-    const base = () => ({ items: Object.keys(v.cant).filter(k => v.cant[k]).map(id => ({ id, cant: v.cant[id] })), otroDetalle: v.otro && !v.dano ? v.od : '', otroMonto: v.otro && !v.dano ? v.om : '', danoDetalle: v.otro && v.dano ? v.od : '', danoMonto: v.otro && v.dano ? v.om : '', rentas: [...v.sel], nuevasRentas: v.nr.map(n => ({ tablas: n.tablas, fibras: n.fibras, trajes: n.trajes, tiempo: n.tiempo, dias: n.dias, nombre: n.nombre, telefono: n.telefono, nota: n.nota, monto: String(rMonto(n)) })) });
+    const base = () => ({ items: Object.keys(v.cant).filter(k => v.cant[k]).map(id => ({ id, cant: v.cant[id] })), otroDetalle: v.otro && !v.dano ? v.od : '', otroMonto: v.otro && !v.dano ? v.om : '', danoDetalle: v.otro && v.dano ? v.od : '', danoMonto: v.otro && v.dano ? v.om : '', rentas: [...v.sel], nuevasRentas: v.nr.map(n => ({ tablas: n.tablas, fibras: n.fibras, bodys: n.bodys || 0, trajes: n.trajes, tiempo: n.tiempo, dias: n.dias, nombre: n.nombre, telefono: n.telefono, nota: n.nota, monto: String(rMonto(n)) })) });
     w.onclick = async e => {
       if (e.target === w || e.target.closest('.rn-x')) return cerrar();
       const b = e.target.closest('button'); if (!b || b.disabled) return;
@@ -1181,6 +1182,7 @@
     const af = afuera(), u = usosFuera(), I = inv(), o = { u };
     EQ.forEach(([k]) => { const total = I[k].reduce((t, x) => t + x[1], 0), renta = af.reduce((t, x) => t + (x[k] || 0), 0), clases = u.ahora.reduce((t, x) => t + (x[k] || 0), 0);
       o[k] = { total, afuera: renta + clases, adentro: Math.max(0, total - renta - clases) }; });
+    const bo = af.reduce((t, x) => t + (x.bodys || 0), 0); o.body = { total: I.body || 0, afuera: bo, adentro: Math.max(0, (I.body || 0) - bo) };
     const lf = o.tablas.afuera + o.fibras.afuera; o.leash = { total: I.leash || 0, afuera: lf, adentro: Math.max(0, (I.leash || 0) - lf) };
     o.revisar = !I.revisado || diasEntre(I.revisado, hoy()) >= 7;
     return o;
@@ -1198,7 +1200,7 @@
         <p class='rn-vu' style='margin-top:0;color:#6d6c68'>Se descuentan solas con las rentas, las clases en el agua y el Verano, y vuelven al terminar.</p>
         ${EQ.map(fila).join('')}
         <div class='rn-sk chico'><div class='rn-skh'><b>Leash</b><span><em>${s.leash.adentro}</em> adentro${s.leash.afuera ? ' · ' + s.leash.afuera + ' afuera' : ''}</span></div></div>
-        <div class='rn-sk chico'><div class='rn-skh'><b>Body</b><span><em>${I.body || 0}</em></span></div></div>
+        <div class='rn-sk chico'><div class='rn-skh'><b>Bodyboard</b><span><em>${s.body.adentro}</em> adentro${s.body.afuera ? ' · ' + s.body.afuera + ' afuera' : ''}</span></div></div>
         <p class='rn-h'>Afuera ahora</p>${quien.length ? quien.join('') : `<div class='rn-vacio'>Todo está adentro. 🌊</div>`}
         ${s.u.luego.length ? `<p class='rn-h gris'>Salen pronto</p>` + s.u.luego.map(x => `<div class='rn-v'><span>${esc(x.t)}<small>${esc(x.sub)}</small></span></div>`).join('') : ''}
         <p class='rn-h gris'>Inventario</p>
@@ -1212,7 +1214,7 @@
           <p class='rn-vu' style='margin-top:0;color:#6d6c68'>Cuenta lo que hay en Storm (también lo que está afuera) y deja cada número al día.</p>
           ${EQ.map(([k, t]) => `<p class='rn-q'>${t} <small style='font-weight:400;color:#8a8986'>· ${I[k].reduce((a, x) => a + x[1], 0)}</small></p><div class='rn-st'>${I[k].map(([m, c], i) => `<div class='${c ? 'on' : ''}'><input class='rn-in rn-skin' data-nm='${k}|${i}' value='${esc(m)}' aria-label='Medida'><span></span><button data-im='${k}|${i}' aria-label='Menos'>−</button><b>${c}</b><button data-ip='${k}|${i}' aria-label='Más'>+</button></div>`).join('')}</div>
             <button class='rn-lk' data-iadd='${k}' style='margin-top:6px'>+ Otra ${k === 'trajes' ? 'talla' : 'medida'}</button>`).join('')}
-          <p class='rn-q'>Otros</p><div class='rn-st'>${[['leash', 'Leash'], ['body', 'Body']].map(([k, t]) => `<div class='${I[k] ? 'on' : ''}'><span>${t}</span><button data-im='${k}' aria-label='Menos'>−</button><b>${I[k] || 0}</b><button data-ip='${k}' aria-label='Más'>+</button></div>`).join('')}</div>
+          <p class='rn-q'>Otros</p><div class='rn-st'>${[['leash', 'Leash'], ['body', 'Bodyboard']].map(([k, t]) => `<div class='${I[k] ? 'on' : ''}'><span>${t}</span><button data-im='${k}' aria-label='Menos'>−</button><b>${I[k] || 0}</b><button data-ip='${k}' aria-label='Más'>+</button></div>`).join('')}</div>
           <p class='rn-err'></p><button class='rn-go' data-iguardar style='margin-top:14px'>Guardar</button></div>`;
       };
       const leer = () => w.querySelectorAll('[data-nm]').forEach(x => { const [k, i] = x.dataset.nm.split('|'); I[k][i][0] = x.value; });
@@ -1255,7 +1257,7 @@
       const vence = new Date(Date.now() + 182 * 864e5).toISOString().slice(0, 10);
       const D = { ok: true, hoy: f, admin: true, rentas: [{ id: 'R-DEMO-1', fecha: f, hora: '10:30', nombre: 'Camila Ejemplo', telefono: '+56955556666', tablas: 1, fibras: 0, trajes: 1, tiempo: 'medio', dias: 1, pago: 'Falta pagar', monto: 20000, aparte: 0, nota: '', por: 'Recepción', devuelta: false, firmada: true }],
         ventas: [], productos: [{ id: 'P1', nombre: 'Cera', precio: 4000 }, { id: 'P2', nombre: 'Solarez Azul', precio: 17000 }, { id: 'P3', nombre: 'Surfmud 125gr', precio: 22000 }],
-        precios: { tablas: { medio: 10000, dia: 20000 }, fibras: { medio: 20000, dia: 40000 }, trajes: { medio: 10000, dia: 20000 } }, links: [], verano: [],
+        precios: { tablas: { medio: 10000, dia: 20000 }, fibras: { medio: 20000, dia: 40000 }, bodys: { medio: 5000, dia: 10000 }, trajes: { medio: 10000, dia: 20000 } }, links: [], verano: [],
         bonos: [{ id: 'BN-DEMO-A', nombre: 'Antonio Ejemplo', telefono: '+56911112222', quedan: 15000, vence }, { id: 'BN-DEMO-C', nombre: 'Camila Ejemplo', telefono: '+56955556666', quedan: 25000, vence }],
         clientes: [{ nombre: 'Antonio Ejemplo', telefono: '+56911112222' }, { nombre: 'Camila Ejemplo', telefono: '+56955556666' }] };
       if (vista === 'tablas') { D.bonos = []; D.rentas.push({ id: 'R-DEMO-2', fecha: f, hora: '09:40', nombre: 'Tomás Ejemplo', telefono: '+56977778888', tablas: 2, fibras: 1, trajes: 0, tiempo: 'dia', dias: 1, pago: 'POS', monto: 80000, aparte: 0, nota: '', por: 'Recepción', devuelta: false, firmada: true }); }
@@ -1265,7 +1267,7 @@
         if (b.accion === 'verano' && b.op === 'cupos') return { ok: true, llenas: (window.STORM_DEMO_LLENAS || []) };
         if (b.accion === 'verano') throw new Error('Vista previa: no se inscribe a nadie.');
         if (b.accion === 'link') return { ok: true, opciones: D.rentas.filter(x => x.pago === 'Falta pagar').map(x => ({ tipo: 'renta', id: x.id, detalle: 'Renta · ' + x.nombre, sub: '1 soft · 1 traje · medio día', monto: x.monto })) };
-        const nr = r => { let m = +r.monto || 0; const u = b.bono ? usar(b.bono, m) : 0; m -= u; const x = { id: 'R-DEMO-' + Math.random().toString(36).slice(2, 7), fecha: f, hora: hr, nombre: r.nombre, telefono: r.telefono || '', tablas: r.tablas, fibras: r.fibras, trajes: r.trajes, tiempo: r.tiempo, dias: r.dias || 1, pago: u && !m ? 'Bono' : b.pago, monto: m, aparte: 0, nota: u ? 'Bono a favor ' + clp(u) : '', por: 'Isidora', devuelta: false, firmada: true }; D.rentas.unshift(x); return x.id; };
+        const nr = r => { let m = +r.monto || 0; const u = b.bono ? usar(b.bono, m) : 0; m -= u; const x = { id: 'R-DEMO-' + Math.random().toString(36).slice(2, 7), fecha: f, hora: hr, nombre: r.nombre, telefono: r.telefono || '', tablas: r.tablas, fibras: r.fibras, bodys: r.bodys || 0, trajes: r.trajes, tiempo: r.tiempo, dias: r.dias || 1, pago: u && !m ? 'Bono' : b.pago, monto: m, aparte: 0, nota: u ? 'Bono a favor ' + clp(u) : '', por: 'Isidora', devuelta: false, firmada: true }; D.rentas.unshift(x); return x.id; };
         if (b.accion === 'rentas' && b.op === 'inventario') { D.inventario = Object.assign(b.inventario, { revisado: f, revisadoPor: 'Recepción' }); return D; }
         if (b.accion === 'rentas' && b.op === 'nueva') { nr(b); return Object.assign({}, D, { nuevo: '' }); }
         if (b.accion === 'tienda' && b.op === 'venta') {

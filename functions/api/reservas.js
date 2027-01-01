@@ -1787,6 +1787,7 @@ async function rnTablas(db) {
   // Isidora (23-11): la renta guarda cuánto pagó (Finanzas suma desde el Panel, no desde Tuu).
   try { await db.prepare('ALTER TABLE rentas ADD COLUMN monto INTEGER NOT NULL DEFAULT 0').run(); } catch (_) {}
   try { await db.prepare('ALTER TABLE rentas ADD COLUMN fibras INTEGER NOT NULL DEFAULT 0').run(); } catch (_) {} // Isidora (23-11): tabla soft (tablas) y tabla de fibra (fibras)
+  try { await db.prepare('ALTER TABLE rentas ADD COLUMN bodys INTEGER NOT NULL DEFAULT 0').run(); } catch (_) {} // Isidora (1-1-2027): bodyboard
   try { await db.prepare('ALTER TABLE rentas ADD COLUMN dias INTEGER NOT NULL DEFAULT 1').run(); } catch (_) {} // Isidora (25-11): día completo por varios días (1 tabla × 3 días)
   try { await db.prepare('ALTER TABLE rentas ADD COLUMN aparte INTEGER NOT NULL DEFAULT 0').run(); } catch (_) {} // Isidora (30-11): lo ya pagado en ventas propias al editar la renta
   try { await db.prepare("ALTER TABLE rentas ADD COLUMN pagado TEXT NOT NULL DEFAULT ''").run(); } catch (_) {} // Isidora (30-11): día en que se pagó (una renta 'Falta pagar' cuenta el día que paga, no el día que salió)
@@ -1830,7 +1831,7 @@ async function hojaPublica(env, d, aceptar) {
   const y = aceptar ? await db.prepare('SELECT * FROM rentas WHERE id = ?').bind(id).first() : x;
   const h = y.firmada_ms ? await db.prepare('SELECT * FROM rentas_hojas WHERE id = ?').bind(id).first() : null;
   let texto = HOJA_RENTA; if (h) try { texto = JSON.parse(h.texto); } catch (_) {}
-  return { ok: true, hoja: HOJA_RENTA, renta: { rut: h ? '' : rutDe(await rutsGuardados(db), y.nombre, y.telefono), nombre: y.nombre, fecha: y.fecha, hora: y.hora, telefono: y.telefono, tablas: y.tablas, fibras: y.fibras || 0, trajes: y.trajes, tiempo: y.tiempo, dias: y.dias || 1 },
+  return { ok: true, hoja: HOJA_RENTA, renta: { rut: h ? '' : rutDe(await rutsGuardados(db), y.nombre, y.telefono), nombre: y.nombre, fecha: y.fecha, hora: y.hora, telefono: y.telefono, tablas: y.tablas, fibras: y.fibras || 0, bodys: y.bodys || 0, trajes: y.trajes, tiempo: y.tiempo, dias: y.dias || 1 },
     aceptada: h ? { firmada: ahoraChile(h.firmada_ms), documento: h.documento, telefono: h.telefono, equipo: h.equipo, carnet: !!h.carnet, texto, firma: h.firma || '', por: h.por } : null };
 }
 // Hoja de renta (Isidora 6-12, igual que "Hoja de renta - Storm.pdf"): lo que el cliente acepta al firmar. Se guarda una copia con cada firma.
@@ -1842,7 +1843,8 @@ const HOJA_RENTA = {
 const FIBRAS_HOJA = ['Fibra 6 pies', 'Fibra 7 pies', 'Longboard'];
 // Precio de renta por tabla o traje (se puede cambiar al anotar).
 // Isidora (23-11): tabla soft y traje $10.000 medio día / $20.000 día completo; tabla de fibra $20.000 medio día / $40.000 día completo.
-const PRECIO_RENTA = { tablas: { medio: 10000, dia: 20000 }, fibras: { medio: 20000, dia: 40000 }, trajes: { medio: 10000, dia: 20000 } };
+// Isidora (1-1-2027): bodyboard $5.000 la sesión (medio día) / $10.000 el día.
+const PRECIO_RENTA = { tablas: { medio: 10000, dia: 20000 }, fibras: { medio: 20000, dia: 40000 }, bodys: { medio: 5000, dia: 10000 }, trajes: { medio: 10000, dia: 20000 } };
 // Stock de equipo (Isidora 1-1-2027): lo que tiene Storm, por medida o talla. Se cuenta cada semana en Tienda > Tablas > Revisar inventario.
 // Las tablas afuera salen solas: rentas que no han vuelto + una por persona en las clases que están en el agua + niños del Verano con tabla.
 const INVENTARIO_BASE = {
@@ -1901,19 +1903,19 @@ async function rentasLista(env) {
   const db = env.DB, desde = Date.now() - 35 * 86400000;
   const r = (await db.prepare("SELECT * FROM rentas WHERE estado = 'activa' AND (devuelta_ms = 0 OR devuelta_ms > ?) ORDER BY creada_ms DESC LIMIT 300").bind(desde).all()).results;
   const ruts = r.some(x => !x.firmada_ms) ? await rutsGuardados(db) : [];
-  return r.map(x => ({ ...(x.firmada_ms ? {} : { rut: rutDe(ruts, x.nombre, x.telefono) }), id: x.id, fecha: x.fecha, hora: x.hora, nombre: x.nombre, telefono: x.telefono, tablas: x.tablas, fibras: x.fibras || 0, trajes: x.trajes, tiempo: x.tiempo, dias: x.tiempo === 'dia' ? x.dias || 1 : 1, pago: x.pago, monto: x.monto || 0, aparte: x.aparte || 0, nota: x.nota, por: x.por,
+  return r.map(x => ({ ...(x.firmada_ms ? {} : { rut: rutDe(ruts, x.nombre, x.telefono) }), id: x.id, fecha: x.fecha, hora: x.hora, nombre: x.nombre, telefono: x.telefono, tablas: x.tablas, fibras: x.fibras || 0, bodys: x.bodys || 0, trajes: x.trajes, tiempo: x.tiempo, dias: x.tiempo === 'dia' ? x.dias || 1 : 1, pago: x.pago, monto: x.monto || 0, aparte: x.aparte || 0, nota: x.nota, por: x.por,
     devuelta: !!x.devuelta_ms, devueltaHora: x.devuelta_hora, devueltaPor: x.devuelta_por, firmada: !!x.firmada_ms }));
 }
 /** Anota una renta nueva (desde Nueva renta o desde el carro de Cobrar). Devuelve su id. */
 async function crearRenta(env, q, d, yo) {
   const db = env.DB, t = ahoraChile();
   const nombre = nombrePropio(d.nombre); if (nombre.length < 2) throw err('Escribe el nombre de quien arrienda.');
-  const n20 = v => Math.max(0, Math.min(20, Math.floor(Number(v) || 0))), tablas = n20(d.tablas), fibras = n20(d.fibras), trajes = n20(d.trajes);
-  if (!tablas && !fibras && !trajes) throw err('Elige tabla soft, tabla de fibra o traje.');
+  const n20 = v => Math.max(0, Math.min(20, Math.floor(Number(v) || 0))), tablas = n20(d.tablas), fibras = n20(d.fibras), bodys = n20(d.bodys), trajes = n20(d.trajes);
+  if (!tablas && !fibras && !bodys && !trajes) throw err('Elige tabla soft, tabla de fibra, bodyboard o traje.');
   const tiempo = d.tiempo === 'dia' ? 'dia' : d.tiempo === 'medio' ? 'medio' : ''; if (!tiempo) throw err('Elige medio día o día completo.');
   const dias = tiempo === 'dia' ? Math.max(1, Math.min(14, Math.floor(Number(d.dias) || 1))) : 1;
   const hora = normHora(d.hora) || t.hora;
-  let monto = d.monto != null && d.monto !== '' ? Math.max(0, Math.round(Number(String(d.monto).replace(/\D/g, '')) || 0)) : dias * (tablas * PRECIO_RENTA.tablas[tiempo] + fibras * PRECIO_RENTA.fibras[tiempo] + trajes * PRECIO_RENTA.trajes[tiempo]);
+  let monto = d.monto != null && d.monto !== '' ? Math.max(0, Math.round(Number(String(d.monto).replace(/\D/g, '')) || 0)) : dias * (tablas * PRECIO_RENTA.tablas[tiempo] + fibras * PRECIO_RENTA.fibras[tiempo] + bodys * PRECIO_RENTA.bodys[tiempo] + trajes * PRECIO_RENTA.trajes[tiempo]);
   // Isidora (25-12): el bono a favor del cliente también paga rentas. La renta guarda solo lo que se cobra (el bono ya se contó cuando se pagó).
   const bono = d.bono ? await bonoUsable(db, d.bono, true) : null, conBono = bono ? Math.min(bono.quedan, monto) : 0;
   monto -= conBono;
@@ -1921,18 +1923,18 @@ async function crearRenta(env, q, d, yo) {
   if (pago === 'Link de pago' && !monto) throw err('Escribe cuánto se cobra.');
   const id = nuevoId('R', t);
   const telefono = String(d.telefono || '').trim().slice(0, 30), nota = [String(d.nota || '').trim(), conBono ? 'Bono a favor ' + clp(conBono) : ''].filter(Boolean).join(' · ').slice(0, 300);
-  await db.prepare('INSERT INTO rentas (id, creada_ms, fecha, hora, nombre, telefono, tablas, fibras, trajes, tiempo, dias, pago, nota, por, monto, pagado) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-    .bind(id, Date.now(), t.fecha, hora, nombre, telefono, tablas, fibras, trajes, tiempo, dias, pago, nota, yo, monto, VENTA_PAGOS.includes(pago) || pago === 'Bono' ? t.fecha : '').run();
+  await db.prepare('INSERT INTO rentas (id, creada_ms, fecha, hora, nombre, telefono, tablas, fibras, bodys, trajes, tiempo, dias, pago, nota, por, monto, pagado) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .bind(id, Date.now(), t.fecha, hora, nombre, telefono, tablas, fibras, bodys, trajes, tiempo, dias, pago, nota, yo, monto, VENTA_PAGOS.includes(pago) || pago === 'Bono' ? t.fecha : '').run();
   if (conBono) await usarBono(db, bono.id, id, conBono);
   await guardarCliente(db, nombre, telefono, 'renta', t.fecha);
-  await anotar(db, q, 'renta ' + nombre + ' ' + tablas + 'S ' + fibras + 'F ' + trajes + 'J ' + tiempo + (dias > 1 ? ' ' + dias + 'd' : ''));
+  await anotar(db, q, 'renta ' + nombre + ' ' + tablas + 'S ' + fibras + 'F ' + bodys + 'B ' + trajes + 'J ' + tiempo + (dias > 1 ? ' ' + dias + 'd' : ''));
   return id;
 }
 /** Rentas armadas en el carro (todavía sin guardar): se revisan todas antes de guardar ninguna. */
 const rentasCarro = d => (Array.isArray(d.nuevasRentas) ? d.nuevasRentas : []).slice(0, 10);
 async function guardarRentasCarro(env, q, d, pago, yo, bono) {
   const L = rentasCarro(d); if (!L.length) return [];
-  for (const r of L) { if (nombrePropio(r.nombre).length < 2) throw err('Falta el nombre en la renta nueva.'); if (!(Number(r.tablas) || Number(r.fibras) || Number(r.trajes)) || !['medio', 'dia'].includes(r.tiempo)) throw err('Revisa la renta nueva: qué se lleva y cuánto tiempo.'); }
+  for (const r of L) { if (nombrePropio(r.nombre).length < 2) throw err('Falta el nombre en la renta nueva.'); if (!(Number(r.tablas) || Number(r.fibras) || Number(r.bodys) || Number(r.trajes)) || !['medio', 'dia'].includes(r.tiempo)) throw err('Revisa la renta nueva: qué se lleva y cuánto tiempo.'); }
   const ids = []; for (const r of L) ids.push(await crearRenta(env, q, Object.assign({}, r, { pago, bono: bono ? bono.id : '' }), yo));
   return ids;
 }
@@ -1945,11 +1947,11 @@ async function editarRenta(env, x, d, t, yo) {
   if (x.devuelta_ms) throw err('Esta renta ya volvió.');
   if (x.pago === 'Link de pago') throw err('Esta renta está en un link de pago. Anula el link primero.');
   const nombre = nombrePropio(d.nombre); if (nombre.length < 2) throw err('Escribe el nombre de quien arrienda.');
-  const n20 = v => Math.max(0, Math.min(20, Math.floor(Number(v) || 0))), tablas = n20(d.tablas), fibras = n20(d.fibras), trajes = n20(d.trajes);
-  if (!tablas && !fibras && !trajes) throw err('Elige tabla soft, tabla de fibra o traje.');
+  const n20 = v => Math.max(0, Math.min(20, Math.floor(Number(v) || 0))), tablas = n20(d.tablas), fibras = n20(d.fibras), bodys = n20(d.bodys), trajes = n20(d.trajes);
+  if (!tablas && !fibras && !bodys && !trajes) throw err('Elige tabla soft, tabla de fibra, bodyboard o traje.');
   const tiempo = d.tiempo === 'dia' ? 'dia' : d.tiempo === 'medio' ? 'medio' : ''; if (!tiempo) throw err('Elige medio día o día completo.');
   const dias = tiempo === 'dia' ? Math.max(1, Math.min(14, Math.floor(Number(d.dias) || 1))) : 1;
-  const total = d.monto != null && d.monto !== '' ? Math.max(0, Math.round(Number(String(d.monto).replace(/\D/g, '')) || 0)) : dias * (tablas * PRECIO_RENTA.tablas[tiempo] + fibras * PRECIO_RENTA.fibras[tiempo] + trajes * PRECIO_RENTA.trajes[tiempo]);
+  const total = d.monto != null && d.monto !== '' ? Math.max(0, Math.round(Number(String(d.monto).replace(/\D/g, '')) || 0)) : dias * (tablas * PRECIO_RENTA.tablas[tiempo] + fibras * PRECIO_RENTA.fibras[tiempo] + bodys * PRECIO_RENTA.bodys[tiempo] + trajes * PRECIO_RENTA.trajes[tiempo]);
   const telefono = String(d.telefono || '').trim().slice(0, 30), nota = String(d.nota || '').trim().slice(0, 300);
   let aparte = x.aparte || 0, monto = Math.max(0, total - aparte), pago = x.pago;
   const st = [], venta = (fecha, hora, detalle, m, p, por) => st.push(db.prepare("INSERT INTO ventas (id, creada_ms, fecha, hora, detalle, area, monto, pago, por) VALUES (?, ?, ?, ?, ?, 'renta', ?, ?, ?)")
@@ -1963,8 +1965,8 @@ async function editarRenta(env, x, d, t, yo) {
   }
   // Día de pago: si debía y ahora paga, es hoy; si vuelve a deber, ninguno; si no, el que tenía.
   const pagado = pago === 'Falta pagar' ? '' : x.pago === 'Falta pagar' ? t.fecha : (x.pagado || x.fecha);
-  st.unshift(db.prepare('UPDATE rentas SET nombre = ?, telefono = ?, tablas = ?, fibras = ?, trajes = ?, tiempo = ?, dias = ?, nota = ?, monto = ?, aparte = ?, pago = ?, pagado = ? WHERE id = ?')
-    .bind(nombre, telefono, tablas, fibras, trajes, tiempo, dias, nota, monto, aparte, pago, pagado, x.id));
+  st.unshift(db.prepare('UPDATE rentas SET nombre = ?, telefono = ?, tablas = ?, fibras = ?, bodys = ?, trajes = ?, tiempo = ?, dias = ?, nota = ?, monto = ?, aparte = ?, pago = ?, pagado = ? WHERE id = ?')
+    .bind(nombre, telefono, tablas, fibras, bodys, trajes, tiempo, dias, nota, monto, aparte, pago, pagado, x.id));
   await db.batch(st);
   if (x.pago === 'Falta pagar' && pago !== 'Falta pagar') { // pagó al editar: el link que la tenía ya no se cobra
     await linkTabla(db); for (const L of (await db.prepare("SELECT * FROM links WHERE estado = 'pendiente'").all()).results) if (partesDe(L).some(y => y.id === x.id)) await db.prepare("UPDATE links SET estado = 'anulada' WHERE ref = ?").bind(L.ref).run();
@@ -2232,7 +2234,7 @@ const origenApp = () => PAGINA.replace(/\/reservar\/$/, '');
 const debeClase = r => r.estado === 'pagada' && r.medio !== 'Por pagar' ? saldosDe(r).filter(x => !x.medio).reduce((t, x) => t + (x.monto || 0), 0) : (Number(r.total) || 0);
 const rentaTiempo = x => x.tiempo !== 'dia' ? 'medio día' : (x.dias || 1) > 1 ? x.dias + ' días completos' : 'día completo';
 /** Cómo ve el cliente una renta en la página de pago (Isidora 24-11: el carro del cliente tiene que ser explícito). */
-const rentaCliente = x => 'Arriendo · ' + [x.tablas ? x.tablas + (x.tablas === 1 ? ' tabla soft' : ' tablas soft') : '', x.fibras ? x.fibras + (x.fibras === 1 ? ' tabla de fibra' : ' tablas de fibra') : '', x.trajes ? x.trajes + (x.trajes === 1 ? ' traje' : ' trajes') : ''].filter(Boolean).join(', ') + ' · ' + rentaTiempo(x);
+const rentaCliente = x => 'Arriendo · ' + [x.tablas ? x.tablas + (x.tablas === 1 ? ' tabla soft' : ' tablas soft') : '', x.fibras ? x.fibras + (x.fibras === 1 ? ' tabla de fibra' : ' tablas de fibra') : '', x.bodys ? x.bodys + (x.bodys === 1 ? ' bodyboard' : ' bodyboards') : '', x.trajes ? x.trajes + (x.trajes === 1 ? ' traje' : ' trajes') : ''].filter(Boolean).join(', ') + ' · ' + rentaTiempo(x);
 const CLASE_DEBE = "(estado = 'pendiente' OR (estado = 'pagada' AND (medio = 'Por pagar' OR saldos LIKE '%\"medio\":\"\"%')))";
 const opClase = (r, hoy) => ({ tipo: 'clase', id: r.ref, detalle: 'Clase · ' + r.nombre, cliente: 'Clase de surf · ' + DIAS[new Date(diaUTC(r.fecha)).getUTCDay()].replace(/^./, c => c.toUpperCase()) + ' ' + (+r.fecha.slice(8)) + '/' + (+r.fecha.slice(5, 7)) + ' · ' + r.hora + ' · ' + r.personas + (r.personas === 1 ? ' persona' : ' personas') + (debeClase(r) < (Number(r.total) || 0) ? ' (diferencia)' : ''), sub: (r.fecha === hoy ? 'Hoy' : r.fecha.slice(8) + '/' + r.fecha.slice(5, 7)) + ' ' + r.hora + ' · ' + r.personas + (r.personas === 1 ? ' persona' : ' personas'), monto: debeClase(r), telefono: r.telefono || '', nombre: r.nombre });
 /** Clases sin pagar elegidas por ref (Isidora 27-11: cobrar varias clases de un cliente juntas, aunque sean de hace más de 2 semanas). */
@@ -2246,7 +2248,7 @@ async function clasesDebe(db, refs) {
 async function linkOpciones(env) {
   const db = env.DB, hoy = ahoraChile().fecha;
   const rentas = (await db.prepare("SELECT * FROM rentas WHERE estado = 'activa' AND pago IN ('Falta pagar', 'Link de pago') AND creada_ms > ? ORDER BY creada_ms DESC").bind(Date.now() - 14 * 86400000).all()).results
-    .filter(x => x.monto > 0).map(x => ({ tipo: 'renta', id: x.id, detalle: 'Renta · ' + x.nombre, cliente: rentaCliente(x), sub: [x.tablas ? x.tablas + ' soft' : '', x.fibras ? x.fibras + ' fibra' : '', x.trajes ? x.trajes + (x.trajes === 1 ? ' traje' : ' trajes') : ''].filter(Boolean).join(' · ') + ' · ' + rentaTiempo(x), monto: x.monto, telefono: x.telefono || '', nombre: x.nombre }));
+    .filter(x => x.monto > 0).map(x => ({ tipo: 'renta', id: x.id, detalle: 'Renta · ' + x.nombre, cliente: rentaCliente(x), sub: [x.tablas ? x.tablas + ' soft' : '', x.fibras ? x.fibras + ' fibra' : '', x.bodys ? x.bodys + ' body' : '', x.trajes ? x.trajes + (x.trajes === 1 ? ' traje' : ' trajes') : ''].filter(Boolean).join(' · ') + ' · ' + rentaTiempo(x), monto: x.monto, telefono: x.telefono || '', nombre: x.nombre }));
   const clases = (await db.prepare("SELECT * FROM reservas WHERE fecha BETWEEN ? AND ? AND " + CLASE_DEBE + " ORDER BY fecha, hora").bind(sumarDias(hoy, -14), sumarDias(hoy, 14)).all()).results
     .filter(r => r.estado !== 'pendiente' || aMano(r)).map(r => opClase(r, hoy))
     .filter(x => x.monto > 0);
