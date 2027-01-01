@@ -33,6 +33,25 @@ button,input,textarea,select{font-family:inherit}
 .st-bell svg{width:24px;height:24px}
 /* Sin zoom al tocar dos veces (iPhone y Android) */
 html{touch-action:manipulation;-webkit-text-size-adjust:100%}
+/* Mi clase: tarjeta grande arriba de todo para instalar la app y activar avisos (1-1-2027) */
+.st-top{margin:12px auto 18px;max-width:560px;background:#2C2C2B;color:#fff;border-radius:22px;padding:20px 18px 14px;box-shadow:0 10px 30px rgba(44,44,43,.22)}
+.st-top__hd{display:flex;gap:14px;align-items:flex-start}
+.st-top__hd img,.st-top__hd .st-bell{width:56px;height:56px;border-radius:14px;flex:none}
+.st-top h2{margin:0 0 6px;font-size:2.2rem;line-height:1.15;color:#fff}
+.st-top p{margin:0;font-size:1.5rem;line-height:1.4;color:rgba(255,255,255,.85)}
+.st-top__pasos{margin-top:14px;background:#fff;color:#2C2C2B;border-radius:16px;padding:4px 14px}
+.st-top__pasos .st-step:first-child{border-top:0}
+.st-top__go{display:block;width:100%;margin-top:16px;background:#F5D36B;color:#2C2C2B;border:0;border-radius:999px;padding:16px;font:inherit;font-weight:700;font-size:1.7rem;cursor:pointer}
+.st-top__no{display:block;margin:10px auto 0;background:none;border:0;color:rgba(255,255,255,.7);font:inherit;font-size:1.3rem;text-decoration:underline;cursor:pointer;padding:6px}
+.st-top--mini{background:none;box-shadow:none;padding:0;margin:10px auto 6px;text-align:center}
+.st-top__mini{display:inline-flex;align-items:center;gap:10px;background:#2C2C2B;color:#fff;border:0;border-radius:999px;padding:8px 18px 8px 8px;font:inherit;font-weight:700;font-size:1.5rem;cursor:pointer;box-shadow:0 6px 18px rgba(44,44,43,.2)}
+.st-top__mini img{width:32px;height:32px;border-radius:9px}
+.st-flecha{position:fixed;left:50%;bottom:calc(6px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:9998;display:flex;flex-direction:column;align-items:center;gap:2px;pointer-events:none;color:#2C2C2B;animation:st-bota 1.2s ease-in-out infinite}
+.st-flecha--der{left:auto;right:10px;transform:none;align-items:flex-end}
+.st-flecha span{background:#F5D36B;border-radius:999px;padding:7px 14px;font-weight:700;font-size:1.4rem;box-shadow:0 4px 14px rgba(0,0,0,.18)}
+.st-flecha svg{width:34px;height:34px;filter:drop-shadow(0 2px 4px rgba(255,255,255,.9))}
+.st-flecha--der svg{margin-right:6px}
+@keyframes st-bota{50%{margin-bottom:-6px}}
 /* Deslizar hacia abajo para actualizar */
 .st-ptr{position:fixed;left:50%;top:calc(6px + env(safe-area-inset-top));z-index:9997;width:38px;height:38px;margin-left:-19px;border-radius:50%;background:#fff;color:#0f6e74;box-shadow:0 4px 14px rgba(0,0,0,.15);display:flex;align-items:center;justify-content:center;opacity:0;transform:translateY(-50px);pointer-events:none}
 .st-ptr svg{width:20px;height:20px}
