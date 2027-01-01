@@ -76,7 +76,12 @@
       // iPhone: cada ícono instalado tiene su propia suscripción. Si una administradora entra a Mi clase con su correo,
       // ese ícono no se registra: sus avisos (equipo y familia) le llegan una sola vez, por el ícono Storm (Isidora 6-12).
       // 1-1-2027 Isidora: quiere recibir en el ícono Storm todo lo que recibe un papá, así que ya no se saca (puede llegarle doble con el Panel).
-      if (email) { await OS.login(email); OS.User.addTag('tipo', C.clave === 'storm-panel' ? 'equipo' : 'familia'); }
+      if (email) {
+        await OS.login(email); OS.User.addTag('tipo', C.clave === 'storm-panel' ? 'equipo' : 'familia');
+        // 1-1-2027: con el permiso del celular ya dado, la suscripción igual puede haber quedado apagada (optedOut). Se vuelve a encender sola.
+        const ps = OS.User && OS.User.PushSubscription;
+        if (ps && typeof Notification !== 'undefined' && Notification.permission === 'granted' && !ps.optedIn) await ps.optIn();
+      }
       else if (OS.User && OS.User.externalId) await OS.logout();
     } catch (x) { console.warn('OneSignal login', x); }
   }
