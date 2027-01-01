@@ -433,6 +433,17 @@ body:has(.mc-hero--login) .ap-top{display:none}
     return c.toDataURL('image/jpeg', 0.8);
   }
   function demo(b){
+    // Vista previa de una familia del Verano cuando el programa del Verano no responde: ?demo=1&falla=verano
+    // Vista previa de una familia que solo tiene la Anual: ?demo=1&solo=anual
+    if(q.get('solo') === 'anual'){
+      if(b.accion === 'mi-verano') return Promise.resolve({ok:true, hijos:[]});
+      if(b.accion === 'adultos-mi') return Promise.resolve({ok:true, alumno:null});
+    }
+    if(q.get('falla') === 'verano'){
+      if(b.accion === 'mi-verano') return Promise.reject(new Error('Acción desconocida'));
+      if(b.accion === 'mis-clases') return Promise.resolve({ok:true, alumnos:[]});
+      if(b.accion === 'adultos-mi') return Promise.resolve({ok:true, alumno:null});
+    }
     const DS = ['domingo','lunes','martes','miércoles','jueves','viernes','sábado'];
     const F = [['2026-12-03','Surf','jueves','16:00 a 18:00'],['2026-12-06','Surf','domingo','10:00 a 12:00'],['2026-12-07','Surfskate','lunes','16:30 a 18:00'],['2026-12-10','Surf','jueves','16:00 a 18:00'],['2026-12-13','Surf','domingo','10:00 a 12:00'],['2026-12-14','Surfskate','lunes','16:30 a 18:00'],['2026-12-15','Surf','vacaciones','10:00 a 12:00'],['2026-12-16','Surf','vacaciones','10:00 a 12:00'],['2026-12-17','Surf','jueves','16:00 a 18:00'],['2026-12-22','Surf','vacaciones','10:00 a 12:00']];
     const hoy = isoHoy(), clases = F.map(([f,c,g,h]) => ({fecha:f, texto: DS[new Date(f+'T12:00').getDay()]+' '+(+f.slice(8))+' de diciembre', clase:c, grupo:g, horario:h, pasada: f <= hoy, extra: g === 'vacaciones'}));
@@ -707,7 +718,11 @@ body:has(.mc-hero--login) .ap-top{display:none}
   // ---------- Academia Anual / Academia de Verano ----------
   const VISTA = KEY + '-vista';
   let D = {anual:null, verano:null, adultos:null}, vista = '';
-  const hayAnual = () => !!(D.anual && D.anual.alumnos && D.anual.alumnos.length);
+  // Enero y febrero: la Academia Anual no se muestra (ni la pestaña), para que las familias del Verano no se confundan.
+  // Vuelve sola el 1 de marzo (Isidora 1-1-2027). La vista previa puede simular otra fecha con ?demo=1&mes=3.
+  const mesHoy = () => (DEMO && q.get('mes')) ? (+q.get('mes') - 1) : new Date().getMonth();
+  const anualOculta = () => SIN_ANUAL.includes(mesHoy());
+  const hayAnual = () => !anualOculta() && !!(D.anual && D.anual.alumnos && D.anual.alumnos.length);
   const hayVerano = () => !!(D.verano && D.verano.hijos && D.verano.hijos.length);
   const hayAdultos = () => !!(D.adultos && D.adultos.alumno);
   function selector(){
@@ -730,7 +745,16 @@ body:has(.mc-hero--login) .ap-top{display:none}
   }
   function mostrar(){
     hero();
-    if(vista === 'adultos') renderAdultos(D.adultos); else if(vista === 'verano') renderVerano(D.verano); else render(D.anual);
+    if(vista === 'adultos') renderAdultos(D.adultos); else if(vista === 'verano') renderVerano(D.verano); else if(anualOculta()) anualEnMarzo(D.anual); else render(D.anual);
+  }
+  // Ene-feb, familia sin Verano ni Adultos: mensaje corto (Anual vuelve en marzo) o "no encontramos inscripciones". Sin pagos.
+  function anualEnMarzo(d){
+    const tiene = !!(d && d.alumnos && d.alumnos.length);
+    document.querySelectorAll('body > .mc-nav').forEach(n => n.remove());
+    app.innerHTML = saludo(tiene ? nombres(d.alumnos.map(a => a.alumno)) : '') + msg + (tiene
+      ? `<div class='mc-card'><p style='margin:0'><b>La Academia Anual vuelve en marzo.</b><br>Nos vemos pronto en el agua 🌊</p></div>`
+      : `<div class='mc-card'><p style='margin:0'>No encontramos inscripciones con este correo. Si inscribiste a tus hijos en la Academia de Verano con otro correo, sal y entra con ese.</p></div>`);
+    document.getElementById('mc-out').onclick = () => { borrar(); auth = null; msg = ''; D = {anual:null, verano:null, adultos:null}; vista = ''; hero(); login(); };
   }
   // Informes de fin de mes (los escribe Storm; vienen con los datos de la Academia Anual).
   function informesCard(acad){
@@ -953,8 +977,11 @@ body:has(.mc-hero--login) .ap-top{display:none}
     proximas.sort((x,y) => x.fecha < y.fecha ? -1 : 1);
     h += proximaCard(proximas);
     h += `<div data-vac></div>`;
+    const sinAnualHoy = SIN_ANUAL.includes(new Date().getMonth()); // enero y febrero: no hay Academia Anual
     if(!d.alumnos.length){
-      h += `<div class='mc-card'><p style='margin:0'>Aún no vemos mensualidades pagadas con este correo. Si acabas de pagar, espera unos minutos y recarga. Si pagaste con otro correo, sal y entra con ese.</p></div>`;
+      h += sinAnualHoy
+        ? `<div class='mc-card'><p style='margin:0'>No encontramos inscripciones con este correo. Si inscribiste a tus hijos en la Academia de Verano con otro correo, sal y entra con ese.</p></div>`
+        : `<div class='mc-card'><p style='margin:0'>Aún no vemos mensualidades pagadas con este correo. Si acabas de pagar, espera unos minutos y recarga. Si pagaste con otro correo, sal y entra con ese.</p></div>`;
     }
     h += informesCard('Anual');
     if(activos.length){
@@ -969,7 +996,7 @@ body:has(.mc-hero--login) .ap-top{display:none}
         <button class='mc-link mc-ren__otro' data-pm='ren'>Elegir otro plan</button></div>`;
     } else if(d.alumnos.length && d.alumnos.every(a => a.beca && a.beca.valor === 0)){
       h += `<div class='mc-card mc-cta'><p><b>Beca Storm</b>Sus clases se anotan solas cada mes. No tienes nada que pagar.</p></div>`;
-    } else {
+    } else if(!(sinAnualHoy && !d.alumnos.length)){ // en ene-feb, a quien no tiene Anual no se le ofrece pagar mensualidad
       h += `<div class='mc-card mc-cta'><p><b>¿Toca pagar el próximo mes?</b>Elige el plan y sus clases quedan agendadas.</p><button class='mc-go mc-go--sm' data-pm>Pagar mensualidad</button></div>`;
     }
     h += `<div id='mc-s-cal'></div><div class='mc-calmes' data-calmes hidden><h2 class='mc-h2'>Calendario Academia</h2><div class='mc-card mc-calmes__card'><div class='mc-calmes__tabs' data-calmes-tabs></div><div data-calmes-grid></div></div></div>`;
@@ -1270,15 +1297,27 @@ body:has(.mc-hero--login) .ap-top{display:none}
     }
     return false;
   }
+  // El programa del Verano no respondió y no hay nada más que mostrar: aviso claro + Reintentar (y un reintento solo a los 8 s).
+  let reintentoV = 0;
+  function sinVerano(){
+    vista = ''; hero();
+    document.querySelectorAll('body > .mc-nav').forEach(n => n.remove());
+    app.innerHTML = saludo('') + `<div class='mc-card'><p style='margin:0 0 12px'>No pudimos cargar tu Academia de Verano. Toca para intentar de nuevo.</p><button class='mc-go mc-go--sm' data-reintentar>Reintentar</button></div>`;
+    app.querySelector('[data-reintentar]').onclick = () => load();
+    const out = document.getElementById('mc-out'); if(out) out.onclick = () => { borrar(); auth = null; msg = ''; D = {anual:null, verano:null, adultos:null}; vista = ''; hero(); login(); };
+    if(reintentoV++ < 2) setTimeout(() => { if(auth && app.querySelector('[data-reintentar]')) load(); }, 8000);
+  }
   async function load(){
     fallo = null;
     if(!auth) return login();
     Object.keys(CALP).forEach(k => delete CALP[k]); mesesCal().nombres.forEach(calMes); // el calendario se pide junto con las clases
     let viejo = q.get('pago') ? null : leerDatos();
+    // Ene-feb: lo guardado sin Verano ni Adultos no se muestra (se espera al Verano, para no mostrar "vuelve en marzo" o "no encontramos").
+    if(viejo && anualOculta() && !(viejo.verano && viejo.verano.hijos && viejo.verano.hijos.length) && !viejo.adultos) viejo = null;
     const elegirVista = () => {
       let pref = ''; try{ pref = localStorage.getItem(VISTA) || ''; }catch(_){}
       if(DEMO && q.get('vista')) pref = q.get('vista'); // vista previa: ?demo=1&vista=verano abre en Verano
-      const m = new Date().getMonth();
+      const m = mesHoy();
       const vs = [hayAnual() && 'anual', hayVerano() && 'verano', hayAdultos() && 'adultos'].filter(Boolean);
       if(!vs.length) vista = 'anual';
       else if(vs.length === 1) vista = vs[0];
@@ -1291,17 +1330,22 @@ body:has(.mc-hero--login) .ap-top{display:none}
     if(!viejo) app.innerHTML = `<div class='mc-skel'></div><div class='mc-skel'></div>`;
     ultimaCarga = Date.now();
     // Cada academia se muestra apenas llega (no se espera a la más lenta).
+    const hayV = d => !!(d && d.verano && d.verano.hijos && d.verano.hijos.length);
     const hay = d => !!(d && ((d.anual && d.anual.alumnos && d.anual.alumnos.length) || (d.verano && d.verano.hijos && d.verano.hijos.length) || d.adultos));
     const actual = viejo ? Object.assign({}, viejo) : {anual:{alumnos:[]}, verano:null, adultos:null};
     const llego = {};
     const pintar = () => {
       if(!hay(actual)) return;
+      // Ene-feb: no se dibuja nada hasta que responda el Verano (si no, una familia del Verano ve "La Anual vuelve en marzo" un rato).
+      if(anualOculta() && !llego.v && !hayV(actual) && !actual.adultos) return;
       if(D && JSON.stringify(D) === JSON.stringify(actual)) return;
       const a = document.activeElement; if(D && a && app.contains(a) && /INPUT|TEXTAREA|SELECT/.test(a.tagName) && a.value) return;
       D = JSON.parse(JSON.stringify(actual)); elegirVista(); mostrarSeguro(true);
     };
     try{
-      const ver = (API_VERANO ? post(Object.assign({accion:'mi-verano'}, auth), API_VERANO).catch(() => null) : Promise.resolve(null))
+      // Si el programa del Verano no responde, se anota (verFallo) para no mostrarle la Anual a una familia del Verano (Isidora 1-1).
+      let verFallo = false;
+      const ver = (API_VERANO ? post(Object.assign({accion:'mi-verano'}, auth), API_VERANO).catch(() => { verFallo = true; return null; }) : Promise.resolve(null))
         .then(v => { llego.v = 1; if(v) actual.verano = v; pintar(); return v; });
       const anu = call({accion:'mis-clases'}).catch(x => { if(/sesión|expir/i.test(x.message)) throw x; return null; })
         .then(a => { llego.a = 1; if(a) actual.anual = a; pintar(); return a; });
@@ -1309,10 +1353,14 @@ body:has(.mc-hero--login) .ap-top{display:none}
         .then(ad => { llego.ad = 1; if(ad) actual.adultos = ad.alumno ? ad : null; pintar(); return ad; });
       const [a, v, ad] = await Promise.all([anu, ver, adu]);
       if(!a && !(v && v.hijos && v.hijos.length) && !(ad && ad.alumno)){ if(viejo) return; throw new Error('No pudimos cargar tus clases. Intenta de nuevo en un rato.'); }
+      // Verano no respondió: se deja lo último que se vio del Verano y, si no hay nada que mostrar, un aviso con Reintentar
+      // (nunca "Aún no vemos mensualidades" ni "Pagar mensualidad"). Tampoco se guarda, para no quedar pegado en lo vacío.
+      const verV = v || (verFallo && viejo && viejo.verano) || null;
+      const nuevo = {anual: a || {alumnos:[]}, verano: verV, adultos: ad && ad.alumno ? ad : null};
+      if(verFallo && !verV && !nuevo.adultos && (anualOculta() || !hay(nuevo))) return sinVerano();
       uso('entro');
-      const nuevo = {anual: a || {alumnos:[]}, verano: v, adultos: ad && ad.alumno ? ad : null};
       Object.assign(actual, nuevo); pintar();
-      if(!fallo) guardarDatos(nuevo); // solo se guarda lo que se pudo mostrar
+      if(!fallo && !verFallo) guardarDatos(nuevo); // solo se guarda lo que se pudo mostrar
     }
     catch(x){
       if(/sesión|expir/i.test(x.message)){ borrar(); const e = auth.email; auth = null; return login(e, 'Por seguridad, vuelve a entrar.'); }
