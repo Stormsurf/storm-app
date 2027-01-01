@@ -17,6 +17,7 @@ import { reintentarBoletas, boletasMes, foliosExentos, revisarPagosMP } from './
 import { responder, NO_ESTA } from '../lib/dudas.js';
 import { conSello } from '../lib/sello.js';
 import { anotarTerminos, LINK_TERMINOS } from '../lib/terminos.js';
+import { VENTAS_2026 } from '../lib/ventas-2026.js';
 
 const TZ = 'America/Santiago';
 const MP_API = 'https://api.mercadopago.com';
@@ -2569,6 +2570,64 @@ async function ventasDias(env, mes) {
   const sumar = k => lista.reduce((o, x) => { Object.keys(x[k]).forEach(t => o[t] = (o[t] || 0) + x[k][t]); return o; }, {});
   return { mes, hoy, desde: PANEL_DESDE, total: lista.reduce((t, x) => t + x.total, 0), verano: lista.reduce((t, x) => t + x.verano, 0), tipos: sumar('tipos'), medios: sumar('medios'), dias: lista };
 }
+/** Isidora (1-1-2027): "la venta del día corresponde a todo lo ingresado ese día, no solo las clases que se hicieron ese día".
+ *  Lo hecho cada día: cada clase particular en el día de la clase (con su valor completo, aunque se haya pagado antes o falte pagar;
+ *  la de un pack vale el pack dividido por sus clases), cada renta el día que salió y la tienda el día de la venta.
+ *  Las academias (Anual, Adultos, Verano) no tienen "clase del día": van aparte con lo que pagaron ese día.
+ *  Cada día se compara con el mismo día de la semana del año anterior (364 días antes). */
+const HECHO_TIPO = m => m === 'Pack' ? 'Pack' : m === 'Gift card' ? 'Gift card' : m === 'Bono' ? 'Bono a favor' : m === 'Por pagar' || m === 'Falta pagar' || m === 'Link de pago' ? 'Falta pagar' : ({ pos: 'POS', efectivo: 'Efectivo', transferencia: 'Transferencia', online: 'Online' })[VD_GRUPO(m)] || '';
+const HECHO_VACIO = f => ({ fecha: f, total: 0, tipos: {}, lista: [], aparte: 0, aparteTipos: {}, aparteLista: [] });
+/** Clases, rentas y tienda de cada día del mes (hasta hoy), en el día en que se hicieron. */
+async function hechoBase(env, mes) {
+  const db = env.DB, hoy = ahoraChile().fecha, desde = mes + '-01', hasta = mes + '-31' < hoy ? mes + '-31' : hoy, dias = {};
+  if (!COBROS_TABLAS_OK) { await Promise.all([rnTablas(db), packTabla(db), colCobrada(db), veranoTabla(db), bonoTabla(db)]); COBROS_TABLAS_OK = true; }
+  const dia = f => dias[f] = dias[f] || HECHO_VACIO(f);
+  const add = (f, tipo, monto, que, como, hora) => { monto = Math.round(Number(monto) || 0); if (!monto || !f || f < desde || f > hasta || f < PANEL_DESDE) return;
+    const x = dia(f); x.total += monto; x.tipos[tipo] = (x.tipos[tipo] || 0) + monto; x.lista.push({ tipo, monto, que: String(que || '').trim(), como: como || '', hora: hora || '' }); };
+  const vacio = { results: [] }, q1 = (sql, ...b) => db.prepare(sql).bind(...b).all().catch(() => vacio);
+  const [res, pks, ren, ven, bns] = (await Promise.all([
+    q1("SELECT ref, nombre, fecha, hora, total, medio, pack FROM reservas WHERE estado = 'pagada' AND fecha >= ? AND fecha <= ?", desde, hasta),
+    q1("SELECT id, total, clases FROM packs"),
+    q1("SELECT id, fecha, hora, monto, pago, nombre FROM rentas WHERE estado = 'activa' AND fecha >= ? AND fecha <= ?", desde, hasta),
+    q1("SELECT id, fecha, hora, monto, pago, detalle, area FROM ventas WHERE estado = 'activa' AND fecha >= ? AND fecha <= ?", desde, hasta),
+    q1("SELECT usos FROM bonos WHERE estado = 'activo'")
+  ])).map(x => x.results || []);
+  // Lo pagado con un bono a favor no está en el total de la clase / renta / venta: se suma para que cuente su valor completo.
+  const bono = {}; bns.forEach(b => jsonLista(b.usos).forEach(u => { if (u && u.ref) bono[u.ref] = (bono[u.ref] || 0) + (Number(u.monto) || 0); }));
+  const pack = {}; pks.forEach(p => pack[p.id] = p);
+  res.forEach(r => { const p = r.pack && pack[r.pack], dePack = r.medio === 'Pack' && p;
+    const monto = dePack ? (p.total || 0) / (p.clases || 1) : (r.total || 0) + (bono[r.ref] || 0);
+    add(r.fecha, 'clases', monto, 'Clase ' + (r.nombre || ''), HECHO_TIPO(r.medio) || (bono[r.ref] ? 'Bono a favor' : ''), r.hora); });
+  ren.forEach(x => add(x.fecha, 'rentas', (x.monto || 0) + (bono[x.id] || 0), 'Renta ' + (x.nombre || ''), HECHO_TIPO(x.pago), x.hora));
+  ven.filter(x => x.area !== 'anual').forEach(x => add(x.fecha, x.area === 'renta' ? 'rentas' : 'tienda', (x.monto || 0) + (bono[x.id] || 0), x.detalle || 'Tienda', HECHO_TIPO(x.pago), x.hora));
+  return dias;
+}
+async function hechoDias(env, mes) {
+  const hoy = ahoraChile().fecha, desde = mes + '-01', hasta = mes + '-31' < hoy ? mes + '-31' : hoy;
+  const [dias, pagos] = await Promise.all([hechoBase(env, mes), ventasDias(env, mes)]);
+  const dia = f => dias[f] = dias[f] || HECHO_VACIO(f);
+  // Academias: lo que pagaron ese día (mismo cálculo que "por día del pago").
+  pagos.dias.forEach(d => d.lista.filter(i => i.tipo === 'anual' || i.tipo === 'adultos').concat(d.veranoLista).forEach(i => { const x = dia(d.fecha);
+    x.aparte += i.monto; x.aparteTipos[i.tipo] = (x.aparteTipos[i.tipo] || 0) + i.monto; x.aparteLista.push(i); }));
+  // El año anterior: mismo día de la semana (364 días antes). Antes del Panel, de la planilla "Ventas Diarias 2026" (enero a junio, día por día).
+  const refs = diasEntre(desde, hasta).map(f => sumarDias(f, -364));
+  const antes = await totalesHechos(env, refs);
+  const lista = diasEntre(desde, hasta).filter(f => f >= PANEL_DESDE).map(f => { const x = dias[f] || HECHO_VACIO(f);
+    const r = sumarDias(f, -364); x.antes = r in antes ? { fecha: r, total: antes[r] } : null;
+    x.lista.sort((a, b) => (a.hora || '').localeCompare(b.hora || '') || b.monto - a.monto); return x; }).reverse();
+  const sumar = k => lista.reduce((o, x) => { Object.keys(x[k]).forEach(t => o[t] = (o[t] || 0) + x[k][t]); return o; }, {});
+  const conAntes = lista.every(x => x.antes);
+  return { mes, hoy, desde: PANEL_DESDE, total: lista.reduce((t, x) => t + x.total, 0), tipos: sumar('tipos'), aparte: sumar('aparteTipos'),
+    antes: conAntes && lista.length ? { total: lista.reduce((t, x) => t + x.antes.total, 0), desde: lista[lista.length - 1].antes.fecha, hasta: lista[0].antes.fecha } : null, dias: lista };
+}
+const diasEntre = (a, b) => { const o = []; for (let f = a; f <= b; f = sumarDias(f, 1)) o.push(f); return o; };
+/** Total hecho (clases + rentas + tienda) de cada día pedido, del Panel o de la planilla 2026. Sin dato: el día no aparece. */
+async function totalesHechos(env, fechas) {
+  const o = {}, meses = new Set();
+  fechas.forEach(f => { if (f >= PANEL_DESDE) meses.add(f.slice(0, 7)); else if (f >= '2026-01-01' && f <= '2026-06-30') { const v = VENTAS_2026[f]; o[f] = v ? v[0] + v[1] + v[2] : 0; } });
+  for (const m of meses) { const h = await hechoBase(env, m); fechas.filter(f => f.slice(0, 7) === m && f <= ahoraChile().fecha).forEach(f => o[f] = (h[f] || {}).total || 0); }
+  return o;
+}
 async function revisadosTabla(db) { await db.prepare("CREATE TABLE IF NOT EXISTS cuadres (fecha TEXT PRIMARY KEY, dt INTEGER NOT NULL DEFAULT 0, de INTEGER NOT NULL DEFAULT 0, nota TEXT NOT NULL DEFAULT '', por TEXT NOT NULL DEFAULT '', ms INTEGER NOT NULL DEFAULT 0)").run(); }
 async function revisadosDe(db, desde, hasta) {
   await revisadosTabla(db); const o = {};
@@ -3821,6 +3880,7 @@ async function atender(context) {
     if (acc === 'link') return json(await linkAccion(env, q, d, context));
     if (acc === 'cierre') return json(await cierreAccion(env, q, d));
     if (acc === 'verano') return json(await veranoAccion(env, q, d));
+    if (acc === 'ventas-hechas') { if (q.rol !== 'admin') throw err('Solo administradores.'); return json(Object.assign({ ok: true }, await hechoDias(env, /^\d{4}-\d{2}$/.test(String(d.mes || '')) ? d.mes : ahoraChile().fecha.slice(0, 7)))); }
     if (acc === 'ventas-dias') { if (q.rol !== 'admin') throw err('Solo administradores.'); return json(Object.assign({ ok: true }, await ventasDias(env, /^\d{4}-\d{2}$/.test(String(d.mes || '')) ? d.mes : ahoraChile().fecha.slice(0, 7)))); }
     if (acc === 'tuu-control') { if (q.rol !== 'admin') throw err('Solo administradores.'); return json(Object.assign({ ok: true }, await tuuControl(env, /^\d{4}-\d{2}$/.test(String(d.mes || '')) ? d.mes : ahoraChile().fecha.slice(0, 7)))); }
     if (acc === 'notas') return json(await notasAccion(env, q, d, context));
