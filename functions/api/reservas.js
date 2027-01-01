@@ -1843,6 +1843,28 @@ const FIBRAS_HOJA = ['Fibra 6 pies', 'Fibra 7 pies', 'Longboard'];
 // Precio de renta por tabla o traje (se puede cambiar al anotar).
 // Isidora (23-11): tabla soft y traje $10.000 medio día / $20.000 día completo; tabla de fibra $20.000 medio día / $40.000 día completo.
 const PRECIO_RENTA = { tablas: { medio: 10000, dia: 20000 }, fibras: { medio: 20000, dia: 40000 }, trajes: { medio: 10000, dia: 20000 } };
+// Stock de equipo (Isidora 1-1-2027): lo que tiene Storm, por medida o talla. Se cuenta cada semana en Tienda > Tablas > Revisar inventario.
+// Las tablas afuera salen solas: rentas que no han vuelto + una por persona en las clases que están en el agua + niños del Verano con tabla.
+const INVENTARIO_BASE = {
+  tablas: [["9'", 8], ["8'", 10], ["7'", 4], ["6'", 3]],
+  fibras: [["7'", 2], ["6'", 2], ['Extra', 3]],
+  trajes: [['3XL', 1], ['2XL', 2], ['XL', 6], ['L', 4], ['M', 10], ['S', 8], ['XS', 2], ['16', 1], ['14', 5], ['12', 6], ['10', 4], ['8', 4], ['4', 1]],
+  body: 2, leash: 16, revisado: '2027-01-01', revisadoPor: 'Isidora'
+};
+const EQUIPOS = ['tablas', 'fibras', 'trajes'];
+async function inventario(db) {
+  const v = await db.prepare("SELECT valor FROM ajustes WHERE clave = 'inventario'").first();
+  try { const x = JSON.parse(v.valor); if (x && EQUIPOS.every(k => Array.isArray(x[k]))) return x; } catch (_) {}
+  return JSON.parse(JSON.stringify(INVENTARIO_BASE));
+}
+function limpiarInventario(d) {
+  const n = v => Math.max(0, Math.min(500, Math.floor(Number(v) || 0)));
+  const o = { body: n(d && d.body), leash: n(d && d.leash) };
+  EQUIPOS.forEach(k => { const vistos = new Set(); o[k] = (Array.isArray(d && d[k]) ? d[k] : []).slice(0, 30).filter(Array.isArray)
+    .map(([m, c]) => [String(m || '').trim().slice(0, 12), n(c)]).filter(([m]) => m && !vistos.has(m.toLowerCase()) && vistos.add(m.toLowerCase())); });
+  if (!EQUIPOS.some(k => o[k].length)) throw err('El inventario quedó vacío.');
+  return o;
+}
 const VENTA_PAGOS = ['POS', 'Efectivo', 'Transferencia'];
 // Día suelto de la Academia Anual (Isidora 7-12), mismos valores que la clase extra.
 const ANUAL_DIA = { surf: 25000, skate: 17000 };
@@ -1965,7 +1987,11 @@ async function rentasAccion(env, q, d) {
     if (!x) throw err('No encontramos esa renta.');
     return { ok: true, link: PAGINA.replace(/reservar\/$/, '') + 'renta/?r=' + encodeURIComponent(x.id) + '&k=' + await hojaClave(env, x.id) };
   }
-  if (op === 'nueva') {
+  if (op === 'inventario') { // Isidora (1-1): cada semana la recepción o Isidora cuentan el equipo y lo dejan al día
+    const inv = Object.assign(limpiarInventario(d.inventario), { revisado: t.fecha, revisadoPor: yo });
+    await db.prepare("INSERT OR REPLACE INTO ajustes (clave, valor) VALUES ('inventario', ?)").bind(JSON.stringify(inv)).run();
+    await anotar(db, q, 'inventario');
+  } else if (op === 'nueva') {
     if (d.pago === 'Link de pago') throw err('Las rentas se cobran con POS, efectivo o transferencia.');
     nuevo = await crearRenta(env, q, d, yo);
   } else if (op !== 'ver') {
@@ -2000,7 +2026,7 @@ async function tiendaLista(env, q) {
   const productos = (await db.prepare('SELECT * FROM productos WHERE activo = 1 ORDER BY orden, nombre').all()).results.map(x => ({ id: x.id, nombre: x.nombre, precio: x.precio }));
   // Bonos a favor con saldo (Isidora 25-12): se usan también en rentas y tienda
   const bonos = (await bonosLista(db)).filter(b => b.quedan > 0 && !b.vencido).map(b => ({ id: b.id, nombre: b.nombre, telefono: b.telefono, quedan: b.quedan, vence: b.vence }));
-  return { ventas, productos, precios: PRECIO_RENTA, admin: q.rol === 'admin', isidora: q.rol === 'admin' && await esIsidora(env, q), links: await linksLista(db), verano: await veranoLista(db), bonos };
+  return { ventas, productos, precios: PRECIO_RENTA, inventario: await inventario(db), admin: q.rol === 'admin', isidora: q.rol === 'admin' && await esIsidora(env, q), links: await linksLista(db), verano: await veranoLista(db), bonos };
 }
 /** Venta de tienda o cobro por daño, anotada al cobrar. Productos: solo administradores los cambian. */
 async function tiendaAccion(env, q, d) {

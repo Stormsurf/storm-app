@@ -50,6 +50,14 @@
   .rn-lk.rojo{color:#a6402c}
   .rn-pg{border:1.5px solid #e0a03a;background:#fff;color:#b5662b;border-radius:999px;font:inherit;font-weight:700;font-size:1.35rem;padding:10px 14px;cursor:pointer}
   .rn-vacio{background:#fff;border:1px dashed var(--line);border-radius:14px;padding:18px;text-align:center;color:#8a8986;font-size:1.4rem;margin-top:8px}
+  .rn-stk{width:100%;display:flex;align-items:center;gap:10px;text-align:left;background:#E3F1F1;border:1.5px solid #0f6e74;border-radius:16px;padding:12px 14px;font:inherit;color:var(--ink);cursor:pointer}
+  .rn-stk span{flex:1;font-size:1.5rem;font-weight:600}.rn-stk b{font-size:2rem;color:#0f6e74}.rn-stk small{display:block;font-size:1.25rem;font-weight:400;color:#6d6c68;margin-top:2px}.rn-stk i{font-style:normal;font-size:2rem;color:#0f6e74}
+  .rn-stk.warn{background:#FBF1E6;border-color:#b5662b}.rn-stk.warn small{color:#b5662b}
+  .rn-sk{border:1px solid var(--line);border-radius:16px;padding:12px 14px;margin-top:10px}.rn-sk.chico{padding:10px 14px}
+  .rn-skh{display:flex;align-items:baseline;gap:8px}.rn-skh b{flex:1;font-size:1.5rem}.rn-skh span{font-size:1.3rem;color:#6d6c68}.rn-skh em{font-style:normal;font-weight:700;font-size:1.9rem;color:#0f6e74}
+  .rn-skm{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.rn-skm span{background:#F4F3EF;border-radius:999px;padding:4px 10px;font-size:1.25rem}.rn-skm b{margin-left:5px}
+  .rn-sk>small{display:block;font-size:1.15rem;color:#8a8986;margin-top:6px}
+  .rn-st input.rn-skin{width:96px;flex:none;margin:0;padding:9px 10px;text-align:center;font-weight:600}
   .rn-res{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
   .rn-res div{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px}
   .rn-res b{display:block;font-size:2.2rem;line-height:1.1}.rn-res span{font-size:1.25rem;color:#6d6c68}
@@ -382,6 +390,7 @@
       <button class='rn-go anu' data-anual>${ICO.tabla}Día Academia Anual</button>
       ${veranoHoy()}
       ${linksH()}
+      <p class='rn-h'>Tablas</p>${stockLinea()}
       <p class='rn-h'>Afuera ahora ${af.length ? `<em>${[nT ? nT + (nT === 1 ? ' tabla' : ' tablas') : '', nJ ? nJ + (nJ === 1 ? ' traje' : ' trajes') : ''].filter(Boolean).join(' · ')}</em>` : ''}</p>
       ${af.length ? af.map(tarjeta).join('') : `<div class='rn-vacio'>No hay tablas ni trajes afuera. 🌊</div>`}`;
     const otras = verDev ? dev : devHoy;
@@ -399,6 +408,7 @@
     elR.innerHTML = h;
     elR.querySelector('[data-rnnueva]').onclick = () => abrirNueva();
     elR.querySelector('[data-tienda]').onclick = () => abrirTienda();
+    elR.querySelector('[data-stock]').onclick = () => abrirStock();
     const bv = elR.querySelector('[data-verano]'); if (bv) bv.onclick = () => abrirVerano();
     elR.querySelector('[data-anual]').onclick = () => abrirAnual();
     elR.querySelectorAll('[data-lk]').forEach(b => b.onclick = () => accionLink(b.dataset.lk, b.dataset.r, b));
@@ -1158,10 +1168,79 @@
     });
   }
 
+  // ---------- Tablas adentro y afuera (Isidora 1-1-2027) ----------
+  // Afuera = rentas que no han vuelto + una tabla y un traje por persona en las clases que están en el agua + niños del Verano con tabla o traje
+  // mientras dura su clase. Vuelven solas al terminar. El inventario (cuántas hay de cada medida) se cuenta cada semana y se deja al día aquí.
+  const INV0 = { tablas: [["9'", 8], ["8'", 10], ["7'", 4], ["6'", 3]], fibras: [["7'", 2], ["6'", 2], ['Extra', 3]],
+    trajes: [['3XL', 1], ['2XL', 2], ['XL', 6], ['L', 4], ['M', 10], ['S', 8], ['XS', 2], ['16', 1], ['14', 5], ['12', 6], ['10', 4], ['8', 4], ['4', 1]], body: 2, leash: 16, revisado: '2027-01-01', revisadoPor: 'Isidora' };
+  const EQ = [['tablas', 'Tablas soft'], ['fibras', 'Tablas de fibra'], ['trajes', 'Trajes']];
+  const inv = () => (R && R.inventario) || INV0;
+  const usosFuera = () => { try { const u = window.StormUsos && window.StormUsos(); if (u) return u; } catch (_) {} return { ahora: [], luego: [] }; };
+  const diasEntre = (a, b) => Math.round((Date.UTC(...b.split('-').map((x, i) => i === 1 ? x - 1 : +x)) - Date.UTC(...a.split('-').map((x, i) => i === 1 ? x - 1 : +x))) / 864e5);
+  function stock() {
+    const af = afuera(), u = usosFuera(), I = inv(), o = { u };
+    EQ.forEach(([k]) => { const total = I[k].reduce((t, x) => t + x[1], 0), renta = af.reduce((t, x) => t + (x[k] || 0), 0), clases = u.ahora.reduce((t, x) => t + (x[k] || 0), 0);
+      o[k] = { total, afuera: renta + clases, adentro: Math.max(0, total - renta - clases) }; });
+    const lf = o.tablas.afuera + o.fibras.afuera; o.leash = { total: I.leash || 0, afuera: lf, adentro: Math.max(0, (I.leash || 0) - lf) };
+    o.revisar = !I.revisado || diasEntre(I.revisado, hoy()) >= 7;
+    return o;
+  }
+  const nT = (n, a, b) => n + ' ' + (n === 1 ? a : b);
+  function abrirStock() {
+    const w = document.createElement('div'); w.className = 'rn-f'; document.body.appendChild(w);
+    const ver = () => {
+      const s = stock(), I = inv(), af = afuera();
+      const fila = ([k, t]) => { const x = s[k]; return `<div class='rn-sk'><div class='rn-skh'><b>${t}</b><span><em>${x.adentro}</em> adentro${x.afuera ? ' · ' + x.afuera + ' afuera' : ''}</span></div>
+        <div class='rn-skm'>${I[k].map(([m, c]) => `<span>${esc(m)}<b>${c}</b></span>`).join('')}</div><small>Storm tiene ${x.total}</small></div>`; };
+      const quien = [...af.map(x => `<div class='rn-v'><span>${esc(x.nombre)}<small>Renta · ${esc(queEs(x))}</small></span></div>`),
+        ...s.u.ahora.map(x => `<div class='rn-v'><span>${esc(x.t)}<small>${esc(x.sub)}</small></span></div>`)];
+      w.innerHTML = `<div><button class='rn-x' aria-label='Cerrar'>✕</button><h2>Tablas y trajes</h2>
+        <p class='rn-vu' style='margin-top:0;color:#6d6c68'>Se descuentan solas con las rentas, las clases en el agua y el Verano, y vuelven al terminar.</p>
+        ${EQ.map(fila).join('')}
+        <div class='rn-sk chico'><div class='rn-skh'><b>Leash</b><span><em>${s.leash.adentro}</em> adentro${s.leash.afuera ? ' · ' + s.leash.afuera + ' afuera' : ''}</span></div></div>
+        <div class='rn-sk chico'><div class='rn-skh'><b>Body</b><span><em>${I.body || 0}</em></span></div></div>
+        <p class='rn-h'>Afuera ahora</p>${quien.length ? quien.join('') : `<div class='rn-vacio'>Todo está adentro. 🌊</div>`}
+        ${s.u.luego.length ? `<p class='rn-h gris'>Salen pronto</p>` + s.u.luego.map(x => `<div class='rn-v'><span>${esc(x.t)}<small>${esc(x.sub)}</small></span></div>`).join('') : ''}
+        <p class='rn-h gris'>Inventario</p>
+        <p class='rn-vu' style='margin:0 2px 10px;${s.revisar ? 'color:#b5662b;font-weight:700' : 'color:#6d6c68'}'>${I.revisado ? 'Contado el ' + fechaC(I.revisado) + (I.revisadoPor ? ' por ' + esc(I.revisadoPor) : '') : 'Todavía no se cuenta'}${s.revisar ? ' · toca contarlo esta semana' : ''}</p>
+        <button class='rn-go${s.revisar ? '' : ' sec'}' data-contar>Contar el inventario</button></div>`;
+    };
+    const contar = () => {
+      const I = JSON.parse(JSON.stringify(inv()));
+      const pinta = () => {
+        w.innerHTML = `<div><button class='rn-x' aria-label='Cerrar'>✕</button><h2>Contar el inventario</h2>
+          <p class='rn-vu' style='margin-top:0;color:#6d6c68'>Cuenta lo que hay en Storm (también lo que está afuera) y deja cada número al día.</p>
+          ${EQ.map(([k, t]) => `<p class='rn-q'>${t} <small style='font-weight:400;color:#8a8986'>· ${I[k].reduce((a, x) => a + x[1], 0)}</small></p><div class='rn-st'>${I[k].map(([m, c], i) => `<div class='${c ? 'on' : ''}'><input class='rn-in rn-skin' data-nm='${k}|${i}' value='${esc(m)}' aria-label='Medida'><span></span><button data-im='${k}|${i}' aria-label='Menos'>−</button><b>${c}</b><button data-ip='${k}|${i}' aria-label='Más'>+</button></div>`).join('')}</div>
+            <button class='rn-lk' data-iadd='${k}' style='margin-top:6px'>+ Otra ${k === 'trajes' ? 'talla' : 'medida'}</button>`).join('')}
+          <p class='rn-q'>Otros</p><div class='rn-st'>${[['leash', 'Leash'], ['body', 'Body']].map(([k, t]) => `<div class='${I[k] ? 'on' : ''}'><span>${t}</span><button data-im='${k}' aria-label='Menos'>−</button><b>${I[k] || 0}</b><button data-ip='${k}' aria-label='Más'>+</button></div>`).join('')}</div>
+          <p class='rn-err'></p><button class='rn-go' data-iguardar style='margin-top:14px'>Guardar</button></div>`;
+      };
+      const leer = () => w.querySelectorAll('[data-nm]').forEach(x => { const [k, i] = x.dataset.nm.split('|'); I[k][i][0] = x.value; });
+      w.onclick = async e => {
+        if (e.target === w || e.target.closest('.rn-x')) return w.remove();
+        const b = e.target.closest('button'); if (!b || b.disabled) return;
+        const d = b.dataset.im || b.dataset.ip;
+        if (d) { leer(); const [k, i] = d.split('|'), m = b.dataset.im ? -1 : 1; if (i == null) I[k] = Math.max(0, (I[k] || 0) + m); else { I[k][i][1] = Math.max(0, I[k][i][1] + m); if (!I[k][i][1] && m < 0 && !String(I[k][i][0]).trim()) I[k].splice(i, 1); } return pinta(); }
+        if (b.dataset.iadd) { leer(); I[b.dataset.iadd].push(['', 1]); pinta(); const l = w.querySelectorAll(`[data-nm^='${b.dataset.iadd}|']`); return l[l.length - 1].focus(); }
+        if (b.dataset.iguardar !== undefined) {
+          leer(); EQ.forEach(([k]) => { I[k] = I[k].filter(x => String(x[0]).trim() || x[1]); });
+          if (EQ.some(([k]) => I[k].some(x => !String(x[0]).trim()))) { w.querySelector('.rn-err').textContent = 'Falta escribir una medida.'; return; }
+          if (await hacer('rentas', { op: 'inventario', inventario: I }, b)) { w.onclick = toque; ver(); }
+        }
+      };
+      pinta();
+    };
+    const toque = e => { if (e.target === w || e.target.closest('.rn-x')) return w.remove(); if (e.target.closest('[data-contar]')) contar(); };
+    w.onclick = toque; ver();
+  }
+  // Resumen de una línea (Tienda y Hoy)
+  const stockLinea = () => { const s = stock(); return `<button class='rn-stk${s.revisar ? ' warn' : ''}' data-stock><span><b>${s.tablas.adentro}</b> ${s.tablas.adentro === 1 ? 'tabla soft' : 'tablas soft'} adentro${s.fibras.total ? ' · ' + s.fibras.adentro + ' de fibra' : ''}<small>${s.tablas.afuera + s.fibras.afuera ? nT(s.tablas.afuera + s.fibras.afuera, 'tabla afuera', 'tablas afuera') : 'Ninguna tabla afuera'}${s.u.luego.length ? ' · ' + s.u.luego.reduce((t, x) => t + (x.tablas || 0), 0) + ' salen pronto' : ''}${s.revisar ? ' · contar el inventario' : ''}</small></span><i>›</i></button>`; };
+
   window.StormRN = {
     montar, cargar,
     listo: () => !!(R && N),
     afuera: () => afuera().length,
+    stock: () => stock(), abrirStock: () => (R ? Promise.resolve() : cargar()).then(() => { if (R) abrirStock(); }),
     tarde: () => afuera().filter(tarde).length,
     avisos: () => avisosAbiertos().filter(x => !x.mia).length, // Isidora 14-12: sus propias notas no le marcan aviso
     importantes: () => avisosAbiertos().filter(x => x.importante && !x.mia),
@@ -1171,7 +1250,7 @@
     css: () => { if (!document.getElementById('rn-css')) { const s = document.createElement('style'); s.id = 'rn-css'; s.textContent = CSS; document.head.appendChild(s); } },
     vistas: marcarVistas, revisarNuevas,
     // Vista previa del bono a favor en rentas y tienda (Isidora 25-12): ?demo=1&vista=bono. Clientes de ejemplo, no guarda nada.
-    demoBono: el => {
+    demoBono: (el, vista) => {
       const t = new Date(Date.now() - 3 * 3600e3), f = t.toISOString().slice(0, 10), hr = t.toISOString().slice(11, 16);
       const vence = new Date(Date.now() + 182 * 864e5).toISOString().slice(0, 10);
       const D = { ok: true, hoy: f, admin: true, rentas: [{ id: 'R-DEMO-1', fecha: f, hora: '10:30', nombre: 'Camila Ejemplo', telefono: '+56955556666', tablas: 1, fibras: 0, trajes: 1, tiempo: 'medio', dias: 1, pago: 'Falta pagar', monto: 20000, aparte: 0, nota: '', por: 'Recepción', devuelta: false, firmada: true }],
@@ -1179,6 +1258,7 @@
         precios: { tablas: { medio: 10000, dia: 20000 }, fibras: { medio: 20000, dia: 40000 }, trajes: { medio: 10000, dia: 20000 } }, links: [], verano: [],
         bonos: [{ id: 'BN-DEMO-A', nombre: 'Antonio Ejemplo', telefono: '+56911112222', quedan: 15000, vence }, { id: 'BN-DEMO-C', nombre: 'Camila Ejemplo', telefono: '+56955556666', quedan: 25000, vence }],
         clientes: [{ nombre: 'Antonio Ejemplo', telefono: '+56911112222' }, { nombre: 'Camila Ejemplo', telefono: '+56955556666' }] };
+      if (vista === 'tablas') { D.bonos = []; D.rentas.push({ id: 'R-DEMO-2', fecha: f, hora: '09:40', nombre: 'Tomás Ejemplo', telefono: '+56977778888', tablas: 2, fibras: 1, trajes: 0, tiempo: 'dia', dias: 1, pago: 'POS', monto: 80000, aparte: 0, nota: '', por: 'Recepción', devuelta: false, firmada: true }); }
       const usar = (id, m) => { const b = D.bonos.find(x => x.id === id); if (!b || !m) return 0; const u = Math.min(b.quedan, m); b.quedan -= u; if (!b.quedan) D.bonos.splice(D.bonos.indexOf(b), 1); return u; };
       demoPost = async b => {
         await new Promise(r => setTimeout(r, 250));
@@ -1186,6 +1266,7 @@
         if (b.accion === 'verano') throw new Error('Vista previa: no se inscribe a nadie.');
         if (b.accion === 'link') return { ok: true, opciones: D.rentas.filter(x => x.pago === 'Falta pagar').map(x => ({ tipo: 'renta', id: x.id, detalle: 'Renta · ' + x.nombre, sub: '1 soft · 1 traje · medio día', monto: x.monto })) };
         const nr = r => { let m = +r.monto || 0; const u = b.bono ? usar(b.bono, m) : 0; m -= u; const x = { id: 'R-DEMO-' + Math.random().toString(36).slice(2, 7), fecha: f, hora: hr, nombre: r.nombre, telefono: r.telefono || '', tablas: r.tablas, fibras: r.fibras, trajes: r.trajes, tiempo: r.tiempo, dias: r.dias || 1, pago: u && !m ? 'Bono' : b.pago, monto: m, aparte: 0, nota: u ? 'Bono a favor ' + clp(u) : '', por: 'Isidora', devuelta: false, firmada: true }; D.rentas.unshift(x); return x.id; };
+        if (b.accion === 'rentas' && b.op === 'inventario') { D.inventario = Object.assign(b.inventario, { revisado: f, revisadoPor: 'Recepción' }); return D; }
         if (b.accion === 'rentas' && b.op === 'nueva') { nr(b); return Object.assign({}, D, { nuevo: '' }); }
         if (b.accion === 'tienda' && b.op === 'venta') {
           (b.nuevasRentas || []).forEach(nr);
