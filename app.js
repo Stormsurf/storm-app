@@ -124,10 +124,10 @@
       + step(2, svg.plus, 'Elige <b>Agregar a inicio</b>', 'Baja un poco en la lista si no aparece')
       + step(3, svg.check, 'Toca <b>Agregar</b>', 'Después abre Storm desde el ícono nuevo')
     : ios26
-    ? step(1, svg.dotsH, 'Toca los <b>···</b>', 'Abajo a la derecha, junto a la dirección')
+    ? step(1, svg.dotsH, 'Toca los <b>···</b> junto a la dirección', 'Pueden estar arriba o abajo. Si no los ves, sube un poco la página')
       + step(2, svg.share, 'Toca <b>Compartir</b> y luego <b>Agregar a inicio</b>', 'Si no aparece, toca "Ver más"')
       + step(3, svg.check, 'Toca <b>Agregar</b>', 'Después abre Storm desde el ícono nuevo')
-    : step(1, svg.share, 'Toca <b>Compartir</b>', 'Abajo al centro: el cuadrado con la flecha')
+    : step(1, svg.share, 'Toca <b>Compartir</b>', 'El cuadrado con la flecha, en la barra de Safari. Si no la ves, sube un poco la página')
       + step(2, svg.plus, 'Elige <b>Agregar a inicio</b>', 'Baja un poco en la lista si no aparece')
       + step(3, svg.check, 'Toca <b>Agregar</b>', 'Después abre Storm desde el ícono nuevo');
   // Flecha que apunta al botón de verdad (solo Safari del iPhone)
@@ -147,7 +147,7 @@
         + (instalar ? `<button class="st-top__go" data-inst>Instalar Storm</button>` : `<div class="st-top__pasos">${pasos()}</div>`)
         + `<button class="st-top__no" data-no>Ahora no</button>`,
         { '[data-inst]': async () => { if (!instalar) return; instalar.prompt(); const r = await instalar.userChoice; instalar = null; if (r.outcome === 'accepted') quitarTop(); else decidirArriba(); },
-          '[data-no]': () => { callar('storm-app-top', 1); quitarTop(); } }), ponerFlecha(!instalar);
+          '[data-no]': () => { callar('storm-app-top', 1); quitarTop(); } });
     }
     if (a && OS && pushPosible() && permiso === 'default' && !callado('storm-push-top')) {
       return tarjeta('st-top--push', `<div class="st-top__hd"><span class="st-bell">${svg.bell}</span><div><h2>Activa los avisos</h2><p>Así te llega al celular a qué hora llegar, qué traer y las fotos del día.</p></div></div>`
