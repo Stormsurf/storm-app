@@ -1076,7 +1076,7 @@
   function estoyDisponible(inst) {
     if (!actDia || actDia < E.hoy) actDia = E.hoy;
     const ya = activ(inst, actDia), sel = actSel || ya.slice(), gris = `class='es-s pas' style='background:#F3F1EC;border-color:#e3e0da;color:#6b6a67'`;
-    let h = `<div class='pn-card'><h3>Estoy disponible</h3><p class='pn-sub'>¿Puedes venir un día u hora que no te toca? Elige el día, toca las horas y guarda. La web te da clases en esas horas, aunque siempre tiene prioridad quien está de turno. Las puedes quitar mientras no tengas clase.</p>
+    let h = `<div class='pn-card'><h3>Estoy disponible</h3><p class='pn-sub'>Elige el día, toca las horas en que puedes venir y guarda. Tiene prioridad quien está de turno.</p>
       <div class='es-f'><label>Día<input type='date' id='es-ad' min='${E.hoy}' value='${actDia}'></label></div><div class='es-slots' style='margin:8px 0'>`;
     E.horarios.filter(x => x >= '08:00').forEach(x => {
       const r = reservaEn(inst, actDia, x), oc = otraCosa(inst, actDia, x);
