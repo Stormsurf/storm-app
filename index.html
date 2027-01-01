@@ -433,6 +433,12 @@ body:has(.mc-hero--login) .ap-top{display:none}
     return c.toDataURL('image/jpeg', 0.8);
   }
   function demo(b){
+    // Vista previa de una familia del Verano cuando el programa del Verano no responde: ?demo=1&falla=verano
+    if(q.get('falla') === 'verano'){
+      if(b.accion === 'mi-verano') return Promise.reject(new Error('Acción desconocida'));
+      if(b.accion === 'mis-clases') return Promise.resolve({ok:true, alumnos:[]});
+      if(b.accion === 'adultos-mi') return Promise.resolve({ok:true, alumno:null});
+    }
     const DS = ['domingo','lunes','martes','miércoles','jueves','viernes','sábado'];
     const F = [['2026-12-03','Surf','jueves','16:00 a 18:00'],['2026-12-06','Surf','domingo','10:00 a 12:00'],['2026-12-07','Surfskate','lunes','16:30 a 18:00'],['2026-12-10','Surf','jueves','16:00 a 18:00'],['2026-12-13','Surf','domingo','10:00 a 12:00'],['2026-12-14','Surfskate','lunes','16:30 a 18:00'],['2026-12-15','Surf','vacaciones','10:00 a 12:00'],['2026-12-16','Surf','vacaciones','10:00 a 12:00'],['2026-12-17','Surf','jueves','16:00 a 18:00'],['2026-12-22','Surf','vacaciones','10:00 a 12:00']];
     const hoy = isoHoy(), clases = F.map(([f,c,g,h]) => ({fecha:f, texto: DS[new Date(f+'T12:00').getDay()]+' '+(+f.slice(8))+' de diciembre', clase:c, grupo:g, horario:h, pasada: f <= hoy, extra: g === 'vacaciones'}));
