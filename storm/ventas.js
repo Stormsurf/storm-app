@@ -1,7 +1,9 @@
 /* Storm · Ventas de cada día (Isidora 19-12-2026)
    "Sé que se cierra la caja, pero no veo cuánto se vendió online, POS, tienda, renta." Plata > Cada día:
    el total de cada día del mes, por tipo (clases, rentas, tienda, academias) y por forma de pago (online, POS, efectivo, transferencia).
-   Al tocar un día se ve cosa por cosa. Solo administradores. */
+   Al tocar un día se ve cosa por cosa. Solo administradores.
+   Isidora (1-1-2027): la venta del día = lo que se hizo ese día (cada clase el día de la clase, no el día en que entró la plata),
+   comparada con el mismo día de la semana del año anterior. "Día del pago" sigue disponible arriba. */
 (() => {
   const API = '/api/reservas';
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -61,8 +63,20 @@
   .vd-err button{margin-top:10px;border:0;background:#0f6e74;color:#fff;border-radius:999px;padding:8px 14px;font:inherit;font-weight:700;cursor:pointer}
   .vd-sk{height:120px;border-radius:18px;background:linear-gradient(90deg,#f1efeb,#f8f6f3,#f1efeb);background-size:200% 100%;animation:vd-sk 1.2s infinite;margin-bottom:10px}
   @keyframes vd-sk{to{background-position:-200% 0}}
+  .vd-modo{display:flex;background:#f0eeea;border-radius:999px;padding:3px;margin:0 0 12px}
+  .vd-modo button{flex:1;border:0;background:none;border-radius:999px;padding:8px 10px;font:inherit;font-size:1.35rem;font-weight:600;color:#6d6c68;cursor:pointer}
+  .vd-modo button.on{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.08)}
+  .vd-ant{font-size:1.3rem;color:#6d6c68;margin-top:4px}
+  .vd-ant b{font-weight:700}.vd-ant .up{color:#1d7a46}.vd-ant .dn{color:#a6402c}
+  .vd-res .vd-ant{font-size:1.4rem;margin-top:6px}
   .vd-demo{background:#E3F1F1;color:#0b4f53;border-radius:14px;padding:10px 14px;font-size:1.35rem;margin-bottom:12px}`;
-  let el = null, auth = null, mes = '', datos = {}, abiertos = new Set(), demo = false, pide = 0;
+  let el = null, auth = null, mes = '', datos = {}, abiertos = new Set(), demo = false, pide = 0, modo = 'hecho';
+  const clave = () => modo + ':' + mes;
+  const fCorta = f => { const [a, b, c] = f.split('-').map(Number); return DIAS[new Date(Date.UTC(a, b - 1, c)).getUTCDay()].slice(0, 3) + ' ' + c + ' ' + MESES[b - 1].slice(0, 3) + ' ' + a; };
+  // Comparación con el año anterior: "Año pasado (vie 2 ene 2026) $954.390 · −40%"
+  const compara = (hoyM, ant, txt) => { if (!ant) return ''; const d = ant.total ? Math.round((hoyM - ant.total) / ant.total * 100) : null;
+    return `<div class='vd-ant'>${txt} <b>${clp(ant.total)}</b>${d === null ? '' : ` · <b class='${d >= 0 ? 'up' : 'dn'}'>${d >= 0 ? '▲ +' : '▼ '}${d}%</b>`}</div>`; };
+  const AP = { anual: 'Academia Anual', adultos: 'Academia Adultos', verano: 'Academia de Verano' };
   const hoyChile = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santiago' }).format(new Date());
   function css() { if (document.getElementById('vd-css')) return; const s = document.createElement('style'); s.id = 'vd-css'; s.textContent = CSS; document.head.appendChild(s); }
   async function post(body) {
@@ -73,10 +87,12 @@
   const lineaMedios = m => MEDIOS.filter(([k]) => m[k]).map(([k, n]) => `<span>${n}<b>${clp(m[k])}</b></span>`).join('');
   function pintar() {
     if (!el) return;
-    const d = datos[mes], hoy = hoyChile(), ant = mover(mes, -1), sig = mover(mes, 1);
-    const cab = `<div class='vd-mes'><button data-vdm='-1' aria-label='Mes anterior' ${ant < PRIMER_MES ? 'disabled' : ''}>‹</button><h2>${esc(mesTxt(mes))}</h2><button data-vdm='1' aria-label='Mes siguiente' ${sig > hoy.slice(0, 7) ? 'disabled' : ''}>›</button></div>`;
+    const d = datos[clave()], hoy = hoyChile(), ant = mover(mes, -1), sig = mover(mes, 1);
+    const cab = `<div class='vd-mes'><button data-vdm='-1' aria-label='Mes anterior' ${ant < PRIMER_MES ? 'disabled' : ''}>‹</button><h2>${esc(mesTxt(mes))}</h2><button data-vdm='1' aria-label='Mes siguiente' ${sig > hoy.slice(0, 7) ? 'disabled' : ''}>›</button></div>
+      <div class='vd-modo' role='tablist'><button data-vdo='hecho' class='${modo === 'hecho' ? 'on' : ''}' role='tab' aria-selected='${modo === 'hecho'}'>Día de la clase</button><button data-vdo='pago' class='${modo === 'pago' ? 'on' : ''}' role='tab' aria-selected='${modo === 'pago'}'>Día del pago</button></div>`;
     if (!d) { el.innerHTML = `<div class='vd'>${demo ? `<div class='vd-demo'>Vista previa · datos de ejemplo, no se guarda nada.</div>` : ''}${cab}<div class='vd-sk'></div><div class='vd-sk'></div></div>`; return enlazar(); }
     if (d.error) { el.innerHTML = `<div class='vd'>${cab}<div class='vd-err'>No se pudieron traer las ventas. ${esc(d.error)}<br><button data-vdre>Intentar de nuevo</button></div></div>`; return enlazar(); }
+    if (modo === 'hecho') return pintarHecho(d, hoy, cab);
     // Todos los días del mes hasta hoy, también los que no tuvieron ventas (así se ve el ritmo)
     const por = {}; d.dias.forEach(x => por[x.fecha] = x);
     const fin = mes === hoy.slice(0, 7) ? hoy : mes + '-' + String(new Date(Date.UTC(+mes.slice(0, 4), +mes.slice(5), 0)).getUTCDate()).padStart(2, '0');
@@ -101,20 +117,44 @@
       <p class='vd-nota'>Cuenta el día en que entró la plata: lo cobrado en la recepción, los links de pago y lo pagado online (clases, Anual y Adultos). La Academia de Verano se muestra aparte porque es un fondo aparte. No cuenta lo que falta pagar ni las transferencias que llegan directo al banco sin pasar por la app.${mes === PRIMER_MES ? ' Noviembre parte el 24, cuando todo empezó a anotarse en el Panel.' : ''}</p></div>`;
     enlazar();
   }
+  function pintarHecho(d, hoy, cab) {
+    const max = Math.max(1, ...d.dias.map(x => x.total)), conVenta = d.dias.filter(x => x.total).length, n = d.dias.length;
+    const item = i => `<div class='vd-it'><span>${esc(i.que || CORTO[i.tipo])}<small>${esc([i.hora, CORTO[i.tipo], i.como].filter(Boolean).join(' · '))}</small></span><b>${clp(i.monto)}</b></div>`;
+    const itemAp = i => `<div class='vd-it'><span>${esc(i.que || AP[i.tipo])}<small>${esc([i.hora, (MEDIOS.find(([k]) => k === i.medio) || [, ''])[1]].filter(Boolean).join(' · '))}</small></span><b>${clp(i.monto)}</b></div>`;
+    const apTxt = t => Object.keys(AP).filter(k => t[k]).map(k => CORTO[k] + ' ' + clp(t[k])).join(' · ');
+    const apTot = Object.values(d.aparte || {}).reduce((t, v) => t + v, 0);
+    const a = d.antes, rango = a ? (a.desde === a.hasta ? fCorta(a.desde) : fCorta(a.desde).replace(/ \d{4}$/, '') + ' al ' + fCorta(a.hasta)) : '';
+    const resumen = `<div class='vd-res'><small>Vendido en ${esc(MESES[+mes.slice(5) - 1])}${mes === hoy.slice(0, 7) ? ' hasta hoy' : ''}</small><div class='vd-big'>${clp(d.total)}</div>
+      ${compara(d.total, a, 'Año pasado (' + esc(rango) + '):')}
+      <div class='vd-prom'>${n ? 'Promedio por día ' + clp(d.total / n) : ''}${conVenta < n && n ? ' · ' + (n - conVenta) + (n - conVenta === 1 ? ' día sin ventas' : ' días sin ventas') : ''}</div>
+      ${d.total ? `<p class='vd-sub'>Qué se vendió</p><div class='vd-filas'>${TIPOS.filter(([k]) => d.tipos[k]).sort((x, y) => d.tipos[y[0]] - d.tipos[x[0]]).map(([k, t]) => `<div><span>${t}</span><b>${clp(d.tipos[k])}</b></div>`).join('')}</div>` : ''}
+      ${apTot ? `<div class='vd-ver'><span>Academias<small>Lo que pagaron, aparte: ${esc(apTxt(d.aparte))}</small></span><b>${clp(apTot)}</b></div>` : ''}</div>`;
+    const dias = d.dias.map(x => x.total || x.aparte ? `<div class='vd-dia${abiertos.has(x.fecha) ? ' on' : ''}' data-vdd='${x.fecha}' role='button' tabindex='0' aria-expanded='${abiertos.has(x.fecha)}'>
+        <div class='vd-top'><span><i>›</i>${esc(diaTxt(x.fecha, hoy))}</span><b>${clp(x.total)}</b></div>
+        <div class='vd-bar'><em style='width:${Math.max(2, Math.round(x.total / max * 100))}%'></em></div>
+        <div class='vd-lin'>${esc(lineaTipos(x.tipos))}${x.aparte ? `<span class='vd-vl'>Aparte: ${esc(apTxt(x.aparteTipos))}</span>` : ''}</div>
+        ${compara(x.total, x.antes, x.antes ? 'Año pasado (' + esc(fCorta(x.antes.fecha)) + '):' : '')}
+        <div class='vd-det'>${x.lista.length ? `<p class='vd-sub'>Cosa por cosa</p>${x.lista.map(item).join('')}` : ''}${x.aparteLista.length ? `<p class='vd-sub'>Academias · aparte</p>${x.aparteLista.map(itemAp).join('')}` : ''}</div></div>`
+      : `<div class='vd-dia cero'><div class='vd-top'><span>${esc(diaTxt(x.fecha, hoy))}</span><b>Sin ventas</b></div>${compara(0, x.antes, x.antes ? 'Año pasado (' + esc(fCorta(x.antes.fecha)) + '):' : '')}</div>`).join('');
+    el.innerHTML = `<div class='vd'>${demo ? `<div class='vd-demo'>Vista previa · datos de ejemplo, no se guarda nada.</div>` : ''}${cab}${resumen}<div class='vd-dias'>${dias || `<div class='vd-vacio'>Todavía no hay ventas este mes.</div>`}</div>
+      <p class='vd-nota'>Cuenta lo que se hizo cada día: cada clase particular el día de la clase (aunque se haya pagado antes o falte pagar; la de un pack vale el pack dividido por sus clases), cada renta el día que salió y la tienda el día de la venta. Las academias no tienen clase del día: van aparte con lo que pagaron. Se compara con el mismo día de la semana del año pasado (clases, rentas y tienda de la planilla 2026, que tiene cada día de enero a junio; de julio a noviembre no hay días para comparar).${mes === PRIMER_MES ? ' Noviembre parte el 24, cuando todo empezó a anotarse en el Panel.' : ''}</p></div>`;
+    enlazar();
+  }
   function enlazar() {
     el.querySelectorAll('[data-vdm]').forEach(b => b.onclick = () => { mes = mover(mes, +b.dataset.vdm); abiertos.clear(); cargar(); });
-    const re = el.querySelector('[data-vdre]'); if (re) re.onclick = () => { delete datos[mes]; cargar(); };
+    el.querySelectorAll('[data-vdo]').forEach(b => b.onclick = () => { if (modo === b.dataset.vdo) return; modo = b.dataset.vdo; cargar(); });
+    const re = el.querySelector('[data-vdre]'); if (re) re.onclick = () => { delete datos[clave()]; cargar(); };
     el.querySelectorAll('[data-vdd]').forEach(b => { const t = () => { const f = b.dataset.vdd; abiertos.has(f) ? abiertos.delete(f) : abiertos.add(f); b.classList.toggle('on'); b.setAttribute('aria-expanded', abiertos.has(f)); };
       b.onclick = e => { if (e.target.closest('.vd-det')) return; t(); }; b.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); t(); } }; });
   }
   async function cargar() {
     if (!el) return; if (!mes) mes = hoyChile().slice(0, 7);
-    if (demo && !datos[mes]) datos[mes] = { ok: true, mes, desde: PRIMER_MES + '-24', total: 0, tipos: {}, medios: {}, dias: [] };
+    if (demo && !datos[clave()]) datos[clave()] = { ok: true, mes, desde: PRIMER_MES + '-24', total: 0, tipos: {}, medios: {}, aparte: {}, dias: [] };
     pintar(); if (demo) return;
-    const m = mes, n = ++pide;
-    try { const d = await post(Object.assign({}, auth, { accion: 'ventas-dias', mes: m })); datos[m] = d; }
-    catch (x) { if (!datos[m] || datos[m].error) datos[m] = { error: x.message }; }
-    if (n === pide && m === mes) pintar();
+    const k = clave(), n = ++pide;
+    try { const d = await post(Object.assign({}, auth, { accion: modo === 'hecho' ? 'ventas-hechas' : 'ventas-dias', mes })); datos[k] = d; }
+    catch (x) { if (!datos[k] || datos[k].error) datos[k] = { error: x.message }; }
+    if (n === pide && k === clave()) pintar();
   }
   function demoDatos() {
     const hoy = hoyChile(), m = hoy.slice(0, 7), dias = [];
@@ -130,9 +170,24 @@
     const sumar = k => dias.reduce((o, x) => { Object.keys(x[k]).forEach(t => o[t] = (o[t] || 0) + x[k][t]); return o; }, {});
     return { ok: true, mes: m, hoy, desde: dia(Math.min(+hoy.slice(8), 12) - 1), total: dias.reduce((t, x) => t + x.total, 0), verano: dias.reduce((t, x) => t + x.verano, 0), tipos: sumar('tipos'), medios: sumar('medios'), dias };
   }
+  // Vista previa "Día de la clase": los mismos ejemplos, con la academia aparte y el año pasado inventado.
+  function demoHecho(p) {
+    const COMO = { online: 'Online', pos: 'POS', efectivo: 'Efectivo', transferencia: 'Transferencia' }, ej = [954390, 388000, 0, 312500, 176000];
+    const menos = f => new Date(Date.UTC(...f.split('-').map((x, i) => i === 1 ? x - 1 : +x)) - 364 * 86400000).toISOString().slice(0, 10);
+    const dias = []; for (let f = p.hoy; f >= p.desde; f = new Date(Date.UTC(...f.split('-').map((x, i) => i === 1 ? x - 1 : +x)) - 86400000).toISOString().slice(0, 10)) {
+      const x = p.dias.find(y => y.fecha === f), i = dias.length;
+      const lista = x ? x.lista.map(y => Object.assign({}, y, { que: y.que.replace(/ \(\d\d\/\d\d\)/, '').replace(/^Pack /, 'Clase ') , como: /^Pack|Clase Javiera/.test(y.que) ? 'Pack' : COMO[y.medio] || '' })) : [];
+      if (lista.length) lista.forEach(y => { if (y.que === 'Clase Javiera Muñoz') y.monto = 40500; });
+      const tipos = {}; lista.forEach(y => tipos[y.tipo] = (tipos[y.tipo] || 0) + y.monto);
+      const ap = x ? x.veranoLista : [];
+      dias.push({ fecha: f, total: lista.reduce((t, y) => t + y.monto, 0), tipos, lista, aparte: ap.reduce((t, y) => t + y.monto, 0), aparteTipos: ap.length ? { verano: ap.reduce((t, y) => t + y.monto, 0) } : {}, aparteLista: ap, antes: { fecha: menos(f), total: ej[i % ej.length] } }); }
+    const sumar = k => dias.reduce((o, x) => { Object.keys(x[k]).forEach(t => o[t] = (o[t] || 0) + x[k][t]); return o; }, {});
+    return { ok: true, mes: p.mes, hoy: p.hoy, desde: p.desde, total: dias.reduce((t, x) => t + x.total, 0), tipos: sumar('tipos'), aparte: sumar('aparteTipos'),
+      antes: { total: dias.reduce((t, x) => t + x.antes.total, 0), desde: dias[dias.length - 1].antes.fecha, hasta: dias[0].antes.fecha }, dias };
+  }
   window.StormVentas = {
     montar(e, a) { css(); el = e; auth = a; },
     cargar,
-    demo(e) { css(); el = e; demo = true; const d = demoDatos(); mes = d.mes; datos[mes] = d; abiertos.add(d.dias[0] && d.dias[0].fecha); pintar(); }
+    demo(e) { css(); el = e; demo = true; const d = demoDatos(); mes = d.mes; datos['pago:' + mes] = d; datos['hecho:' + mes] = demoHecho(d); abiertos.add(d.dias[0] && d.dias[0].fecha); pintar(); }
   };
 })();
