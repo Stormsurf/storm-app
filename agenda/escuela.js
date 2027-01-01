@@ -19,6 +19,10 @@
   const aMin = h => { const [a, b] = h.split(':').map(Number); return a * 60 + b; };
   const deMin = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
   const fin = (h, dur) => deMin(aMin(h) + (dur || (E ? E.duracion : 90)));
+  // Isidora (1-1-2027): en Clases, las que ya terminaron (hora de término pasada, hora de Chile) se van a "Ver clases anteriores"
+  const minChile = () => { const [h, m] = new Intl.DateTimeFormat('es-CL', { timeZone: 'America/Santiago', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date()).split(':').map(Number); return h * 60 + m; };
+  let hechasVistas = ''; // qué clases estaban terminadas la última vez que se pintó Clases
+  const hecha = r => r.fecha < E.hoy || (r.fecha === E.hoy && aMin(r.hora) + (r.duracion || E.duracion || 90) <= minChile());
   const wa = t => { let n = String(t || '').replace(/\D/g, ''); if (n.length === 9 && n[0] === '9') n = '56' + n; if (n.length === 8) n = '569' + n; return n.length >= 10 ? n : ''; };
 
   const css = `
@@ -541,8 +545,7 @@
          <div class='pn-stat'><small>Queda para Storm</small><b>${clp((m.total || 0) - (m.pagoInstructores || 0))}</b><em>antes de comisión</em></div></div>
 `
       : `<div class='pn-stats'><div class='pn-stat pn-stat--main' style='background:#0f6e74'><small>Tus clases particulares en ${mesTxt}</small><b>${m.clases || 0}</b><em>${clp(m.pagoYo)} a pagarte</em></div></div>`;
-    const pks = (E.packs || []).filter(k => k.quedan > 0 && !k.vencido);
-    if (admin && pks.length && !verPasadas) h += grupo('Packs con clases', pks.map(k => `<button class='es-row' data-cliv='${esc(k.nombre)}'>${avatar(k.nombre)}<span class='es-rx'><b>${esc(k.nombre)}</b><small>${esc(packTxt(k))} · vence ${esc(fcorta(k.vence))}${k.medio === 'Por pagar' ? ' · <span style="color:#b26a00">no ha pagado</span>' : ''}</small></span><span class='es-rc'>›</span></button>`));
+    // Isidora (1-1-2027): los packs y gift cards ya no salen aquí; están en la pestaña Packs y en la ficha del cliente
     if (solo) { // Isidora (30-12): tocar "clases sin fichas" o "esperando pago" muestra solo esas clases, no todas
       const l = E.reservas.filter(r => solo.refs.includes(r.ref));
       const porDia = []; l.forEach(r => { const u = porDia[porDia.length - 1]; if (u && u.f === r.fecha) u.l.push(r); else porDia.push({ f: r.fecha, l: [r] }); });
@@ -551,10 +554,11 @@
           : `<div class='pn-card'><p class='pn-empty'>Ya no queda ninguna. ✓</p></div>`)
         + `<button class='es-mas' data-soloq>Ver todas las clases</button>`;
     }
-    const lista = E.reservas.filter(r => verPasadas ? r.fecha < E.hoy : r.fecha >= E.hoy).filter(r => !filtroIns || va(r, filtroIns));
+    hechasVistas = E.reservas.filter(hecha).map(r => r.ref).join();
+    const lista = E.reservas.filter(r => verPasadas ? hecha(r) : !hecha(r)).filter(r => !filtroIns || va(r, filtroIns));
     if (verPasadas) lista.reverse();
     if (admin) {
-      const fut = E.reservas.filter(r => r.fecha >= E.hoy);
+      const fut = E.reservas.filter(r => !hecha(r));
       h += `<div class='es-chips' style='display:flex;flex-wrap:wrap;gap:6px 16px'><button class='es-chip${filtroIns ? '' : ' on'}' data-fi=''>Todos<small>${fut.length}</small></button>${E.instructores.filter(i => i.activo).map(i => `<button class='es-chip${filtroIns === i.nombre ? ' on' : ''}' data-fi='${esc(i.nombre)}'>${esc(i.nombre)}<small>${fut.filter(r => va(r, i.nombre)).length}</small></button>`).join('')}</div>`;
     }
     // agrupadas por día (en el computador, cada día en dos columnas)
@@ -1683,6 +1687,10 @@
     if (sinPintar && (!sePuede || sePuede())) { sinPintar = false; pintar(); return true; }
     return false;
   }
+  // Cada minuto: si una clase terminó mientras se mira Clases, se va sola de la lista (sin tocar nada si hay algo abierto o se está escribiendo)
+  setInterval(() => { if (!pane || !E || sub !== 'reservas' || verPasadas || solo || vista || manualOn || !pane.isConnected) return;
+    const k = E.reservas.filter(hecha).map(r => r.ref).join(); if (k === hechasVistas) return;
+    const ae = document.activeElement; if (!(ae && pane.contains(ae) && /INPUT|TEXTAREA|SELECT/.test(ae.tagName))) pintar(); }, 60000);
   window.StormEscuela = { cargar, refrescar, datos: () => E, ir: x => { sub = x; solo = null; msg = ''; vista = null; pila = []; manualOn = false; if (x === 'ajustes') ajTab = ''; if (pane) pintar(); }, nueva: () => { manualOn = true; msg = ''; if (pane) pintar(); }, clase: ref => { vista = { t: 'clase', ref }; pila = []; manualOn = false; msg = ''; if (pane) pintar(); window.scrollTo({ top: 0 }); },
     // Varias clases a la vez (Hoy > particulares sin pagar): una sola abre esa clase; varias, Reservas con solo esas
     lista: (t, refs) => { if (!E) return; const l = E.reservas.filter(r => refs.includes(r.ref)); if (l.length) verSolo(t, l); else { sub = 'reservas'; solo = null; vista = null; if (pane) pintar(); } },
