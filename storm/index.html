@@ -232,7 +232,7 @@ button.sp-fr{width:100%;border:0;text-align:left;font:inherit;color:inherit;curs
 </section>
 <script src="/panel/panel.js?v=74"></script>
 <script src="/renta/hoja.js?v=8"></script>
-<script src="/storm/rentas-notas.js?v=39"></script>
+<script src="/storm/rentas-notas.js?v=40"></script>
 <script src="/storm/dudas.js?v=4"></script>
 <script src="/storm/checklist.js?v=5"></script>
 <script src="/storm/ventas.js?v=3"></script>
@@ -362,19 +362,30 @@ button.sp-fr{width:100%;border:0;text-align:left;font:inherit;color:inherit;curs
   function demoCaja(){
     const hoyF = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10), sd = (f, n) => { const [y, m, d] = f.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10); };
     const ayer = sd(hoyF, -1), areas = {Escuela:'Escuela', Rentas:'Rentas', Surfshop:'Surf Shop', Casa:'Casa Storm', Verano:'Academia de Verano', Anual:'Academia Anual'};
-    const S = {cierres: {[ayer]: {por:'Lili', contado:30000, ms:1, total:true, caja:30000, tarjeta:85000, tuu:85000, efectivo:30000, nota:''}}, ef: {[ayer]:30000, [hoyF]:5000}, movs: [], n: 0};
+    const S = {cierres: {[ayer]: {por:'Lili', contado:30000, ms:1, total:true, caja:30000, efectivo:30000, nota:''}}, ef: {[ayer]:30000, [hoyF]:5000}, movs: [], n: 0};
     const pesos = v => Math.round(Number(String(v == null ? '' : v).replace(/\D/g, '')) || 0), clp = n => (n < 0 ? '−' : '') + '$' + Math.abs(n).toLocaleString('es-CL');
     const esperada = (f, ahora) => { const u = Object.keys(S.cierres).filter(x => ahora ? x <= f : x < f).sort().pop(); if(!u) return {esperado:null}; const a = S.cierres[u];
       const hasta = !ahora && S.cierres[f] ? S.cierres[f].ms : 9e15, dias = Object.keys(S.ef).filter(x => x > u && x <= f && S.ef[x]).sort().map(x => ({fecha:x, monto:S.ef[x]})), movs = S.movs.filter(m => m.ms > a.ms && m.ms <= hasta && m.fecha <= f);
       const ef = dias.reduce((t, x) => t + x.monto, 0), g = movs.reduce((t, m) => t + m.monto, 0);
       return {esperado: a.contado + ef - g, de:{tipo:'cierre', fecha:u, por:a.por, monto:a.contado, base:a.contado}, dias, movs}; };
-    const resp = f => { const c = S.cierres[f] || null; return {ok:true, fecha:f, hoy:hoyF, tarjeta: f === hoyF ? 80000 : 85000, tuu: f === hoyF ? 30000 : 85000,
-      anotado: f === hoyF ? [{que:'Renta Camila Rojas', monto:20000}, {que:'Renta Tomás Pérez', monto:10000}, {que:'Clase Ana Soto (19/12)', monto:50000}] : [{que:'Clase Pedro Díaz (' + ayer.slice(8) + '/' + ayer.slice(5, 7) + ')', monto:60000}, {que:'Renta Sofía Muñoz', monto:20000}, {que:'Cera', monto:5000}],
-      maquina: f === hoyF ? [{hora:'11:46', monto:20000, que:'Renta Softboard + Renta Traje'}, {hora:'13:58', monto:10000, que:'Renta Softboard'}] : [{hora:'10:05', monto:60000, que:'Clase 2 Personas'}, {hora:'12:40', monto:25000, que:'Renta Softboard + Renta Traje + Cera'}], efectivo:S.ef[f] || 0, transferencia:0, isidora:true, areas,
-      cierre: c && Object.assign({}, c, {diferencia: c.caja == null ? 0 : c.contado - c.caja}), caja: esperada(f, false), ahora: f === hoyF ? esperada(hoyF, true).esperado : null, despues: f === hoyF && c ? esperada(hoyF, true).movs : [], dias:[0, 1, 2, 3, 4, 5, 6].map(i => sd(hoyF, -i)).map(x => ({fecha:x, cerrado:!!S.cierres[x], mov:!!S.ef[x]}))}; };
+    // Isidora (1-1): lo anotado con POS y lo de la máquina, por día. La renta de Sergei se cobró ayer en la máquina y se anotó hoy.
+    S.pos = {[hoyF]: [{que:'Renta Sergei Osovini', monto:20000, tipo:'renta', id:'R1'}, {que:'Renta Tomás Pérez', monto:10000, tipo:'renta', id:'R2'}, {que:'Clase Ana Soto (' + hoyF.slice(8) + '/' + hoyF.slice(5, 7) + ')', monto:60000, tipo:'clase', id:'C1'}, {que:'Cera', monto:5000, tipo:'venta', id:'V1'}],
+      [ayer]: [{que:'Clase Pedro Díaz (' + ayer.slice(8) + '/' + ayer.slice(5, 7) + ')', monto:60000, tipo:'clase', id:'C2'}, {que:'Contenedor de Cera', monto:23500, tipo:'venta', id:'V2'}]};
+    S.mq = {[hoyF]: [{hora:'11:31', monto:60000, que:'Clase 2 Personas'}, {hora:'11:35', monto:5000, que:'Cera'}], [ayer]: [{hora:'10:05', monto:60000, que:'Clase 2 Personas'}, {hora:'10:50', monto:23500, que:'Contenedor de Cera'}, {hora:'17:00', monto:20000, que:'Renta Softboard + Renta Traje'}]};
+    const suma = l => (l || []).reduce((t, x) => t + x.monto, 0);
+    const sobra = f => { const an = (S.pos[f] || []).map(x => Object.assign({}, x)), mq = (S.mq[f] || []).map(x => Object.assign({}, x));
+      mq.forEach(m => { const a = an.find(x => !x.par && x.monto === m.monto); if(a) a.par = m.par = 1; }); return {an, mq}; };
+    const resp = f => { const c = S.cierres[f] || null, dias7 = [0, 1, 2, 3, 4, 5, 6].map(i => sd(hoyF, -i)), so = {}; dias7.forEach(x => so[x] = sobra(x));
+      const otro = (lado, monto) => { for(const g of dias7.filter(x => x !== f)){ const y = so[g][lado].find(z => !z.par && z.monto === monto); if(y){ y.par = 1; return Object.assign({fecha:g}, y); } } return null; };
+      const anotado = so[f].an.map(x => { const o = {que:x.que, monto:x.monto, tipo:x.tipo, id:x.id}; const m = !x.par && otro('mq', x.monto); if(m) o.otro = {fecha:m.fecha, hora:m.hora, que:m.que}; return o; });
+      const maquina = so[f].mq.map(x => { const o = {hora:x.hora, monto:x.monto, que:x.que}; const a = !x.par && otro('an', x.monto); if(a) o.otro = {fecha:a.fecha, que:a.que, tipo:a.tipo, id:a.id}; return o; });
+      const tarjeta = suma(S.pos[f]), tuu = suma(S.mq[f]);
+      return {ok:true, fecha:f, hoy:hoyF, tarjeta, tuu, anotado, maquina, efectivo:S.ef[f] || 0, transferencia:0, isidora:true, admin:true, areas,
+      cierre: c && Object.assign({}, c, {diferencia: (tuu - tarjeta) + (c.caja == null ? 0 : c.contado - c.caja)}), caja: esperada(f, false), ahora: f === hoyF ? esperada(hoyF, true).esperado : null, despues: f === hoyF && c ? esperada(hoyF, true).movs : [], dias:dias7.map(x => ({fecha:x, cerrado:!!S.cierres[x], mov:!!(S.ef[x] || suma(S.pos[x]) || suma(S.mq[x]))}))}; };
     const post = async d => { await new Promise(r => setTimeout(r, 250)); const f = d.fecha || hoyF;
       if(d.op === 'gasto'){ const monto = pesos(d.monto); if(!monto) throw new Error('Escribe cuánto sacaste de la caja.'); if(String(d.nota || '').trim().length < 2) throw new Error('Escribe en qué se usó.'); if(!d.area) throw new Error('Elige de qué área es el gasto.');
         S.movs.push({id:'CJ' + (++S.n), tipo:'gasto', fecha:hoyF, ms:Date.now(), monto, area:d.area, nota:String(d.nota).trim(), por:'Isidora'}); }
+      if(d.op === 'mover'){ const de = Object.keys(S.pos).find(g => S.pos[g].some(x => x.id === d.id)); const x = S.pos[de].find(y => y.id === d.id); S.pos[de] = S.pos[de].filter(y => y !== x); (S.pos[d.a] = S.pos[d.a] || []).push(x); }
       if(d.op === 'borrar-gasto') S.movs = S.movs.filter(m => m.id !== d.id);
       if(d.op === 'borrar-retiro') S.movs = S.movs.filter(m => m.id !== d.id);
       if(d.op === 'retiro'){ const e = esperada(hoyF, true).esperado; if(d.sale != null){ const x = pesos(d.sale); if(!x) throw new Error('Escribe cuánta plata ' + (d.deja ? 'dejas en' : 'sacas de') + ' la caja.'); d.queda = String(e + (d.deja ? x : -x)); if(+d.queda < 0) throw new Error('No puedes sacar más de lo que debería haber en la caja (' + clp(e) + ').'); }
@@ -385,7 +396,7 @@ button.sp-fr{width:100%;border:0;text-align:left;font:inherit;color:inherit;curs
       return resp(f); };
     StormRN.css();
     root.innerHTML = `<div style='max-width:520px;margin:0 auto;padding:28px 16px;font-size:1.5rem'><h1 style='font-size:2.2rem;margin:0 0 8px'>Cierre del día · vista previa</h1>
-      <p style='color:#6d6c68;line-height:1.45'>Ejemplo: ayer Lili cerró con <b>${clp(30000)}</b> en la caja y hoy se anotaron <b>${clp(5000)}</b> en efectivo. Hoy la tarjeta no calza: abajo de POS se ve qué está anotado y qué pasó por la máquina. Prueba anotar un retiro (cuánto sacas), borrarlo, cerrar el día y anotar un retiro después de cerrar. No se guarda nada.</p>
+      <p style='color:#6d6c68;line-height:1.45'>Ejemplo: ayer Lili cerró con <b>${clp(30000)}</b> en la caja y hoy se anotaron <b>${clp(5000)}</b> en efectivo. Hoy la tarjeta no calza: la renta de Sergei se anotó hoy, pero la máquina la cobró ayer. Toca <b>Pasar a ayer</b> y mira cómo calzan los dos días. Para algo sin pareja en la máquina, toca <b>Se pagó otro día</b> y elige el día. Prueba anotar un retiro (cuánto sacas), borrarlo, cerrar el día y anotar un retiro después de cerrar. No se guarda nada.</p>
       <button class='rn-go' data-abrir style='margin-top:14px'>Abrir Cierre del día</button>
       <button class='rn-go sec' data-retiro style='margin-top:8px'>Retiro de la caja (solo Isidora)</button>
       <p style='color:#8a8986;font-size:1.2rem;margin:6px 2px 0'>Este botón queda en Tienda, debajo de Cerrar el día, y solo lo ves tú.</p></div>`;
