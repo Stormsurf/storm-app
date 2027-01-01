@@ -60,7 +60,8 @@
         await OneSignal.init({ appId: C.appId, safari_web_id: C.safariId, serviceWorkerPath: 'OneSignalSDKWorker.js', serviceWorkerParam: { scope: '/' }, notifyButton: { enable: false }, autoResubscribe: true,
           welcomeNotification: { title: 'Storm 🌊', message: '¡Ya eres parte de la familia Storm! Aquí te avisaremos de las clases y novedades.' } });
         OS = OneSignal;
-        OneSignal.Notifications.addEventListener('permissionChange', () => { permiso = Notification.permission; sincronizar(); decidir(); });
+        OneSignal.Notifications.addEventListener('permissionChange', () => { permiso = Notification.permission; ultimo = null; sincronizar(); decidir(); });
+        try { OneSignal.User.PushSubscription.addEventListener('change', () => decidir()); } catch (_) {}
         sincronizar(); decidir();
       } catch (x) { console.warn('OneSignal', x); }
     });
@@ -156,10 +157,20 @@
         { '[data-inst]': async () => { if (!instalar) return; instalar.prompt(); const r = await instalar.userChoice; instalar = null; if (r.outcome === 'accepted') quitarTop(); else decidirArriba(); },
           '[data-no]': () => { callar('storm-app-top', 1); decidirArriba(); } });
     }
-    if (a && OS && pushPosible() && permiso === 'default' && !callado('storm-push-top')) {
+    // 1-1-2027: siempre hay cómo activar los avisos mientras este celular no tenga una suscripción encendida
+    // (permiso por pedir, permiso dado pero suscripción apagada, o avisos bloqueados en Ajustes).
+    const ps = OS && OS.User && OS.User.PushSubscription;
+    const apagada = permiso === 'granted' && ps && !ps.optedIn;
+    if (a && OS && pushPosible() && (permiso === 'default' || apagada) && !callado('storm-push-top')) {
       return tarjeta('st-top--push', `<div class="st-top__hd"><span class="st-bell">${svg.bell}</span><div><h2>Activa los avisos</h2><p>Así te llega al celular todo lo de la academia.</p></div></div>`
         + `<button class="st-top__go" data-act>Activar avisos</button><button class="st-top__no" data-no>Ahora no</button>`,
-        { '[data-act]': () => { quitarTop(); activar(); }, '[data-no]': () => { callar('storm-push-top', 1); quitarTop(); } });
+        { '[data-act]': async () => { quitarTop(); if (apagada) { try { await ps.optIn(); } catch (_) {} ls.set('storm-push-ok', '1'); decidirArriba(); } else activar(); },
+          '[data-no]': () => { callar('storm-push-top', 1); quitarTop(); } });
+    }
+    if (a && OS && pushPosible() && permiso === 'denied' && !callado('storm-push-top')) {
+      return tarjeta('st-top--push', `<div class="st-top__hd"><span class="st-bell">${svg.bell}</span><div><h2>Tus avisos están apagados</h2><p>Sin ellos no te llega lo de la academia. Para prenderlos: ${ios ? 'Ajustes del iPhone › Notificaciones › Storm › Permitir notificaciones' : 'toca el candado junto a la dirección › Notificaciones › Permitir'}.</p></div></div>`
+        + `<button class="st-top__no" data-no>Ahora no</button>`,
+        { '[data-no]': () => { callar('storm-push-top', 1); quitarTop(); } });
     }
     quitarTop();
   }
