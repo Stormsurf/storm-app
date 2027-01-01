@@ -51,18 +51,32 @@
   addEventListener('beforeinstallprompt', e => { e.preventDefault(); instalar = e; decidir(); });
 
   // ---------- Notificaciones (OneSignal) ----------
-  let OS = null, permiso = typeof Notification !== 'undefined' ? Notification.permission : 'unsupported';
+  const T0 = Date.now(), ERRS = [];
+  addEventListener('error', e => ERRS.push((e.message || 'error') + (e.filename ? ' @' + String(e.filename).split('/').pop() + ':' + e.lineno : '')));
+  addEventListener('unhandledrejection', e => ERRS.push('promesa: ' + (e.reason && e.reason.message || e.reason)));
+  let OS = null, osEstado = 'no empezó', permiso = typeof Notification !== 'undefined' ? Notification.permission : 'unsupported';
   const pushPosible = () => !!C.appId && 'serviceWorker' in navigator && 'PushManager' in window && (!ios || standalone);
+  window.STORM_APP_OK = true;
+  // 1-1-2027: OneSignal se carga desde aquí, sin bloquear nada (antes, si su archivo se quedaba pegado, esta app no corría).
+  // Si no cargó en 12 s, se intenta una vez más.
+  const SDK = 'https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js';
+  const cargarSDK = extra => { const s = document.createElement('script'); s.src = SDK + (extra || ''); s.async = true; document.head.appendChild(s); };
+  if (C.appId && !document.querySelector('script[src^="' + SDK + '"]')) {
+    cargarSDK();
+    setTimeout(() => { if (!OS && osEstado === 'no empezó') { osEstado = 'reintento'; cargarSDK('?r=' + Date.now()); } }, 12000);
+  }
   if (C.appId) {
     window.OneSignalDeferred = window.OneSignalDeferred || [];
     OneSignalDeferred.push(async OneSignal => {
+      osEstado = 'cargando';
       try {
         await OneSignal.init({ appId: C.appId, safari_web_id: C.safariId, serviceWorkerPath: 'OneSignalSDKWorker.js', serviceWorkerParam: { scope: '/' }, notifyButton: { enable: false }, autoResubscribe: true,
           welcomeNotification: { title: 'Storm 🌊', message: '¡Ya eres parte de la familia Storm! Aquí te avisaremos de las clases y novedades.' } });
-        OS = OneSignal;
-        OneSignal.Notifications.addEventListener('permissionChange', () => { permiso = Notification.permission; sincronizar(); decidir(); });
+        OS = OneSignal; osEstado = 'cargó';
+        OneSignal.Notifications.addEventListener('permissionChange', () => { permiso = Notification.permission; ultimo = null; sincronizar(); decidir(); });
+        try { OneSignal.User.PushSubscription.addEventListener('change', () => decidir()); } catch (_) {}
         sincronizar(); decidir();
-      } catch (x) { console.warn('OneSignal', x); }
+      } catch (x) { osEstado = 'error: ' + (x && x.message || x); console.warn('OneSignal', x); }
     });
   }
   let ultimo = null;
@@ -76,15 +90,21 @@
       // iPhone: cada ícono instalado tiene su propia suscripción. Si una administradora entra a Mi clase con su correo,
       // ese ícono no se registra: sus avisos (equipo y familia) le llegan una sola vez, por el ícono Storm (Isidora 6-12).
       // 1-1-2027 Isidora: quiere recibir en el ícono Storm todo lo que recibe un papá, así que ya no se saca (puede llegarle doble con el Panel).
-      if (email) { await OS.login(email); OS.User.addTag('tipo', C.clave === 'storm-panel' ? 'equipo' : 'familia'); }
+      if (email) {
+        await OS.login(email); OS.User.addTag('tipo', C.clave === 'storm-panel' ? 'equipo' : 'familia');
+        // 1-1-2027: con el permiso del celular ya dado, la suscripción igual puede haber quedado apagada (optedOut). Se vuelve a encender sola.
+        const ps = OS.User && OS.User.PushSubscription;
+        if (ps && typeof Notification !== 'undefined' && Notification.permission === 'granted' && !ps.optedIn) await ps.optIn();
+      }
       else if (OS.User && OS.User.externalId) await OS.logout();
     } catch (x) { console.warn('OneSignal login', x); }
   }
   async function activar() {
     quitar();
-    if (!OS) return;
-    try { await OS.Notifications.requestPermission(); } catch (_) {}
+    // Se pide dentro del mismo toque (el iPhone lo exige). Sin OneSignal cargado, se pide directo; al cargar, OneSignal suscribe solo (autoResubscribe).
+    try { if (OS) await OS.Notifications.requestPermission(); else await Notification.requestPermission(); } catch (_) {}
     permiso = Notification.permission;
+    if (permiso === 'granted') { ultimo = null; sincronizar(); }
     if (permiso === 'granted') {
       ls.set('storm-push-ok', '1');
       mostrar(`<span class="st-bell">${svg.check}</span><p><b>¡Listo!</b>Te avisaremos aquí cuando Storm mande un mensaje.</p><button class="st-go">OK</button><button class="st-x" aria-label="Cerrar">×</button>`, quitar);
@@ -95,7 +115,9 @@
   // ---------- Qué mostrar ----------
   // ---------- Mi clase: tarjeta grande arriba de todo (Isidora 1-1-2027: que los papás la instalen y activen avisos antes de partir) ----------
   const ARRIBA = C.clave === 'storm-mi-clase';
-  let top = null;
+  let top = null, avisosCerrados = false;
+  // Vista previa (solo *.pages.dev con ?demo=1): &avisos=no (no los activó) o &avisos=bloqueados (tocó "No permitir")
+  const demoAvisos = () => { const q = new URLSearchParams(location.search); return /\.pages\.dev$/.test(location.hostname) && q.get('demo') === '1' && !avisosCerrados ? (q.get('avisos') || '') : ''; };
   function quitarTop() { if (top) { top.remove(); top = null; } if (typeof ponerFlecha === 'function') ponerFlecha(false); }
   function tarjeta(clase, html, acciones) {
     if (top && top.dataset.k === clase && document.body.contains(top)) return;
@@ -140,27 +162,114 @@
   function decidirArriba() {
     const a = auth();
     // Después de "Ahora no" queda un botón chico arriba para volver a ver los pasos.
-    if (movil && !standalone && callado('storm-app-top')) {
+    if (movil && !standalone && callado('storm-app-top') && !demoAvisos()) {
       return tarjeta('st-top--mini', `<button class="st-top__mini" data-ver><img src="${ICON}" alt="">Instalar Storm en tu celular</button>`,
         { '[data-ver]': () => { ls.set('storm-app-top', '0'); decidirArriba(); } });
     }
-    if (movil && !standalone && !callado('storm-app-top')) {
+    if (movil && !standalone && !callado('storm-app-top') && !demoAvisos()) {
       return tarjeta('st-top--app' + (instalar ? '-i' : ''), `<div class="st-top__hd"><img src="${ICON}" alt=""><div><h2>Ten Storm en tu celular</h2><p>Por aquí te avisamos todo lo de la academia. Es muy importante que la tengas instalada.</p></div></div>`
         + (instalar ? `<button class="st-top__go" data-inst>Instalar Storm</button>` : `<div class="st-top__pasos">${pasos()}</div>`)
         + `<button class="st-top__no" data-no>Ahora no</button>`,
         { '[data-inst]': async () => { if (!instalar) return; instalar.prompt(); const r = await instalar.userChoice; instalar = null; if (r.outcome === 'accepted') quitarTop(); else decidirArriba(); },
           '[data-no]': () => { callar('storm-app-top', 1); decidirArriba(); } });
     }
-    if (a && OS && pushPosible() && permiso === 'default' && !callado('storm-push-top')) {
-      return tarjeta('st-top--push', `<div class="st-top__hd"><span class="st-bell">${svg.bell}</span><div><h2>Activa los avisos</h2><p>Así te llega al celular todo lo de la academia.</p></div></div>`
-        + `<button class="st-top__go" data-act>Activar avisos</button><button class="st-top__no" data-no>Ahora no</button>`,
-        { '[data-act]': () => { quitarTop(); activar(); }, '[data-no]': () => { callar('storm-push-top', 1); quitarTop(); } });
+    // 1-1-2027: siempre hay cómo activar los avisos mientras este celular no tenga una suscripción encendida
+    // (permiso por pedir, permiso dado pero suscripción apagada, o avisos bloqueados en Ajustes).
+    // Isidora 1-1-2027: si no los activó, se le recuerda CADA vez que abre la app ("Ahora no" la cierra solo en esta visita).
+    // 1-1-2027 (Isidora): mientras este celular no tenga una suscripción CONFIRMADA (OneSignal cargado, encendida y con id),
+    // sale una tarjeta en cada apertura. No depende de que OneSignal cargue. "Ahora no" la cierra solo en esta visita.
+    if (typeof Notification !== 'undefined') permiso = Notification.permission;
+    const ps = OS && OS.User && OS.User.PushSubscription;
+    const confirmada = !!(ps && ps.optedIn && ps.id);
+    const dA = demoAvisos();
+    const app = standalone || !movil; // en el celular solo la app instalada recibe avisos (sin instalar sale la tarjeta de instalar)
+    const sinSoporte = typeof Notification === 'undefined' || !('PushManager' in window) || !('serviceWorker' in navigator);
+    const puede = dA || (a && C.appId && app && !confirmada && !avisosCerrados);
+    const titulo = ls.get('storm-push-visto') ? 'Recuerda activar los avisos' : 'Activa los avisos';
+    const cerrar = () => { avisosCerrados = true; ls.set('storm-push-visto', '1'); quitarTop(); };
+    const hd = (h, t) => `<div class="st-top__hd"><span class="st-bell">${svg.bell}</span><div><h2>${h}</h2><p>${t}</p></div></div>`;
+    const no = `<button class="st-top__no" data-no>Ahora no</button>`;
+    if (!puede) return quitarTop();
+    // Este ícono no puede recibir avisos (iPhone sin actualizar, o agregado de otra forma)
+    if (dA === 'sinsoporte' || (!dA && sinSoporte)) {
+      return tarjeta('st-top--push st-top--sin', hd('Recuerda activar los avisos', ios
+        ? 'En este ícono no se pueden activar. Bórralo, abre app.stormsurf.cl en Safari y agrégalo con Compartir › Agregar a inicio. Si sigue igual, actualiza tu iPhone (Ajustes › General › Actualización de software).'
+        : 'En este navegador no se pueden activar. Abre Storm en Chrome y agrégalo a tu pantalla de inicio.') + no, { '[data-no]': cerrar });
+    }
+    if (dA === 'no' || (!dA && permiso !== 'denied')) {
+      // Permiso por pedir, o dado pero sin suscripción confirmada: el botón lo arregla.
+      return tarjeta('st-top--push st-top--act', hd(titulo, 'Así te llega al celular todo lo de la academia.')
+        + `<button class="st-top__go" data-act>Activar avisos</button>` + no,
+        { '[data-act]': async () => {
+            ls.set('storm-push-visto', '1'); quitarTop(); if (dA) return;
+            try {
+              if (Notification.permission === 'default') { if (OS) await OS.Notifications.requestPermission(); else await Notification.requestPermission(); }
+              permiso = Notification.permission;
+              if (OS && permiso === 'granted') { ultimo = null; await sincronizar(); const p2 = OS.User.PushSubscription; if (!p2.optedIn) await p2.optIn(); }
+            } catch (x) { ERRS.push('activar: ' + (x && x.message || x)); }
+            // Sin OneSignal cargado: se vuelve a abrir la app para que se conecte con el permiso ya dado.
+            if (!OS && permiso === 'granted') return location.reload();
+            setTimeout(decidirArriba, 1500);
+          }, '[data-no]': cerrar });
+    }
+    {
+      const pasosA = ios
+        ? step(1, svg.dots, 'Abre <b>Ajustes</b> del iPhone', 'La app gris con el engranaje')
+          + step(2, svg.bell, 'Toca <b>Notificaciones</b> y después <b>Storm</b>', 'Baja en la lista hasta encontrarla')
+          + step(3, svg.check, 'Activa <b>Permitir notificaciones</b>', 'Listo, vuelve a Storm')
+        : step(1, svg.dots, 'Mantén apretado el ícono de <b>Storm</b>', 'En tu pantalla de inicio')
+          + step(2, svg.bell, 'Toca <b>Información de la app</b> › <b>Notificaciones</b>', 'o la ⓘ')
+          + step(3, svg.check, 'Activa <b>Permitir notificaciones</b>', 'Listo, vuelve a Storm');
+      return tarjeta('st-top--push', `<div class="st-top__hd"><span class="st-bell">${svg.bell}</span><div><h2>Recuerda activar los avisos</h2><p>Los tienes apagados, así que no te llega lo de la academia. Se prenden así:</p></div></div>`
+        + `<div class="st-top__pasos">${pasosA}</div><button class="st-top__no" data-no>Ahora no</button>`,
+        { '[data-no]': cerrar });
     }
     quitarTop();
   }
 
+  // 1-1-2027: recuadro "Estado de avisos" que solo ve Isidora en Mi clase, para ver qué responde su celular.
+  let diagBox = null;
+  function diag() {
+    try {
+      const a = auth(), email = a ? String(a.email).toLowerCase() : '';
+      let sesion = '';
+      if (!email) { try { const r = ls.get(C.clave); sesion = r ? 'guardada sin correo (' + r.length + ' letras)' : 'nada guardado'; } catch (_) {} }
+      const q = new URLSearchParams(location.search);
+      // 1-1-2027: a Isidora ya le llegan los avisos; el recuadro queda solo en vistas previas (?demo=1&diag=1).
+      const ver = (q.get('demo') === '1' && q.get('diag') === '1' && /\.pages\.dev$/.test(location.hostname));
+      if (!ver || !ARRIBA) { if (diagBox) { diagBox.remove(); diagBox = null; } return; }
+      const js = ([...document.scripts].map(s => s.src).find(s => /app\.js/.test(s)) || '').split('?')[1] || '?';
+      const ps = OS && OS.User && OS.User.PushSubscription;
+      let idOS = '—'; try { idOS = (OS && OS.User && OS.User.onesignalId) || '—'; } catch (_) {}
+      let ext = '—'; try { ext = (OS && OS.User && OS.User.externalId) || '—'; } catch (_) {}
+      const filas = [
+        ['Versión', 'app.js ' + js],
+        ['Instalada', (standalone ? 'sí' : 'no') + (navigator.standalone === true ? ' (iOS)' : '') + ' · ' + (ios ? 'iPhone' : movil ? 'Android' : 'PC')],
+        ['Sesión', email || ('sin sesión: ' + sesion)],
+        ['Permiso', typeof Notification === 'undefined' ? 'no existe Notification' : Notification.permission],
+        ['PushManager', 'PushManager' in window ? 'sí' : 'NO'],
+        ['serviceWorker', 'serviceWorker' in navigator ? 'sí' : 'NO'],
+        ['OneSignal', (window.OneSignal ? 'script sí' : 'script NO') + ' · ' + osEstado + ' · ' + Math.round((Date.now() - T0) / 1000) + ' s'],
+        ['Suscripción', ps ? ('optedIn ' + (ps.optedIn ? 'sí' : 'NO') + ' · id ' + (ps.id ? String(ps.id).slice(0, 8) + '…' : 'NINGUNO')) : '—'],
+        ['Correo en OneSignal', ext],
+        ['Usuario OneSignal', String(idOS).slice(0, 8) + (idOS !== '—' ? '…' : '')],
+        ['Tarjeta', top ? top.dataset.k : 'ninguna' + (avisosCerrados ? ' (Ahora no)' : '')],
+        ['Errores', ERRS.slice(-3).join(' | ') || 'ninguno'],
+        ['Navegador', ua.replace(/^Mozilla\/5\.0 /, '').slice(0, 120)]
+      ];
+      if (!diagBox || !document.body.contains(diagBox)) {
+        diagBox = document.createElement('section'); diagBox.className = 'st-diag';
+        diagBox.style.cssText = 'margin:10px auto;max-width:560px;background:#fff;border:2px solid #F5D36B;border-radius:14px;padding:10px 12px;font:12px/1.4 -apple-system,system-ui,sans-serif;color:#2C2C2B;word-break:break-word';
+        const ref = document.querySelector('.mc-hero') || document.querySelector('main > *');
+        if (ref) ref.parentNode.insertBefore(diagBox, ref); else document.body.prepend(diagBox);
+      }
+      diagBox.innerHTML = '<b style="font-size:13px">Estado de avisos (solo tú lo ves)</b>' + filas.map(([k, v]) => '<div><span style="opacity:.6">' + k + ':</span> ' + String(v).replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';') + '</div>').join('');
+    } catch (x) { try { console.warn('diag', x); } catch (_) {} }
+  }
+  setInterval(diag, 2000);
+
   function decidir() {
-    if (ARRIBA) { if (!(banner && banner.dataset.fijo)) decidirArriba(); return; }
+    if (ARRIBA) { if (!(banner && banner.dataset.fijo)) decidirArriba(); diag(); return; }
     if (banner && banner.dataset.fijo) return;
     const a = auth();
     // 1) iPhone sin instalar: las notificaciones solo funcionan con la app en la pantalla de inicio.
@@ -180,7 +289,9 @@
 
   // La sección guarda la sesión en localStorage al entrar o salir: revisamos cada pocos segundos.
   setInterval(() => { const e = (auth() || {}).email || ''; if (e !== (decidir.e || '')) { decidir.e = e; sincronizar(); decidir(); } }, 2500);
-  addEventListener('load', () => setTimeout(() => { decidir.e = (auth() || {}).email || ''; decidir(); }, ARRIBA ? 200 : 1200));
+  // Al estar lista la página (no espera imágenes ni OneSignal, que pueden tardar o quedarse pegados).
+  const partir = () => setTimeout(() => { decidir.e = (auth() || {}).email || ''; decidir(); setTimeout(decidir, 8000); }, ARRIBA ? 200 : 1200);
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', partir); else partir();
 })();
 
 // ---------- Actualizar: botón ↻ y deslizar hacia abajo (como recargar la página) ----------

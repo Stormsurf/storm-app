@@ -2626,6 +2626,11 @@ async function tuuRevisar(env, q, d) {
 /** Isidora (30-11): "esto se pagó otro día". Cambia el día de pago de una clase, renta, venta, pack o diferencia de clase
  *  (ej: renta 'Falta pagar' del 28/11 que se pagó el 30/11 junto con otra en una sola pasada por la máquina). */
 async function tuuMover(env, q, d) {
+  await moverPago(env, q, d);
+  return tuuMes(env, String(d.mes || String(d.fecha || '').slice(0, 7)));
+}
+/** Cambia el día de pago (tipo = renta, venta, pack, clase, saldo o verano). Devuelve el día que tenía antes. Lo usan Plata y Cerrar el día. */
+async function moverPago(env, q, d) {
   if (q.rol !== 'admin') throw err('Solo los administradores.');
   const db = env.DB, fecha = String(d.fecha || ''), id = String(d.id || ''), hoy = ahoraChile().fecha;
   if (!esFecha(fecha) || fecha < PANEL_DESDE || fecha > hoy) throw err('Ese día no sirve.');
@@ -2639,7 +2644,14 @@ async function tuuMover(env, q, d) {
   else if (d.tipo === 'verano') { await veranoTabla(db); const x = await db.prepare('SELECT * FROM verano_cobros WHERE ref = ?').bind(id).first(); if (!x) throw err('No encontramos esa inscripción.'); antes = x.fecha; await db.prepare('UPDATE verano_cobros SET fecha = ? WHERE ref = ?').bind(fecha, id).run(); }
   else throw err('Esto no se puede mover.');
   await anotar(db, q, 'pago movido ' + d.tipo + ' ' + id + ' ' + antes + ' → ' + fecha);
-  return tuuMes(env, String(d.mes || fecha.slice(0, 7)));
+  return antes;
+}
+/** Cierre del día: lo anotado con POS y lo de la máquina que no se juntan (mismo orden que en la app: primero iguales, después dos anotados = una pasada). */
+function sobrantesPOS(an, mq) {
+  an = an.map(x => Object.assign({}, x)); mq = mq.map(x => Object.assign({}, x));
+  mq.forEach(m => { const a = an.find(x => !x.par && x.monto === m.monto); if (a) a.par = m.par = 1; });
+  mq.filter(m => !m.par).forEach(m => { const l = an.filter(x => !x.par); for (let i = 0; i < l.length && !m.par; i++) for (let j = i + 1; j < l.length; j++) if (l[i].monto + l[j].monto === m.monto) { l[i].par = l[j].par = m.par = 1; break; } });
+  return { an, mq };
 }
 /** Todo lo de la tarjeta "Ventas de la máquina Tuu" del mes. */
 async function tuuMes(env, m, forzar) {
@@ -2760,6 +2772,15 @@ async function cierreAccion(env, q, d) {
     }
     await anotar(db, q, 'caja retiro ' + id + ' queda ' + queda);
   }
+  // Isidora (1-1): un pago anotado otro día que el que pasó por la máquina (ej: renta cobrada ayer y anotada hoy). Solo administradores;
+  // el día se elige entre los de Cerrar el día. Si esos días ya se cerraron, su tarjeta anotada se pone al día.
+  let movido = null;
+  if (d.op === 'mover') {
+    if (q.rol !== 'admin') throw err('Solo Isidora puede cambiar el día de un pago. Avísale.');
+    const a = String(d.a || '');
+    if (!esFecha(a) || a < desdeC || a > t.fecha) throw err('Elige uno de los últimos 7 días.');
+    movido = [await moverPago(env, q, { tipo: d.tipo, id: d.id, i: d.i, fecha: a }), a];
+  }
   // Una sola vuelta para los 7 días (antes se calculaba el día y después de nuevo los 7 días, una consulta tras otra).
   const det = {}, [ps, ts] = await Promise.all([cobrosPanel(db, desdeC, t.fecha), tuuTarjetaDias(db, desdeC, t.fecha, det)]);
   const p = ps[fecha] || { tarjeta: 0, efectivo: 0, transferencia: 0 }, tuu = ts[fecha] || 0;
@@ -2778,15 +2799,21 @@ async function cierreAccion(env, q, d) {
     await anotar(db, q, 'cierre ' + fecha + (dt || de ? ' no calza' : ' ok'));
   }
   // los últimos 7 días: si se cerraron y si tuvieron cobros (para marcar los que quedaron sin cerrar)
-  const cs = await cierresDe(db, desdeC, t.fecha), c = cs[fecha] || null;
-  const dias = []; for (let f = t.fecha; f >= desdeC; f = sumarDias(f, -1)) { const x = ps[f] || {}; dias.push({ fecha: f, cerrado: !!cs[f], mov: !!((x.tarjeta || 0) + (x.efectivo || 0) + (x.transferencia || 0) + (ts[f] || 0)) }); }
   // si el día ya se cerró, se muestra lo que debía haber cuando se cerró (lo de después cuenta para el día siguiente)
   // Isidora (17-12): si no calza, ver qué se anotó con POS y qué pasó por la máquina, cosa por cosa.
-  const anotado = (p.pos || []).map(x => ({ que: x.que, monto: x.monto })), maquina = det[fecha] || [];
+  if (movido) for (const f of new Set(movido)) if (f && f >= desdeC) await db.prepare('UPDATE cierres SET tarjeta = ? WHERE fecha = ?').bind((ps[f] || {}).tarjeta || 0, f).run();
+  const cs = await cierresDe(db, desdeC, t.fecha), c = cs[fecha] || null;
+  const dias = []; for (let f = t.fecha; f >= desdeC; f = sumarDias(f, -1)) { const x = ps[f] || {}; dias.push({ fecha: f, cerrado: !!cs[f], mov: !!((x.tarjeta || 0) + (x.efectivo || 0) + (x.transferencia || 0) + (ts[f] || 0)) }); }
+  // Isidora (1-1): lo que no se junta con la máquina, y si calza con algo suelto de otro día (el más cercano), se propone pasarlo.
+  const sob = {}; for (let f = t.fecha; f >= desdeC; f = sumarDias(f, -1)) sob[f] = sobrantesPOS((ps[f] || {}).pos || [], det[f] || []);
+  const otros = Object.keys(sob).filter(f => f !== fecha).sort((x, y) => Math.abs(Date.parse(x) - Date.parse(fecha)) - Math.abs(Date.parse(y) - Date.parse(fecha)));
+  const yaUsado = new Set(), buscar = (lado, monto) => { for (const f of otros) { const k = sob[f][lado].findIndex((x, i) => !x.par && x.monto === monto && !yaUsado.has(f + lado + i) && (lado === 'mq' || x.tipo)); if (k >= 0) { yaUsado.add(f + lado + k); return Object.assign({ fecha: f }, sob[f][lado][k]); } } return null; };
+  const anotado = sob[fecha].an.map(x => { const o = { que: x.que, monto: x.monto }; if (x.tipo) Object.assign(o, { tipo: x.tipo, id: x.id }, x.i != null ? { i: x.i } : {}); const m = !x.par && x.tipo && buscar('mq', x.monto); if (m) o.otro = { fecha: m.fecha, hora: m.hora, que: m.que }; return o; });
+  const maquina = sob[fecha].mq.map(x => { const o = { hora: x.hora, monto: x.monto, que: x.que }; const a = !x.par && buscar('an', x.monto); if (a) o.otro = Object.assign({ fecha: a.fecha, que: a.que, tipo: a.tipo, id: a.id }, a.i != null ? { i: a.i } : {}); return o; });
   // Isidora (29-12): lo sacado o dejado después de cerrar hoy se ve aparte (y se puede borrar), con lo que debería haber ahora.
   let ahora = null, despues = [];
   if (fecha === t.fecha) { const a = await cajaEsperada(db, t.fecha, true); ahora = a.esperado; if (c) despues = a.movs || []; } // hoy ya cerrado: parte del cierre de hoy, así que sus movimientos son los de después
-  return { ok: true, fecha, hoy: t.fecha, tarjeta: p.tarjeta, efectivo: p.efectivo, transferencia: p.transferencia, tuu, anotado, maquina, cierre: c, dias, caja, ahora, despues, isidora: await esIsidora(env, q), areas: AREAS_CAJA };
+  return { ok: true, fecha, hoy: t.fecha, tarjeta: p.tarjeta, efectivo: p.efectivo, transferencia: p.transferencia, tuu, anotado, maquina, cierre: c, dias, caja, ahora, despues, isidora: await esIsidora(env, q), admin: q.rol === 'admin', areas: AREAS_CAJA };
 }
 
 // ---------- Inscribir en Verano desde la recepción (Isidora 2-12) ----------

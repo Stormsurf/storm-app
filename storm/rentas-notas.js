@@ -986,7 +986,7 @@
     w.onclick = e => { if (e.target === w || e.target.closest('.rn-x')) w.remove(); };
     let c; try { c = await P({ accion: 'cierre' }); } catch (x) { w.firstChild.innerHTML += `<p class='rn-err'>${esc(x.message)}</p>`; return; }
     const caja = w.firstChild;
-    let modo = modo0 && c.isidora && c.ahora != null ? modo0 : '', area = '', contado = null, deja = false; // modo: '' | 'gasto' | 'retiro'
+    let modo = modo0 && c.isidora && c.ahora != null ? modo0 : '', area = '', contado = null, deja = false, eligeDia = -1; // modo: '' | 'gasto' | 'retiro'
     // Isidora (7-12): se puede cerrar un día anterior (últimos 7 días). Los que tuvieron cobros y no se cerraron salen en naranjo.
     const diaT = f => f === c.hoy ? 'Hoy' : f === sumarD(c.hoy, -1) ? 'Ayer' : fechaC(f);
     const diaL = f => f === c.hoy ? 'hoy' : f === sumarD(c.hoy, -1) ? 'ayer' : 'el ' + fechaC(f);
@@ -1037,14 +1037,32 @@
         <div class='rn-acc'><button class='rn-lk' data-cjv>Volver</button><button class='rn-vol' data-cjr>Guardar</button></div><p class='rn-err' id='rn-cjerr'></p></div>` : '';
     // Isidora (17-12): cuando no calza, se ve cosa por cosa lo anotado con POS y lo que pasó por la máquina. Lo que calza se junta solo.
     const posDet = ok => {
-      const an = (c.anotado || []).map(x => Object.assign({}, x)), mq = (c.maquina || []).map(x => Object.assign({}, x));
+      const an = (c.anotado || []).map((x, k) => Object.assign({ k }, x)), mq = (c.maquina || []).map((x, k) => Object.assign({ k }, x));
       if (!an.length && !mq.length) return '';
       mq.forEach(m => { const a = an.find(x => !x.par && x.monto === m.monto); if (a) { a.par = m.par = 1; } });
       mq.filter(m => !m.par).forEach(m => { const l = an.filter(x => !x.par); for (let i = 0; i < l.length && !m.par; i++) for (let j = i + 1; j < l.length; j++) if (l[i].monto + l[j].monto === m.monto) { l[i].par = l[j].par = m.par = 1; break; } });
       const sA = an.filter(x => !x.par), sM = mq.filter(x => !x.par), nOk = an.length - sA.length;
-      const fila = (t, sub, m) => `<div><span>${t}${sub ? `<small>${sub}</small>` : ''}</span><b>${clp(m)}</b></div>`;
-      const h = (sA.length ? `<p style='font-size:1.25rem;font-weight:700;margin:10px 2px 0'>Anotado con POS que no está en la máquina</p><div class='rn-ci rn-cjl'>${sA.map(x => fila(esc(x.que), '¿Se cobró con POS? Si pagó online, en efectivo o por transferencia, cámbialo en la app.', x.monto)).join('')}</div>` : '')
-        + (sM.length ? `<p style='font-size:1.25rem;font-weight:700;margin:10px 2px 0'>Pasó por la máquina y no está anotado con POS</p><div class='rn-ci rn-cjl'>${sM.map(x => fila(esc(x.que), (x.hora ? esc(x.hora) + ' · ' : '') + 'Anótalo en la app con POS.', x.monto)).join('')}</div>` : '')
+      const fila = (t, sub, m, extra) => `<div><span>${t}${sub ? `<small>${sub}</small>` : ''}${extra || ''}</span><b>${clp(m)}</b></div>`;
+      // Isidora (1-1): un pago anotado otro día que el que pasó por la máquina se cambia de día aquí (solo administradores).
+      const aDia = f => f === c.hoy ? 'Pasar a hoy' : f === sumarD(c.hoy, -1) ? 'Pasar a ayer' : 'Pasar al ' + fechaC(f);
+      const btn = (h, at) => `<span style='display:flex;flex-wrap:wrap;gap:6px;margin-top:6px'>${h.replace('%', at)}</span>`;
+      const anH = x => {
+        if (!c.admin) return fila(esc(x.que), '¿Se cobró con POS? Si pagó online, en efectivo o por transferencia, cámbialo en la app.' + (x.otro ? ` La máquina cobró ${clp(x.monto)} ${esc(diaL(x.otro.fecha))}: avísale a Isidora.` : ''), x.monto);
+        if (x.otro) return fila(esc(x.que), `La máquina lo cobró ${esc(diaL(x.otro.fecha))}${x.otro.hora ? ' a las ' + esc(x.otro.hora) : ''}${x.otro.que ? ' (' + esc(x.otro.que) + ')' : ''}.`, x.monto,
+          btn(`<button class='rn-lk' data-mv='${x.k}' data-mva='${x.otro.fecha}'>${esc(aDia(x.otro.fecha))}</button>`));
+        return fila(esc(x.que), '¿Se cobró con POS? Si pagó online, en efectivo o por transferencia, cámbialo en la app.', x.monto,
+          x.tipo ? btn(`<button class='rn-lk' data-mvd='${x.k}'>Se pagó otro día</button>`) + (eligeDia === x.k ? diasH(x) : '') : '');
+      };
+      const diasH = x => `<span style='display:block;font-size:1.2rem;color:#6d6c68;margin:8px 0 4px'>¿Qué día pasó por la máquina?</span><span class='rn-ch' style='display:flex;flex-wrap:wrap'>${(c.dias || []).filter(d => d.fecha !== c.fecha).map(d => `<button data-mv='${x.k}' data-mva='${d.fecha}'>${esc(diaT(d.fecha))}</button>`).join('')}</span>`;
+      const mqH = x => {
+        const sub = (x.hora ? esc(x.hora) + ' · ' : '');
+        if (!x.otro) return fila(esc(x.que), sub + 'Anótalo en la app con POS.', x.monto);
+        if (!c.admin) return fila(esc(x.que), sub + `Está anotado ${esc(diaL(x.otro.fecha))} (${esc(x.otro.que)}): avísale a Isidora.`, x.monto);
+        return fila(esc(x.que), sub + `Está anotado ${esc(diaL(x.otro.fecha))}: ${esc(x.otro.que)}.`, x.monto, btn(`<button class='rn-lk' data-mvm='${x.k}'>${esc(aDia(c.fecha))}</button>`));
+      };
+      const h = (sA.length ? `<p style='font-size:1.25rem;font-weight:700;margin:10px 2px 0'>Anotado con POS que no está en la máquina</p><div class='rn-ci rn-cjl'>${sA.map(anH).join('')}</div>` : '')
+        + (sM.length ? `<p style='font-size:1.25rem;font-weight:700;margin:10px 2px 0'>Pasó por la máquina y no está anotado con POS</p><div class='rn-ci rn-cjl'>${sM.map(mqH).join('')}</div>` : '')
+        + (sA.length || sM.length ? `<p class='rn-err' id='rn-mverr'></p>` : '')
         + (nOk ? `<details style='margin-top:8px'><summary style='font-size:1.25rem;color:#6d6c68;cursor:pointer'>✓ ${nOk === 1 ? '1 cosa calza' : nOk + ' cosas calzan'} con la máquina</summary><div class='rn-ci rn-cjl'>${an.filter(x => x.par).map(x => fila(esc(x.que), '', x.monto)).join('')}</div></details>` : '');
       return ok ? (nOk ? `<details style='margin-top:8px'><summary style='font-size:1.25rem;color:#6d6c68;cursor:pointer'>Ver qué se anotó con POS</summary><div class='rn-ci rn-cjl'>${an.map(x => fila(esc(x.que), '', x.monto)).join('')}</div></details>` : '') : h;
     };
@@ -1081,6 +1099,11 @@
       if (e.target === w || e.target.closest('.rn-x')) return w.remove();
       const dd = e.target.closest('[data-dia]');
       if (dd) { if (dd.dataset.dia === c.fecha) return; dd.textContent = '…'; try { c = await P({ accion: 'cierre', fecha: dd.dataset.dia }); contado = null; modo = ''; } catch (x) { alert(x.message); } return pinta(); }
+      const vd = e.target.closest('[data-mvd]'); if (vd) { eligeDia = eligeDia === +vd.dataset.mvd ? -1 : +vd.dataset.mvd; return pinta(); }
+      const mv = e.target.closest('[data-mv]'), mm = e.target.closest('[data-mvm]');
+      if (mv || mm) { const x = mv ? c.anotado[+mv.dataset.mv] : c.maquina[+mm.dataset.mvm].otro, a = mv ? mv.dataset.mva : c.fecha;
+        if (!x || !x.tipo) return;
+        eligeDia = -1; return enviar(mv || mm, { op: 'mover', tipo: x.tipo, id: x.id, i: x.i, a }, '#rn-mverr'); }
       const m = e.target.closest('[data-cjm]'); if (m) { modo = m.dataset.cjm; pinta(); const f = caja.querySelector('.rn-cjf input'); if (f) f.focus(); return; }
       if (e.target.closest('[data-cjv]')) { modo = ''; area = ''; return pinta(); }
       const a = e.target.closest('[data-cja]'); if (a) { area = a.dataset.cja; caja.querySelectorAll('[data-cja]').forEach(x => x.classList.toggle('on', x === a)); return; }
