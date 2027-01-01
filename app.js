@@ -101,7 +101,9 @@
   // ---------- Qué mostrar ----------
   // ---------- Mi clase: tarjeta grande arriba de todo (Isidora 1-1-2027: que los papás la instalen y activen avisos antes de partir) ----------
   const ARRIBA = C.clave === 'storm-mi-clase';
-  let top = null;
+  let top = null, avisosCerrados = false;
+  // Vista previa (solo *.pages.dev con ?demo=1): &avisos=no (no los activó) o &avisos=bloqueados (tocó "No permitir")
+  const demoAvisos = () => { const q = new URLSearchParams(location.search); return /\.pages\.dev$/.test(location.hostname) && q.get('demo') === '1' && !avisosCerrados ? (q.get('avisos') || '') : ''; };
   function quitarTop() { if (top) { top.remove(); top = null; } if (typeof ponerFlecha === 'function') ponerFlecha(false); }
   function tarjeta(clase, html, acciones) {
     if (top && top.dataset.k === clase && document.body.contains(top)) return;
@@ -146,11 +148,11 @@
   function decidirArriba() {
     const a = auth();
     // Después de "Ahora no" queda un botón chico arriba para volver a ver los pasos.
-    if (movil && !standalone && callado('storm-app-top')) {
+    if (movil && !standalone && callado('storm-app-top') && !demoAvisos()) {
       return tarjeta('st-top--mini', `<button class="st-top__mini" data-ver><img src="${ICON}" alt="">Instalar Storm en tu celular</button>`,
         { '[data-ver]': () => { ls.set('storm-app-top', '0'); decidirArriba(); } });
     }
-    if (movil && !standalone && !callado('storm-app-top')) {
+    if (movil && !standalone && !callado('storm-app-top') && !demoAvisos()) {
       return tarjeta('st-top--app' + (instalar ? '-i' : ''), `<div class="st-top__hd"><img src="${ICON}" alt=""><div><h2>Ten Storm en tu celular</h2><p>Por aquí te avisamos todo lo de la academia. Es muy importante que la tengas instalada.</p></div></div>`
         + (instalar ? `<button class="st-top__go" data-inst>Instalar Storm</button>` : `<div class="st-top__pasos">${pasos()}</div>`)
         + `<button class="st-top__no" data-no>Ahora no</button>`,
@@ -159,18 +161,30 @@
     }
     // 1-1-2027: siempre hay cómo activar los avisos mientras este celular no tenga una suscripción encendida
     // (permiso por pedir, permiso dado pero suscripción apagada, o avisos bloqueados en Ajustes).
+    // Isidora 1-1-2027: si no los activó, se le recuerda CADA vez que abre la app ("Ahora no" la cierra solo en esta visita).
     const ps = OS && OS.User && OS.User.PushSubscription;
     const apagada = permiso === 'granted' && ps && !ps.optedIn;
-    if (a && OS && pushPosible() && (permiso === 'default' || apagada) && !callado('storm-push-top')) {
-      return tarjeta('st-top--push', `<div class="st-top__hd"><span class="st-bell">${svg.bell}</span><div><h2>Activa los avisos</h2><p>Así te llega al celular todo lo de la academia.</p></div></div>`
+    const dA = demoAvisos();
+    const puede = dA || (a && OS && pushPosible() && !avisosCerrados);
+    const titulo = ls.get('storm-push-visto') ? 'Recuerda activar los avisos' : 'Activa los avisos';
+    const cerrar = () => { avisosCerrados = true; ls.set('storm-push-visto', '1'); quitarTop(); };
+    if (puede && (dA === 'no' || (!dA && (permiso === 'default' || apagada)))) {
+      return tarjeta('st-top--push', `<div class="st-top__hd"><span class="st-bell">${svg.bell}</span><div><h2>${titulo}</h2><p>Así te llega al celular todo lo de la academia.</p></div></div>`
         + `<button class="st-top__go" data-act>Activar avisos</button><button class="st-top__no" data-no>Ahora no</button>`,
-        { '[data-act]': async () => { quitarTop(); if (apagada) { try { await ps.optIn(); } catch (_) {} ls.set('storm-push-ok', '1'); decidirArriba(); } else activar(); },
-          '[data-no]': () => { callar('storm-push-top', 1); quitarTop(); } });
+        { '[data-act]': async () => { ls.set('storm-push-visto', '1'); quitarTop(); if (dA) return; if (apagada) { try { await ps.optIn(); } catch (_) {} ls.set('storm-push-ok', '1'); decidirArriba(); } else activar(); },
+          '[data-no]': cerrar });
     }
-    if (a && OS && pushPosible() && permiso === 'denied' && !callado('storm-push-top')) {
-      return tarjeta('st-top--push', `<div class="st-top__hd"><span class="st-bell">${svg.bell}</span><div><h2>Tus avisos están apagados</h2><p>Sin ellos no te llega lo de la academia. Para prenderlos: ${ios ? 'Ajustes del iPhone › Notificaciones › Storm › Permitir notificaciones' : 'toca el candado junto a la dirección › Notificaciones › Permitir'}.</p></div></div>`
-        + `<button class="st-top__no" data-no>Ahora no</button>`,
-        { '[data-no]': () => { callar('storm-push-top', 1); quitarTop(); } });
+    if (puede && (dA === 'bloqueados' || (!dA && permiso === 'denied'))) {
+      const pasosA = ios
+        ? step(1, svg.dots, 'Abre <b>Ajustes</b> del iPhone', 'La app gris con el engranaje')
+          + step(2, svg.bell, 'Toca <b>Notificaciones</b> y después <b>Storm</b>', 'Baja en la lista hasta encontrarla')
+          + step(3, svg.check, 'Activa <b>Permitir notificaciones</b>', 'Listo, vuelve a Storm')
+        : step(1, svg.dots, 'Mantén apretado el ícono de <b>Storm</b>', 'En tu pantalla de inicio')
+          + step(2, svg.bell, 'Toca <b>Información de la app</b> › <b>Notificaciones</b>', 'o la ⓘ')
+          + step(3, svg.check, 'Activa <b>Permitir notificaciones</b>', 'Listo, vuelve a Storm');
+      return tarjeta('st-top--push', `<div class="st-top__hd"><span class="st-bell">${svg.bell}</span><div><h2>Recuerda activar los avisos</h2><p>Los tienes apagados, así que no te llega lo de la academia. Se prenden así:</p></div></div>`
+        + `<div class="st-top__pasos">${pasosA}</div><button class="st-top__no" data-no>Ahora no</button>`,
+        { '[data-no]': cerrar });
     }
     quitarTop();
   }
