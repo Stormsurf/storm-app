@@ -44,9 +44,9 @@ const AJUSTES_BASE = {
   cierreNoche: '20:00',  // las de la mañana se reservan hasta esta hora del día anterior
   // Temporada alta (Isidora 5-12: desde el 28 de diciembre siempre hay gente en la escuela, hasta fin del Verano): todos los días se reserva hasta
   // minHoras antes, sin el cierre de la noche. Sin fechas = sin temporada alta. (dias: días de la semana con la misma regla; hoy ninguno, el resto del año va el botón "En la escuela")
-  // Isidora (28-12): en temporada alta las clases que parten antes de las 12:30 (manana: 8:00, 9:30 y 11:00) se reservan hasta cierreNoche del día
+  // Isidora (28-12): en temporada alta las clases que parten antes de manana (hoy 11:00: 8:00 y 9:30) se reservan hasta cierreNoche del día
   // anterior (muy encima para el instructor); de las 12:30 en adelante, hasta minHoras antes. "Por ahora", hasta tener claro qué día trabaja cada instructor.
-  mismoDia: { dias: [], desde: '2026-12-28', hasta: '2027-02-26', manana: '12:30' },
+  mismoDia: { dias: [], desde: '2026-12-28', hasta: '2027-02-26', manana: '11:00' }, // Isidora 1-1: la de 11:00 también hasta minHoras antes
   // Isidora (5-12): cuando un instructor está en la escuela (lo prende él o la recepción en la Agenda), la web deja reservar con él hasta
   // escuela.minHoras antes, solo ese día y solo clases que terminan antes de que se vaya. Lo prendido se guarda en 'enEscuela' { fecha, lista: { nombre: 'se va a las' } }.
   escuela: { minHoras: 1, seVa: '16:30', minPegada: 2 }, // minPegada: la hora después de una clase pagada se abre sola hasta 2 h antes (Isidora 7-12: en el agua no sabe que tendrá otra)
@@ -3151,7 +3151,7 @@ async function guardarAjustes(env, q, d) {
   if (d.horarios) { const h = [...new Set(d.horarios.map(normHora).filter(Boolean))].sort(); if (!h.length) throw err('Deja al menos un horario.'); st.push(['horarios', h]); }
   ['minHoras', 'diasAdelante', 'maxWeb', 'maxSeguidas'].forEach(k => { if (d[k] != null && d[k] !== '') st.push([k, Math.max(0, Number(d[k]) || 0)]); });
   ['horaTarde', 'cierreNoche'].forEach(k => { if (d[k]) { const h = normHora(d[k]); if (h) st.push([k, h]); } });
-  if (d.mismoDia && typeof d.mismoDia === 'object') st.push(['mismoDia', { dias: [...new Set((d.mismoDia.dias || []).map(Number).filter(x => x >= 0 && x <= 6))].sort(), ...(esFecha(d.mismoDia.desde) && esFecha(d.mismoDia.hasta) && d.mismoDia.desde <= d.mismoDia.hasta ? { desde: d.mismoDia.desde, hasta: d.mismoDia.hasta } : {}) }]);
+  if (d.mismoDia && typeof d.mismoDia === 'object') st.push(['mismoDia', { dias: [...new Set((d.mismoDia.dias || []).map(Number).filter(x => x >= 0 && x <= 6))].sort(), manana: normHora(d.mismoDia.manana) || (a.mismoDia || {}).manana || AJUSTES_BASE.mismoDia.manana, ...(esFecha(d.mismoDia.desde) && esFecha(d.mismoDia.hasta) && d.mismoDia.desde <= d.mismoDia.hasta ? { desde: d.mismoDia.desde, hasta: d.mismoDia.hasta } : {}) }]);
   if (d.escuela && typeof d.escuela === 'object') { const m = Number(d.escuela.minHoras); st.push(['escuela', { minPegada: (a.escuela || AJUSTES_BASE.escuela).minPegada || 2, minHoras: m >= 0 && m <= 6 ? m : 1, seVa: normHora(d.escuela.seVa) || (a.escuela || AJUSTES_BASE.escuela).seVa }]); }
   if (d.lugar) st.push(['lugar', String(d.lugar).trim()]);
   if (d.admins) { const l = d.admins.map(norm).filter(x => /@/.test(x)); if (!l.includes(q.email)) l.push(q.email); st.push(['admins', l]); }
