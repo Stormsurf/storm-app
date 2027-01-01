@@ -145,14 +145,14 @@
         { '[data-ver]': () => { ls.set('storm-app-top', '0'); decidirArriba(); } });
     }
     if (movil && !standalone && !callado('storm-app-top')) {
-      return tarjeta('st-top--app' + (instalar ? '-i' : ''), `<div class="st-top__hd"><img src="${ICON}" alt=""><div><h2>Ten Storm en tu celular</h2><p>Por aquí te avisamos todo lo importante de la academia. Es muy importante que la tengas instalada en tu celular.</p></div></div>`
+      return tarjeta('st-top--app' + (instalar ? '-i' : ''), `<div class="st-top__hd"><img src="${ICON}" alt=""><div><h2>Ten Storm en tu celular</h2><p>Por aquí te avisamos todo lo de la academia. Es muy importante que la tengas instalada.</p></div></div>`
         + (instalar ? `<button class="st-top__go" data-inst>Instalar Storm</button>` : `<div class="st-top__pasos">${pasos()}</div>`)
         + `<button class="st-top__no" data-no>Ahora no</button>`,
         { '[data-inst]': async () => { if (!instalar) return; instalar.prompt(); const r = await instalar.userChoice; instalar = null; if (r.outcome === 'accepted') quitarTop(); else decidirArriba(); },
           '[data-no]': () => { callar('storm-app-top', 1); decidirArriba(); } });
     }
     if (a && OS && pushPosible() && permiso === 'default' && !callado('storm-push-top')) {
-      return tarjeta('st-top--push', `<div class="st-top__hd"><span class="st-bell">${svg.bell}</span><div><h2>Activa los avisos</h2><p>Así te llega al celular todo lo importante de la academia.</p></div></div>`
+      return tarjeta('st-top--push', `<div class="st-top__hd"><span class="st-bell">${svg.bell}</span><div><h2>Activa los avisos</h2><p>Así te llega al celular todo lo de la academia.</p></div></div>`
         + `<button class="st-top__go" data-act>Activar avisos</button><button class="st-top__no" data-no>Ahora no</button>`,
         { '[data-act]': () => { quitarTop(); activar(); }, '[data-no]': () => { callar('storm-push-top', 1); quitarTop(); } });
     }
