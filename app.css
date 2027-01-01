@@ -43,6 +43,9 @@ html{touch-action:manipulation;-webkit-text-size-adjust:100%}
 .st-top__pasos .st-step:first-child{border-top:0}
 .st-top__go{display:block;width:100%;margin-top:16px;background:#F5D36B;color:#2C2C2B;border:0;border-radius:999px;padding:16px;font:inherit;font-weight:700;font-size:1.7rem;cursor:pointer}
 .st-top__no{display:block;margin:10px auto 0;background:none;border:0;color:rgba(255,255,255,.7);font:inherit;font-size:1.3rem;text-decoration:underline;cursor:pointer;padding:6px}
+.st-top--mini{background:none;box-shadow:none;padding:0;margin:10px auto 6px;text-align:center}
+.st-top__mini{display:inline-flex;align-items:center;gap:10px;background:#2C2C2B;color:#fff;border:0;border-radius:999px;padding:8px 18px 8px 8px;font:inherit;font-weight:700;font-size:1.5rem;cursor:pointer;box-shadow:0 6px 18px rgba(44,44,43,.2)}
+.st-top__mini img{width:32px;height:32px;border-radius:9px}
 .st-flecha{position:fixed;left:50%;bottom:calc(6px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:9998;display:flex;flex-direction:column;align-items:center;gap:2px;pointer-events:none;color:#2C2C2B;animation:st-bota 1.2s ease-in-out infinite}
 .st-flecha--der{left:auto;right:10px;transform:none;align-items:flex-end}
 .st-flecha span{background:#F5D36B;border-radius:999px;padding:7px 14px;font-weight:700;font-size:1.4rem;box-shadow:0 4px 14px rgba(0,0,0,.18)}

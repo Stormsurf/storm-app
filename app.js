@@ -123,12 +123,9 @@
     ? step(1, svg.share, 'Toca <b>Compartir</b>', 'Arriba a la derecha, junto a la dirección')
       + step(2, svg.plus, 'Elige <b>Agregar a inicio</b>', 'Baja un poco en la lista si no aparece')
       + step(3, svg.check, 'Toca <b>Agregar</b>', 'Después abre Storm desde el ícono nuevo')
-    : ios26
-    ? step(1, svg.dotsH, 'Toca los <b>···</b> junto a la dirección', 'Pueden estar arriba o abajo. Si no los ves, sube un poco la página')
-      + step(2, svg.share, 'Toca <b>Compartir</b> y luego <b>Agregar a inicio</b>', 'Si no aparece, toca "Ver más"')
-      + step(3, svg.check, 'Toca <b>Agregar</b>', 'Después abre Storm desde el ícono nuevo')
-    : step(1, svg.share, 'Toca <b>Compartir</b>', 'El cuadrado con la flecha, en la barra de Safari. Si no la ves, sube un poco la página')
-      + step(2, svg.plus, 'Elige <b>Agregar a inicio</b>', 'Baja un poco en la lista si no aparece')
+    // Safari del iPhone: sirve para todos los diseños (barra arriba o abajo, iOS 26 o antes)
+    : step(1, svg.share, 'Toca <b>Compartir</b>', 'El cuadrado con la flecha, en la barra de Safari. Si no lo ves, toca primero los ··· o sube un poco la página')
+      + step(2, svg.plus, 'Elige <b>Agregar a inicio</b>', 'Baja en la lista. Si no aparece, toca "Ver más"')
       + step(3, svg.check, 'Toca <b>Agregar</b>', 'Después abre Storm desde el ícono nuevo');
   // Flecha que apunta al botón de verdad (solo Safari del iPhone)
   let flecha = null;
@@ -142,12 +139,17 @@
   }
   function decidirArriba() {
     const a = auth();
+    // Después de "Ahora no" queda un botón chico arriba para volver a ver los pasos.
+    if (movil && !standalone && callado('storm-app-top')) {
+      return tarjeta('st-top--mini', `<button class="st-top__mini" data-ver><img src="${ICON}" alt="">Instalar Storm en tu celular</button>`,
+        { '[data-ver]': () => { ls.set('storm-app-top', '0'); decidirArriba(); } });
+    }
     if (movil && !standalone && !callado('storm-app-top')) {
       return tarjeta('st-top--app' + (instalar ? '-i' : ''), `<div class="st-top__hd"><img src="${ICON}" alt=""><div><h2>Ten Storm en tu celular</h2><p>Por aquí te avisamos cada día a qué hora llegar, qué traer y te mandamos las fotos. Sin la app te pierdes los avisos.</p></div></div>`
         + (instalar ? `<button class="st-top__go" data-inst>Instalar Storm</button>` : `<div class="st-top__pasos">${pasos()}</div>`)
         + `<button class="st-top__no" data-no>Ahora no</button>`,
         { '[data-inst]': async () => { if (!instalar) return; instalar.prompt(); const r = await instalar.userChoice; instalar = null; if (r.outcome === 'accepted') quitarTop(); else decidirArriba(); },
-          '[data-no]': () => { callar('storm-app-top', 1); quitarTop(); } });
+          '[data-no]': () => { callar('storm-app-top', 1); decidirArriba(); } });
     }
     if (a && OS && pushPosible() && permiso === 'default' && !callado('storm-push-top')) {
       return tarjeta('st-top--push', `<div class="st-top__hd"><span class="st-bell">${svg.bell}</span><div><h2>Activa los avisos</h2><p>Así te llega al celular a qué hora llegar, qué traer y las fotos del día.</p></div></div>`
@@ -178,7 +180,7 @@
 
   // La sección guarda la sesión en localStorage al entrar o salir: revisamos cada pocos segundos.
   setInterval(() => { const e = (auth() || {}).email || ''; if (e !== (decidir.e || '')) { decidir.e = e; sincronizar(); decidir(); } }, 2500);
-  addEventListener('load', () => setTimeout(() => { decidir.e = (auth() || {}).email || ''; decidir(); }, 1200));
+  addEventListener('load', () => setTimeout(() => { decidir.e = (auth() || {}).email || ''; decidir(); }, ARRIBA ? 200 : 1200));
 })();
 
 // ---------- Actualizar: botón ↻ y deslizar hacia abajo (como recargar la página) ----------
