@@ -1267,7 +1267,7 @@
         <label>Se puede reservar con hasta… días de anticipación<input id='es-dias' type='number' min='1' value='${a.diasAdelante}'></label>
         <label class='w'>Horas en que parten las clases (separadas por coma)<input id='es-hor' value='${esc(a.horarios.join(', '))}'></label>
         <label class='w'>Lugar (sale en el comprobante)<input id='es-lugar' value='${esc(a.lugar)}'></label></div>
-        <div class='es-op'><b>Temporada alta</b><p>En estas fechas siempre hay alguien en la escuela: las clases que parten antes de las ${esc(MD().manana || '12:30')} se reservan hasta las ${esc(a.cierreNoche)} del día anterior (no se agendan en la noche para la mañana siguiente). Desde las ${esc(MD().manana || '12:30')}, hasta ${a.minHoras} horas antes.</p>
+        <div class='es-op'><b>Temporada alta</b><p>En estas fechas siempre hay alguien en la escuela: las clases que parten antes de las ${esc(MD().manana || '11:00')} se reservan hasta las ${esc(a.cierreNoche)} del día anterior (no se agendan en la noche para la mañana siguiente). Desde las ${esc(MD().manana || '11:00')}, hasta ${a.minHoras} horas antes.</p>
           <label class='es-sw' style='color:var(--ink);margin-top:10px'><input type='checkbox' id='es-mdt'${MD().desde ? ' checked' : ''}><span class='es-tg'></span>Temporada alta</label>
           <div class='es-f es-mdt'${MD().desde ? '' : " style='display:none'"}><label>Desde<input type='date' id='es-mdd' value='${esc(MD().desde || E.hoy)}'></label><label>Hasta<input type='date' id='es-mdh' value='${esc(MD().hasta || '')}'></label></div></div>
         <div class='es-op'><b>Instructor en la escuela</b><p>Cuando un instructor está en la escuela, se prende en la Agenda (Hoy). Mientras esté prendido, la web deja reservar con él hasta… (la hora justo después de una clase pagada se abre sola, hasta ${+ESC().minPegada || 2} horas antes).</p>
@@ -1285,7 +1285,7 @@
         <div class='es-acc'><button class='es-btn' data-aj='reglas'>Guardar</button></div><p class='es-err vivo'></p></div>
         <div class='pn-card es-como'><h3>Así funciona hoy</h3><ul>
           <li>${MD().dias.length ? diasTxt(MD().dias) + ' se reserva hasta ' + a.minHoras + ' horas antes. Los otros días, hasta' : 'Las clases se reservan hasta'} las ${esc(a.cierreNoche)} del día anterior.</li>
-          ${MD().desde ? `<li>Temporada alta (${fechaCorta(MD().desde)} al ${fechaCorta(MD().hasta)}): las clases que parten antes de las ${esc(MD().manana || '12:30')} se reservan hasta las ${esc(a.cierreNoche)} del día anterior; desde las ${esc(MD().manana || '12:30')}, hasta ${a.minHoras} horas antes.</li>` : ''}
+          ${MD().desde ? `<li>Temporada alta (${fechaCorta(MD().desde)} al ${fechaCorta(MD().hasta)}): las clases que parten antes de las ${esc(MD().manana || '11:00')} se reservan hasta las ${esc(a.cierreNoche)} del día anterior; desde las ${esc(MD().manana || '11:00')}, hasta ${a.minHoras} horas antes.</li>` : ''}
           <li>Si un instructor está prendido como "en la escuela", con él se reserva hasta ${+ESC().minHoras === 0.5 ? '30 minutos' : ESC().minHoras + (+ESC().minHoras === 1 ? ' hora' : ' horas')} antes.</li>
           <li>Si un instructor ya tiene una clase pagada ese día, la hora justo después se puede reservar con él hasta ${+ESC().minPegada || 2} horas antes (sin prender nada; en el agua no sabe que tendrá otra clase).</li>
           <li>En el Verano, sábados y domingos también hay clase a las 8:00, solo para 2 personas o más.</li>
