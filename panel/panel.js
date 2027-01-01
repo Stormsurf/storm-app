@@ -752,6 +752,24 @@
     el.querySelectorAll("[data-pane='finanzas'] input, [data-pane='finanzas'] .pn-ntgo, [data-pane='anio'] .pn-ntgo").forEach(x => x.disabled = true);
   }
 
+  // Vista previa sin código (Isidora 1-1-2027): ?demo=1&vista=adultos. Cuentas de Adultos con meses anteriores. Datos de ejemplo, no guarda nada.
+  function demoAdultos(el){
+    app = el; ES_ADMIN = true;
+    const AL = [['Alumna Uno', 'a1', 6, 0], ['Alumno Dos', 'a2', 6, 0], ['Alumna Tres', 'a3', 4, 0], ['Alumno Cuatro', 'a4', 2, 18000], ['Alumna Cinco', 'a5', 1, 0], ['Alumno Seis', 'a6', 1, 0]];
+    const cu = (mes, fue, x) => Object.assign({mes, pagos: x.pagos, ingresos: x.ingresos, comision: x.comision, hechas: x.hechas, vencido: 0, ganado: x.hechas, instructor: Math.round(x.hechas / 2), storm: x.hechas - Math.round(x.hechas / 2), porUsar: 180000, porCobrar: 0, clasesHechas: x.clases, asistencias: fue.reduce((t, n) => t + n, 0),
+      alumnos: AL.map((a, i) => ({nombre: a[0], clave: a[1], telefono: '', link: '', fue: fue[i], pagado: 100000, debe: a[3], debeClases: a[3] ? 1 : 0, quedan: a[3] ? 0 : 3}))});
+    const meses = ['noviembre 2026', 'diciembre 2026', 'enero 2027'];
+    const cls = ['2026-12-26', '2026-12-30', '2027-01-02', '2027-01-06'].map(f => ({fecha: f, texto: adDia(f).d + ' ' + adDia(f).n, horario: '9:00 a 11:00', hora: '9:00', cambio: '', cancelada: false, vino: [], voy: []}));
+    ADU = {ok: true, demo: true, hoy: '2027-01-01', clases: cls, planes: {'4 clases': {monto: 60000}, '8 clases': {monto: 100000}}, clase: 18000,
+      alumnos: AL.map(a => ({nombre: a[0], clave: a[1], quedan: a[3] ? 0 : 3, debe: a[3], pagadas: 4})),
+      cuentas: Object.assign(cu('enero 2027', [0, 0, 0, 0, 0, 0], {pagos: 0, ingresos: 0, comision: 0, hechas: 0, clases: 0}), {meses, actual: true}),
+      demoMeses: {'diciembre 2026': cu('diciembre 2026', [6, 6, 4, 2, 1, 1], {pagos: 3, ingresos: 260000, comision: 5500, hechas: 277335, clases: 8}),
+        'noviembre 2026': cu('noviembre 2026', [5, 4, 3, 3, 2, 0], {pagos: 6, ingresos: 450000, comision: 9800, hechas: 231000, clases: 9})}};
+    adSel = '2026-12-30';
+    el.innerHTML = `<div class='pn-vdemo'><p>Vista previa con datos de ejemplo · no se guarda nada. Hace como si hoy fuera 1 de enero. Toca Diciembre o Noviembre arriba.</p></div><div class='pn-adultos'></div>`;
+    pintarAdultos();
+  }
+
   // ---------- Finanzas Storm (solo administradores) ----------
   const AREAS = ['Verano','Anual','Adultos','Escuela','Rentas','Surfshop','Casa'];
   // Isidora (12-12): gastos del Verano ordenados por sección. Primero el atajo con que se anotó ("Comida: …"), si no por palabras.
@@ -2123,6 +2141,21 @@
 
 // ---------- Academia de Adultos (pasar lista, quiénes van, cambiar clase; cuentas solo admin) ----------
   let ADU = null, adSel = '', adForm = false, adTipo = 'hora', adPagoDe = '', adLink = null; // adLink: link de pago abierto {clave, link, total, clases, nombre, telefono}
+  // Cuentas de meses anteriores (Isidora 1-1-2027: "necesito ver eso siempre"). adMes = mes elegido ('' = este mes); ADUM[mes] = sus cuentas.
+  let adMes = '', adMesError = '';
+  const ADUM = {};
+  async function adCargarMes(mes){
+    adMesError = '';
+    if(!ADUM[mes]){ const c = cacheLeer('adultos@' + mes); if(c) ADUM[mes] = c; }
+    pintarAdultos();
+    if(ADU && ADU.demo){ if(!ADUM[mes]) setTimeout(() => { ADUM[mes] = ADU.demoMeses[mes]; if(adMes === mes) pintarAdultos(); }, 1500); return; } // vista previa: simula la espera
+    try{
+      const d = await post(Object.assign({}, auth, {accion:'adultos-panel', mes}), 45000);
+      if(!d.cuentas || d.cuentas.mes !== mes) throw new Error('No se pudo traer ' + mes + '. Vuelve a tocarlo.');
+      ADUM[mes] = d.cuentas; cacheGuardar('adultos@' + mes, d.cuentas);
+    }catch(x){ if(!ADUM[mes]) adMesError = x.message; }
+    if(adMes === mes && !escribiendo(app.querySelector('.pn-adultos'))) pintarAdultos();
+  }
   const adDia = f => { const d = new Date(f + 'T12:00'); return { d: ['dom','lun','mar','mié','jue','vie','sáb'][d.getDay()], n: d.getDate() }; };
   async function loadAdultos(){
     const pane = app.querySelector('.pn-adultos'); if(!pane) return;
@@ -2187,14 +2220,18 @@
     const c = cls.find(x => x.fecha === adSel), AL = d.alumnos || [];
     const estado = a => a.debe ? `<span class='pn-tag' style='background:#F6E3DF;color:#B5543C'>Debe ${clp(a.debe)}</span>` : !a.pagadas ? `<span class='pn-tag' style='background:#F1EFEC;color:#77756f'>Sin pago</span>` : !a.quedan ? `<span class='pn-tag' style='background:#F1EFEC;color:#77756f'>Usó todas</span>` : `<span class='pn-tag' style='background:#E7F4EE;color:#24684d'>Le ${a.quedan === 1 ? 'queda 1' : 'quedan ' + a.quedan}</span>`;
     let top = '';
-    if(d.cuentas){
-      const k = d.cuentas;
-      const debenA = (k.alumnos || []).filter(a => a.debe), M = k.mes.charAt(0).toUpperCase() + k.mes.split(' ')[0].slice(1);
+    // Mes de las cuentas: este mes o uno anterior (los chips salen cuando la planilla manda la lista de meses).
+    const kHoy = d.cuentas, otroMes = kHoy && adMes && adMes !== kHoy.mes, K = otroMes ? ADUM[adMes] : kHoy;
+    if(kHoy && (kHoy.meses || []).length > 1) top += `<div class='pn-gm' style='margin-top:14px'>${kHoy.meses.map(m => `<button class='pn-gbtn${m === (otroMes ? adMes : kHoy.mes) ? ' on' : ''}' data-admes='${esc(m)}'>${esc(mesCorto(m))}${m === kHoy.mes ? '<small>este mes</small>' : ''}</button>`).join('')}</div>`;
+    if(otroMes && !K) top += adMesError ? `<div class='pn-msg' style='margin-top:12px'>${esc(adMesError)}</div>` : `<p class='pn-sub' style='margin:10px 2px'>Cargando las cuentas de ${esc(mesCorto(adMes).toLowerCase())}… puede tardar unos segundos.</p>${SK(1)}`;
+    if(K){
+      const k = K, esteMes = !otroMes, mesMin = k.mes.split(' ')[0];
+      const debenA = (kHoy.alumnos || []).filter(a => a.debe), M = k.mes.charAt(0).toUpperCase() + k.mes.split(' ')[0].slice(1);
       top += `<div class='pn-stats' style='margin-top:14px'><div class='pn-stat pn-stat--main' style='background:#4F7F86'><small>Recaudado en ${esc(M)}</small><b>${clp(k.ingresos)}</b><em>${k.pagos || 0} ${k.pagos === 1 ? 'pago' : 'pagos'}${k.comision ? ' · comisión MP ' + clp(k.comision) : ''}</em></div>
         <div class='pn-stat'><small>Le toca al instructor</small><b>${clp(k.instructor)}</b><em>50% de las clases hechas</em></div>
         <div class='pn-stat${debenA.length ? ' pn-stat--warn' : ''}' ${debenA.length ? `data-adver style='cursor:pointer'` : ''}><small>Faltan por pagar</small><b>${debenA.length}</b><em>${debenA.length ? 'por cobrar ' + clp(debenA.reduce((t, a) => t + a.debe, 0)) : 'alumnos'}</em></div></div>
-        <details style='margin-top:10px'><summary style='cursor:pointer;font-size:1.35rem;opacity:.75'>Ver detalle de las cuentas de ${esc(k.mes.split(' ')[0])}</summary>
-        <div class='pn-card'>${(k.ganado != null ? [['Entró este mes', clp(k.ingresos)], ['Comisión Mercado Pago', '− ' + clp(k.comision)], ['Valor de las clases hechas', clp(k.hechas)]].concat(k.vencido ? [['Clases no usadas (plan vencido)', clp(k.vencido)]] : []).concat([['50% instructor', clp(k.instructor)], ['50% Storm', clp(k.storm)], ['Pagado y aún por usar', clp(k.porUsar)], ['Clases hechas', k.clasesHechas], ['Asistencias', k.asistencias]])
+        <details${esteMes ? '' : ' open'} style='margin-top:10px'><summary style='cursor:pointer;font-size:1.35rem;opacity:.75'>Ver detalle de las cuentas de ${esc(mesMin)}</summary>
+        <div class='pn-card'>${(k.ganado != null ? [[esteMes ? 'Entró este mes' : 'Entró en ' + mesMin, clp(k.ingresos)], ['Comisión Mercado Pago', '− ' + clp(k.comision)], ['Valor de las clases hechas', clp(k.hechas)]].concat(k.vencido ? [['Clases no usadas (plan vencido)', clp(k.vencido)]] : []).concat([['50% instructor', clp(k.instructor)], ['50% Storm', clp(k.storm)], ['Pagado y aún por usar', clp(k.porUsar)], ['Clases hechas', k.clasesHechas], ['Asistencias', k.asistencias]])
           : [['Entró', clp(k.ingresos)], ['Comisión Mercado Pago', '− ' + clp(k.comision)], ['Neto', clp(k.ingresos - k.comision)], ['50% instructor', clp(k.instructor)], ['50% Storm', clp(k.storm)], ['Clases hechas', k.clasesHechas], ['Asistencias', k.asistencias]]).map(r => `<div style='display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--line);font-size:1.45rem'><span>${r[0]}</span><b>${r[1]}</b></div>`).join('')}</div></details>`;
     }
     let h = top + (adAviso ? `<div class='pn-msg' style='margin-top:12px'>${esc(adAviso)}</div>` : '') + `<p class='pn-note' style='text-align:left;margin-top:14px'>Toca a cada persona que vino. Si alguien no está en la lista, agrégalo abajo. Aquí también cambias o cancelas una clase.</p>`;
@@ -2231,9 +2268,10 @@
         <p class='pn-note'>Los que tienen ✓ en círculo lo marcaron ellos mismos y no se pueden quitar aquí. "Debe" aparece cuando alguien fue a más clases de las que pagó.</p>`;
     }
     if(d.cuentas){
-      const k = d.cuentas;
+      const k = d.cuentas, kf = otroMes && K ? K : null, fueDe = {}; // kf: el mes elegido, para "Fue a N en diciembre"
+      if(kf) (kf.alumnos || []).forEach(a => fueDe[a.clave] = a.fue);
       h += `<h2 id='ad-pagos' style='margin:26px 0 0;font-weight:500;font-size:2rem'>Pagos por alumno</h2>
-        <div class='pn-card'>` + (k.alumnos || []).slice().sort((x, y) => (y.debe ? 1 : 0) - (x.debe ? 1 : 0)).map(a => `<div style='padding:10px 0;border-bottom:1px solid var(--line)'><div style='display:flex;justify-content:space-between;align-items:center;gap:8px'><div><b style='font-size:1.5rem'>${esc(a.nombre)}</b><small style='display:block;font-size:1.2rem;opacity:.62'>Fue a ${a.fue} este mes · pagó ${a.pagado ? clp(a.pagado) : 'nada aún'}</small></div><div style='display:flex;gap:6px;align-items:center'>${a.debe ? `<span class='pn-tag' style='background:#F6E3DF;color:#B5543C;white-space:nowrap'>Debe ${clp(a.debe)}</span>` : `<button class='pn-link' data-adpagode='${esc(a.clave)}'>Anotar pago</button>`}</div></div>
+        <div class='pn-card'>` + (k.alumnos || []).slice().sort((x, y) => (y.debe ? 1 : 0) - (x.debe ? 1 : 0)).map(a => `<div style='padding:10px 0;border-bottom:1px solid var(--line)'><div style='display:flex;justify-content:space-between;align-items:center;gap:8px'><div><b style='font-size:1.5rem'>${esc(a.nombre)}</b><small style='display:block;font-size:1.2rem;opacity:.62'>Fue a ${kf ? (fueDe[a.clave] || 0) + ' en ' + esc(kf.mes.split(' ')[0]) : a.fue + ' este mes'} · pagó ${a.pagado ? clp(a.pagado) : 'nada aún'}</small></div><div style='display:flex;gap:6px;align-items:center'>${a.debe ? `<span class='pn-tag' style='background:#F6E3DF;color:#B5543C;white-space:nowrap'>Debe ${clp(a.debe)}</span>` : `<button class='pn-link' data-adpagode='${esc(a.clave)}'>Anotar pago</button>`}</div></div>
           ${a.debe ? `<div style='display:flex;gap:16px;align-items:center;margin-top:6px;white-space:nowrap'><button class='pn-link' data-adlink='${esc(a.clave)}'>Link de pago</button><button class='pn-link' data-adpagode='${esc(a.clave)}'>Anotar pago</button>${a.link ? `<span class='pn-tag' style='margin-left:auto'>Esperando pago</span>` : ''}</div>` : ''}
           ${adLink && adLink.clave === a.clave ? adLinkCaja(adLink) : ''}
           ${adPagoDe === a.clave ? `<div style='margin-top:8px;padding:12px;background:#F6F4F1;border-radius:12px'><select id='ad-pl' class='pn-in'>${a.debeClases ? `<option value='Deuda'>Lo que debe (${a.debeClases} ${a.debeClases === 1 ? 'clase' : 'clases'}, ${clp(a.debe)})</option>` : ''}<option value='4 clases'>4 clases · ${clp(d.planes['4 clases'].monto)}</option><option value='8 clases'>8 clases · ${clp(d.planes['8 clases'].monto)}</option><option value='Suelta'>Clase suelta · ${clp(d.clase)}</option></select>
@@ -2242,6 +2280,7 @@
     }
     pane.innerHTML = h;
     pane.querySelectorAll('[data-adcl]').forEach(b => b.onclick = () => { adSel = b.dataset.adcl; adForm = false; pintarAdultos(); });
+    pane.querySelectorAll('[data-admes]').forEach(b => b.onclick = () => { const m = b.dataset.admes; if(m === ADU.cuentas.mes){ adMes = ''; adMesError = ''; pintarAdultos(); } else { adMes = m; adCargarMes(m); } });
     const ab = pane.querySelector('[data-adabrir]'); if(ab) ab.onclick = () => { adForm = true; adTipo = 'hora'; pintarAdultos(); };
     const ac = pane.querySelector('[data-adcerrar]'); if(ac) ac.onclick = () => { adForm = false; pintarAdultos(); };
     pane.querySelectorAll('[data-adtipo]').forEach(b => b.onclick = () => { adTipo = b.dataset.adtipo; pintarAdultos(); });
@@ -2347,6 +2386,7 @@
       demoHoy: el => demoHoy(el), // vista previa sin código: qué toca hoy en el Verano
       demoEquipo: el => demoEquipo(el), // vista previa sin código: tablas y trajes por semana (Verano)
       demoPlata: el => demoPlata(el), // vista previa sin código: gastos grandes aparte
+      demoAdultos: el => demoAdultos(el), // vista previa sin código: cuentas de Adultos de meses anteriores
       demoSueldos: el => demoSueldos(el), // vista previa sin código: sueldos de Verano // vista previa sin código: avisos con fotos (Verano)
       ir(x){ acad = x; try{ sessionStorage.setItem(KEY + '-acad', x); }catch(_){} if(app && app.querySelector('.pn-sw')) mostrarAcad(); },
       tab(t){ tab = t; const b = app && app.querySelector(`.pn-tab[data-tab='${t}']`); if(b) b.click(); },

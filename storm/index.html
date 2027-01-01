@@ -230,7 +230,7 @@ button.sp-fr{width:100%;border:0;text-align:left;font:inherit;color:inherit;curs
 <section class='storm-section color-scheme-1 gradient'>
   <div class='storm-wrap pn'><div id='st'><div class='pn-skel'></div><div class='pn-skel'></div></div></div>
 </section>
-<script src="/panel/panel.js?v=74"></script>
+<script src="/panel/panel.js?v=75"></script>
 <script src="/renta/hoja.js?v=8"></script>
 <script src="/storm/rentas-notas.js?v=40"></script>
 <script src="/storm/dudas.js?v=4"></script>
@@ -412,6 +412,8 @@ button.sp-fr{width:100%;border:0;text-align:left;font:inherit;color:inherit;curs
     if(DEMO && (/[?&]vista=sueldos/.test(location.search) || (sessionStorage.getItem('storm-demo-vista') === 'sueldos' && !/[?&]vista=/.test(location.search)))){ sessionStorage.setItem('storm-demo', '1'); sessionStorage.setItem('storm-demo-vista', 'sueldos'); root.innerHTML = `<div class='sp-panel' style='max-width:680px;margin:0 auto;padding:18px 14px 40px'><h1 style='font-size:2.2rem;margin:0 0 10px'>Sueldos · Academia de Verano</h1><div class='sp-pn'></div></div>`; window.StormPanel.demoSueldos(root.querySelector('.sp-pn')); return; }
     // Vista previa de gastos grandes aparte de la ganancia del mes (Isidora 17-12): ?demo=1&vista=plata. Datos de ejemplo, no guarda nada.
     if(DEMO && /[?&]vista=plata/.test(location.search)){ sessionStorage.setItem('storm-demo', '1'); root.innerHTML = `<div class='sp-panel' style='max-width:680px;margin:0 auto;padding:18px 14px 40px'><div class='sp-pn'></div></div>`; window.StormPanel.demoPlata(root.querySelector('.sp-pn')); return; }
+    // Vista previa de las cuentas de Adultos de meses anteriores (Isidora 1-1-2027): ?demo=1&vista=adultos. Datos de ejemplo, no guarda nada.
+    if(DEMO && /[?&]vista=adultos/.test(location.search)){ sessionStorage.setItem('storm-demo', '1'); root.innerHTML = `<div class='sp-panel' style='max-width:680px;margin:0 auto;padding:18px 14px 40px'><h1 style='font-size:2.2rem;margin:0 0 10px'>Academia de Adultos</h1><div class='sp-pn'></div></div>`; window.StormPanel.demoAdultos(root.querySelector('.sp-pn')); return; }
     // Vista previa de las ventas de cada día (Isidora 19-12): ?demo=1&vista=ventas. Datos de ejemplo, no guarda nada.
     if(DEMO && /[?&]vista=ventas/.test(location.search)){ sessionStorage.setItem('storm-demo', '1'); root.innerHTML = `<div style='max-width:760px;margin:0 auto;padding:18px 14px 40px'><h1 style='font-size:2.2rem;margin:0 0 12px'>Plata · Cada día</h1><div class='vd-w'></div></div>`; StormVentas.demo(root.querySelector('.vd-w')); return; }
     // Vista previa del bono a favor en rentas y tienda (Isidora 25-12): ?demo=1&vista=bono. Clientes de ejemplo, no guarda nada.
