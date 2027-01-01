@@ -56,6 +56,15 @@
   addEventListener('unhandledrejection', e => ERRS.push('promesa: ' + (e.reason && e.reason.message || e.reason)));
   let OS = null, osEstado = 'no empezó', permiso = typeof Notification !== 'undefined' ? Notification.permission : 'unsupported';
   const pushPosible = () => !!C.appId && 'serviceWorker' in navigator && 'PushManager' in window && (!ios || standalone);
+  window.STORM_APP_OK = true;
+  // 1-1-2027: OneSignal se carga desde aquí, sin bloquear nada (antes, si su archivo se quedaba pegado, esta app no corría).
+  // Si no cargó en 12 s, se intenta una vez más.
+  const SDK = 'https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js';
+  const cargarSDK = extra => { const s = document.createElement('script'); s.src = SDK + (extra || ''); s.async = true; document.head.appendChild(s); };
+  if (C.appId && !document.querySelector('script[src^="' + SDK + '"]')) {
+    cargarSDK();
+    setTimeout(() => { if (!OS && osEstado === 'no empezó') { osEstado = 'reintento'; cargarSDK('?r=' + Date.now()); } }, 12000);
+  }
   if (C.appId) {
     window.OneSignalDeferred = window.OneSignalDeferred || [];
     OneSignalDeferred.push(async OneSignal => {
@@ -279,7 +288,9 @@
 
   // La sección guarda la sesión en localStorage al entrar o salir: revisamos cada pocos segundos.
   setInterval(() => { const e = (auth() || {}).email || ''; if (e !== (decidir.e || '')) { decidir.e = e; sincronizar(); decidir(); } }, 2500);
-  addEventListener('load', () => setTimeout(() => { decidir.e = (auth() || {}).email || ''; decidir(); setTimeout(decidir, 8000); }, ARRIBA ? 200 : 1200));
+  // Al estar lista la página (no espera imágenes ni OneSignal, que pueden tardar o quedarse pegados).
+  const partir = () => setTimeout(() => { decidir.e = (auth() || {}).email || ''; decidir(); setTimeout(decidir, 8000); }, ARRIBA ? 200 : 1200);
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', partir); else partir();
 })();
 
 // ---------- Actualizar: botón ↻ y deslizar hacia abajo (como recargar la página) ----------
