@@ -17,6 +17,7 @@
     share: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7.5 7.5 12 3l4.5 4.5"/><path d="M8 11H6a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-2"/></svg>',
     plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8.5v7M8.5 12h7"/></svg>',
     dots: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>',
+    dotsH: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>',
     check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>',
     bell: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/></svg>'
   };
@@ -74,8 +75,8 @@
     try {
       // iPhone: cada ícono instalado tiene su propia suscripción. Si una administradora entra a Mi clase con su correo,
       // ese ícono no se registra: sus avisos (equipo y familia) le llegan una sola vez, por el ícono Storm (Isidora 6-12).
-      if (email && ios && standalone && C.clave === 'storm-mi-clase' && ADMINS.includes(email)) { if (OS.User && OS.User.externalId) await OS.logout(); }
-      else if (email) { await OS.login(email); OS.User.addTag('tipo', C.clave === 'storm-panel' ? 'equipo' : 'familia'); }
+      // 1-1-2027 Isidora: quiere recibir en el ícono Storm todo lo que recibe un papá, así que ya no se saca (puede llegarle doble con el Panel).
+      if (email) { await OS.login(email); OS.User.addTag('tipo', C.clave === 'storm-panel' ? 'equipo' : 'familia'); }
       else if (OS.User && OS.User.externalId) await OS.logout();
     } catch (x) { console.warn('OneSignal login', x); }
   }
@@ -92,7 +93,74 @@
   }
 
   // ---------- Qué mostrar ----------
+  // ---------- Mi clase: tarjeta grande arriba de todo (Isidora 1-1-2027: que los papás la instalen y activen avisos antes de partir) ----------
+  const ARRIBA = C.clave === 'storm-mi-clase';
+  let top = null;
+  function quitarTop() { if (top) { top.remove(); top = null; } if (typeof ponerFlecha === 'function') ponerFlecha(false); }
+  function tarjeta(clase, html, acciones) {
+    if (top && top.dataset.k === clase && document.body.contains(top)) return;
+    quitarTop(); quitar();
+    const d = document.createElement('section'); d.className = 'st-top ' + clase; d.dataset.k = clase; d.innerHTML = html;
+    Object.keys(acciones).forEach(sel => d.querySelectorAll(sel).forEach(b => b.onclick = acciones[sel]));
+    const ref = document.querySelector('.mc-hero') || document.querySelector('main > *');
+    if (ref) ref.parentNode.insertBefore(d, ref); else document.body.prepend(d);
+    top = d;
+  }
+  // Dónde está "Compartir" en el iPhone: Safari 26 (iOS 26) lo guarda en los ··· de abajo a la derecha; antes, al centro abajo.
+  // Dentro de Instagram, Facebook, Gmail u otras apps no se puede agregar a inicio: primero hay que abrirla en Safari.
+  const enOtraApp = /Instagram|FBAN|FBAV|FB_IAB|GSA\/|Line\/|LinkedInApp|Snapchat|Twitter|WhatsApp/i.test(ua);
+  const safariV = +((ua.match(/Version\/(\d+)/) || [])[1] || 0), chromeIOS = /CriOS/.test(ua);
+  const ios26 = safariV >= 26;
+  const pasos = () => !ios
+    ? step(1, svg.dots, 'Toca los <b>⋮</b> de Chrome', 'Arriba a la derecha')
+      + step(2, svg.plus, 'Elige <b>Agregar a pantalla principal</b>', 'o "Instalar app"')
+      + step(3, svg.check, 'Toca <b>Instalar</b> o <b>Agregar</b>', 'Después abre Storm desde el ícono nuevo')
+    : enOtraApp
+    ? step(1, svg.dotsH, 'Toca los <b>···</b> o el ícono de <b>Safari</b>', 'Arriba o abajo de esta pantalla')
+      + step(2, svg.share, 'Elige <b>Abrir en Safari</b>', 'Aquí dentro no se puede agregar')
+      + step(3, svg.plus, 'En Safari, sigue los pasos', 'Te van a aparecer aquí mismo')
+    : chromeIOS
+    ? step(1, svg.share, 'Toca <b>Compartir</b>', 'Arriba a la derecha, junto a la dirección')
+      + step(2, svg.plus, 'Elige <b>Agregar a inicio</b>', 'Baja un poco en la lista si no aparece')
+      + step(3, svg.check, 'Toca <b>Agregar</b>', 'Después abre Storm desde el ícono nuevo')
+    // Safari del iPhone: sirve para todos los diseños (barra arriba o abajo, iOS 26 o antes)
+    : step(1, svg.share, 'Toca <b>Compartir</b>', 'El cuadrado con la flecha, en la barra de Safari. Si no lo ves, toca primero los ··· o sube un poco la página')
+      + step(2, svg.plus, 'Elige <b>Agregar a inicio</b>', 'Baja en la lista. Si no aparece, toca "Ver más"')
+      + step(3, svg.check, 'Toca <b>Agregar</b>', 'Después abre Storm desde el ícono nuevo');
+  // Flecha que apunta al botón de verdad (solo Safari del iPhone)
+  let flecha = null;
+  function ponerFlecha(si) {
+    if (si && flecha && document.body.contains(flecha)) return;
+    if (flecha) { flecha.remove(); flecha = null; }
+    if (!si || !ios || enOtraApp || chromeIOS) return;
+    flecha = document.createElement('div'); flecha.className = 'st-flecha' + (ios26 ? ' st-flecha--der' : '');
+    flecha.innerHTML = '<span>' + (ios26 ? 'Toca los ···' : 'Toca Compartir') + '</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v15M6 13l6 6 6-6"/></svg>';
+    document.body.appendChild(flecha);
+  }
+  function decidirArriba() {
+    const a = auth();
+    // Después de "Ahora no" queda un botón chico arriba para volver a ver los pasos.
+    if (movil && !standalone && callado('storm-app-top')) {
+      return tarjeta('st-top--mini', `<button class="st-top__mini" data-ver><img src="${ICON}" alt="">Instalar Storm en tu celular</button>`,
+        { '[data-ver]': () => { ls.set('storm-app-top', '0'); decidirArriba(); } });
+    }
+    if (movil && !standalone && !callado('storm-app-top')) {
+      return tarjeta('st-top--app' + (instalar ? '-i' : ''), `<div class="st-top__hd"><img src="${ICON}" alt=""><div><h2>Ten Storm en tu celular</h2><p>Por aquí te avisamos todo lo de la academia. Es muy importante que la tengas instalada.</p></div></div>`
+        + (instalar ? `<button class="st-top__go" data-inst>Instalar Storm</button>` : `<div class="st-top__pasos">${pasos()}</div>`)
+        + `<button class="st-top__no" data-no>Ahora no</button>`,
+        { '[data-inst]': async () => { if (!instalar) return; instalar.prompt(); const r = await instalar.userChoice; instalar = null; if (r.outcome === 'accepted') quitarTop(); else decidirArriba(); },
+          '[data-no]': () => { callar('storm-app-top', 1); decidirArriba(); } });
+    }
+    if (a && OS && pushPosible() && permiso === 'default' && !callado('storm-push-top')) {
+      return tarjeta('st-top--push', `<div class="st-top__hd"><span class="st-bell">${svg.bell}</span><div><h2>Activa los avisos</h2><p>Así te llega al celular todo lo de la academia.</p></div></div>`
+        + `<button class="st-top__go" data-act>Activar avisos</button><button class="st-top__no" data-no>Ahora no</button>`,
+        { '[data-act]': () => { quitarTop(); activar(); }, '[data-no]': () => { callar('storm-push-top', 1); quitarTop(); } });
+    }
+    quitarTop();
+  }
+
   function decidir() {
+    if (ARRIBA) { if (!(banner && banner.dataset.fijo)) decidirArriba(); return; }
     if (banner && banner.dataset.fijo) return;
     const a = auth();
     // 1) iPhone sin instalar: las notificaciones solo funcionan con la app en la pantalla de inicio.
@@ -112,7 +180,7 @@
 
   // La sección guarda la sesión en localStorage al entrar o salir: revisamos cada pocos segundos.
   setInterval(() => { const e = (auth() || {}).email || ''; if (e !== (decidir.e || '')) { decidir.e = e; sincronizar(); decidir(); } }, 2500);
-  addEventListener('load', () => setTimeout(() => { decidir.e = (auth() || {}).email || ''; decidir(); }, 1200));
+  addEventListener('load', () => setTimeout(() => { decidir.e = (auth() || {}).email || ''; decidir(); }, ARRIBA ? 200 : 1200));
 })();
 
 // ---------- Actualizar: botón ↻ y deslizar hacia abajo (como recargar la página) ----------

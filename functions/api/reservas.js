@@ -1854,6 +1854,16 @@ const INVENTARIO_BASE = {
   body: 2, leash: 16, revisado: '2027-01-01', revisadoPor: 'Isidora'
 };
 const EQUIPOS = ['tablas', 'fibras', 'trajes'];
+/** Isidora (1-1-2027): no se renta más de lo que Storm tiene. Revisa contra el inventario menos las otras rentas que no han vuelto
+ *  (la app además descuenta las clases en el agua). sinId: la renta que se está editando. */
+async function hayEquipo(db, c, sinId) {
+  const inv = await inventario(db), tot = { tablas: 0, fibras: 0, trajes: 0, bodys: Number(inv.body) || 0 };
+  EQUIPOS.forEach(k => { tot[k] = inv[k].reduce((t, x) => t + (Number(x[1]) || 0), 0); });
+  const af = await db.prepare("SELECT COALESCE(SUM(tablas),0) tablas, COALESCE(SUM(fibras),0) fibras, COALESCE(SUM(bodys),0) bodys, COALESCE(SUM(trajes),0) trajes FROM rentas WHERE estado = 'activa' AND devuelta_ms = 0 AND id != ?").bind(sinId || '').first();
+  const nom = { tablas: ['tabla soft', 'tablas soft'], fibras: ['tabla de fibra', 'tablas de fibra'], bodys: ['bodyboard', 'bodyboards'], trajes: ['traje', 'trajes'] };
+  for (const k of ['tablas', 'fibras', 'bodys', 'trajes']) { const q = Math.max(0, tot[k] - (Number(af[k]) || 0));
+    if ((c[k] || 0) > q) throw err(q ? 'Solo queda' + (q === 1 ? ' 1 ' + nom[k][0] : 'n ' + q + ' ' + nom[k][1]) + ' adentro.' : 'No quedan ' + nom[k][1] + ' adentro.'); }
+}
 async function inventario(db) {
   const v = await db.prepare("SELECT valor FROM ajustes WHERE clave = 'inventario'").first();
   try { const x = JSON.parse(v.valor); if (x && EQUIPOS.every(k => Array.isArray(x[k]))) return x; } catch (_) {}
@@ -1912,6 +1922,7 @@ async function crearRenta(env, q, d, yo) {
   const nombre = nombrePropio(d.nombre); if (nombre.length < 2) throw err('Escribe el nombre de quien arrienda.');
   const n20 = v => Math.max(0, Math.min(20, Math.floor(Number(v) || 0))), tablas = n20(d.tablas), fibras = n20(d.fibras), bodys = n20(d.bodys), trajes = n20(d.trajes);
   if (!tablas && !fibras && !bodys && !trajes) throw err('Elige tabla soft, tabla de fibra, bodyboard o traje.');
+  await hayEquipo(db, { tablas, fibras, bodys, trajes }, '');
   const tiempo = d.tiempo === 'dia' ? 'dia' : d.tiempo === 'medio' ? 'medio' : ''; if (!tiempo) throw err('Elige medio día o día completo.');
   const dias = tiempo === 'dia' ? Math.max(1, Math.min(14, Math.floor(Number(d.dias) || 1))) : 1;
   const hora = normHora(d.hora) || t.hora;
@@ -1935,6 +1946,8 @@ const rentasCarro = d => (Array.isArray(d.nuevasRentas) ? d.nuevasRentas : []).s
 async function guardarRentasCarro(env, q, d, pago, yo, bono) {
   const L = rentasCarro(d); if (!L.length) return [];
   for (const r of L) { if (nombrePropio(r.nombre).length < 2) throw err('Falta el nombre en la renta nueva.'); if (!(Number(r.tablas) || Number(r.fibras) || Number(r.bodys) || Number(r.trajes)) || !['medio', 'dia'].includes(r.tiempo)) throw err('Revisa la renta nueva: qué se lleva y cuánto tiempo.'); }
+  const n20 = v => Math.max(0, Math.min(20, Math.floor(Number(v) || 0))), suma = k => L.reduce((t, r) => t + n20(r[k]), 0);
+  await hayEquipo(env.DB, { tablas: suma('tablas'), fibras: suma('fibras'), bodys: suma('bodys'), trajes: suma('trajes') }, ''); // todas juntas caben
   const ids = []; for (const r of L) ids.push(await crearRenta(env, q, Object.assign({}, r, { pago, bono: bono ? bono.id : '' }), yo));
   return ids;
 }
@@ -1949,6 +1962,7 @@ async function editarRenta(env, x, d, t, yo) {
   const nombre = nombrePropio(d.nombre); if (nombre.length < 2) throw err('Escribe el nombre de quien arrienda.');
   const n20 = v => Math.max(0, Math.min(20, Math.floor(Number(v) || 0))), tablas = n20(d.tablas), fibras = n20(d.fibras), bodys = n20(d.bodys), trajes = n20(d.trajes);
   if (!tablas && !fibras && !bodys && !trajes) throw err('Elige tabla soft, tabla de fibra, bodyboard o traje.');
+  if (tablas > x.tablas || fibras > (x.fibras || 0) || bodys > (x.bodys || 0) || trajes > x.trajes) await hayEquipo(db, { tablas, fibras, bodys, trajes }, x.id);
   const tiempo = d.tiempo === 'dia' ? 'dia' : d.tiempo === 'medio' ? 'medio' : ''; if (!tiempo) throw err('Elige medio día o día completo.');
   const dias = tiempo === 'dia' ? Math.max(1, Math.min(14, Math.floor(Number(d.dias) || 1))) : 1;
   const total = d.monto != null && d.monto !== '' ? Math.max(0, Math.round(Number(String(d.monto).replace(/\D/g, '')) || 0)) : dias * (tablas * PRECIO_RENTA.tablas[tiempo] + fibras * PRECIO_RENTA.fibras[tiempo] + bodys * PRECIO_RENTA.bodys[tiempo] + trajes * PRECIO_RENTA.trajes[tiempo]);
