@@ -2624,15 +2624,15 @@ async function hechoDias(env, mes) {
   const conAntes = lista.every(x => x.antes);
   const suma = (k, l = lista) => l.reduce((t, x) => t + (k(x) || 0), 0);
   return { mes, hoy, desde: PANEL_DESDE, total: suma(x => x.total), ganancia: suma(x => x.ganancia), instructores: suma(x => x.instructores), sinPago: suma(x => x.sinPago), tipos: sumar('tipos'), aparte: sumar('aparteTipos'),
-    antes: conAntes && lista.length ? { total: suma(x => x.antes.total), ganancia: suma(x => x.antes.ganancia), instructores: suma(x => x.antes.instructores), desde: lista[lista.length - 1].antes.fecha, hasta: lista[0].antes.fecha } : null, dias: lista };
+    antes: conAntes && lista.length ? { total: suma(x => x.antes.total), ganancia: suma(x => x.antes.ganancia), instructores: suma(x => x.antes.instructores), rentas: suma(x => x.antes.rentas), tienda: suma(x => x.antes.tienda), desde: lista[lista.length - 1].antes.fecha, hasta: lista[0].antes.fecha } : null, dias: lista };
 }
 const anioAntes = f => f.slice(5) === '02-29' ? '' : (+f.slice(0, 4) - 1) + f.slice(4);
 const diasEntre = (a, b) => { const o = []; for (let f = a; f <= b; f = sumarDias(f, 1)) o.push(f); return o; };
 /** De cada día pedido: total hecho (clases + rentas + tienda) y ganancia de clases (clases − instructores), del Panel o de la planilla 2026. Sin dato: el día no aparece. */
 async function totalesHechos(env, fechas) {
   const o = {}, meses = new Set();
-  fechas.forEach(f => { if (f >= PANEL_DESDE) meses.add(f.slice(0, 7)); else if (f >= '2026-01-01' && f <= '2026-06-30') { const v = VENTAS_2026[f] || [0, 0, 0, 0]; o[f] = { total: v[0] + v[1] + v[2], instructores: v[3], ganancia: v[0] - v[3] }; } });
-  for (const m of meses) { const h = await hechoBase(env, m); fechas.filter(f => f.slice(0, 7) === m && f <= ahoraChile().fecha).forEach(f => { const x = h[f]; o[f] = { total: x ? x.total : 0, instructores: x ? x.instructores : 0, ganancia: x ? (x.tipos.clases || 0) - x.instructores : 0 }; }); }
+  fechas.forEach(f => { if (f >= PANEL_DESDE) meses.add(f.slice(0, 7)); else if (f >= '2026-01-01' && f <= '2026-06-30') { const v = VENTAS_2026[f] || [0, 0, 0, 0]; o[f] = { total: v[0] + v[1] + v[2], instructores: v[3], ganancia: v[0] - v[3], rentas: v[1], tienda: v[2] }; } });
+  for (const m of meses) { const h = await hechoBase(env, m); fechas.filter(f => f.slice(0, 7) === m && f <= ahoraChile().fecha).forEach(f => { const x = h[f]; o[f] = { total: x ? x.total : 0, instructores: x ? x.instructores : 0, ganancia: x ? (x.tipos.clases || 0) - x.instructores : 0, rentas: x ? x.tipos.rentas || 0 : 0, tienda: x ? x.tipos.tienda || 0 : 0 }; }); }
   return o;
 }
 async function revisadosTabla(db) { await db.prepare("CREATE TABLE IF NOT EXISTS cuadres (fecha TEXT PRIMARY KEY, dt INTEGER NOT NULL DEFAULT 0, de INTEGER NOT NULL DEFAULT 0, nota TEXT NOT NULL DEFAULT '', por TEXT NOT NULL DEFAULT '', ms INTEGER NOT NULL DEFAULT 0)").run(); }
