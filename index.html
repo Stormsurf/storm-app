@@ -1391,9 +1391,9 @@ body:has(.mc-hero--login) .ap-top{display:none}
 <script>window.STORM_APP = { appId: "be18352b-5820-4912-aa46-d851890394a3", safariId: "web.onesignal.auto.1afb9025-a2b0-4a54-8c00-23b218b2b39b", clave: "storm-mi-clase", nombre: "Storm", raiz: "/" };</script>
 <script>
 // 1-1-2027: la página sabe su versión. Si al abrir (o volver a la app) hay una más nueva, se recarga UNA vez (sin bucle).
-// Y si app.js no alcanza a correr, a Isidora le sale igual un "Estado de avisos" mínimo.
+// Al subir versión: V tiene que ser igual al ?v= de app.js de abajo.
 (() => {
-  const V = '16'; window.STORM_PAGINA = V;
+  const V = '17'; window.STORM_PAGINA = V;
   const revisar = async () => {
     try {
       const t = await (await fetch(location.pathname, { cache: 'no-store' })).text();
@@ -1403,19 +1403,9 @@ body:has(.mc-hero--login) .ap-top{display:none}
   };
   revisar();
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') revisar(); });
-  setTimeout(() => {
-    try {
-      const a = JSON.parse(localStorage.getItem('storm-mi-clase') || 'null');
-      if (!a || String(a.email).toLowerCase() !== 'isidoravergara@gmail.com' || window.STORM_APP_OK) return;
-      const d = document.createElement('section');
-      d.style.cssText = 'margin:10px auto;max-width:560px;background:#fff;border:2px solid #E0584B;border-radius:14px;padding:10px 12px;font:12px/1.4 -apple-system,system-ui,sans-serif;color:#2C2C2B';
-      d.textContent = 'Estado de avisos (mínimo): página v' + V + ' · app.js NO corrió · OneSignal ' + (window.OneSignal ? 'cargó' : 'no cargó') + ' · instalada ' + (navigator.standalone === true || matchMedia('(display-mode: standalone)').matches ? 'sí' : 'no');
-      const ref = document.querySelector('.mc-hero'); if (ref) ref.parentNode.insertBefore(d, ref); else document.body.prepend(d);
-    } catch (_) {}
-  }, 6000);
 })();
 </script>
 <!-- OneSignal lo carga app.js después (antes iba aquí con defer y, si se quedaba pegado, app.js nunca corría) -->
-<script src="/app.js?v=16" defer></script>
+<script src="/app.js?v=17" defer></script>
 </body>
 </html>

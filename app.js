@@ -235,7 +235,8 @@
       let sesion = '';
       if (!email) { try { const r = ls.get(C.clave); sesion = r ? 'guardada sin correo (' + r.length + ' letras)' : 'nada guardado'; } catch (_) {} }
       const q = new URLSearchParams(location.search);
-      const ver = email === ADMINS[0] || (q.get('demo') === '1' && q.get('diag') === '1' && /\.pages\.dev$/.test(location.hostname));
+      // 1-1-2027: a Isidora ya le llegan los avisos; el recuadro queda solo en vistas previas (?demo=1&diag=1).
+      const ver = (q.get('demo') === '1' && q.get('diag') === '1' && /\.pages\.dev$/.test(location.hostname));
       if (!ver || !ARRIBA) { if (diagBox) { diagBox.remove(); diagBox = null; } return; }
       const js = ([...document.scripts].map(s => s.src).find(s => /app\.js/.test(s)) || '').split('?')[1] || '?';
       const ps = OS && OS.User && OS.User.PushSubscription;
