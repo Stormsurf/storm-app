@@ -2024,7 +2024,7 @@
     const alumnos = ninos.map(([nombre, nivel, semanas]) => ({nombre, nivel, semanas, tablaSem:[], trajeSem:[], tabla:false, traje:false, edad:'11', salud:''}));
     const aCargo = {Kids:'Celeste Alvarez', Iniciante:'Emerson Donoso y Esteban Lobos', Progress:'Artemio Espinoza y Jean Marie Perramant', Intermedio:'Iñaki Maturana y Juan Manuel', Avanzado:'Francisco Jara', Federados:'Diego Téllez'};
     const sem = (lu, ma, ju) => ({horario:'9:00 a 12:30', dias:[{dia:'Lunes', que:'Surf + ' + lu}, {dia:'Martes', que:'Surf + ' + ma}, {dia:'Miércoles', que:'Sin clases'}, {dia:'Jueves', que:'Surf + ' + ju}, {dia:'Viernes', que:'Surf + charla'}]});
-    const semanaTipo = {Kids: sem('arte', 'juegos de playa', 'yoga'), Iniciante: sem('yoga', 'skate', 'juegos de playa'), Progress: sem('yoga', 'skate', 'juegos de playa'),
+    const semanaTipo = {Kids: sem('arte', 'juegos de playa', 'yoga'), Iniciante: sem('yoga', 'skate', 'juegos de playa'), Progress: sem('skate', 'juegos de playa', 'yoga'),
       Intermedio: sem('juegos de playa', 'yoga', 'skate'), Avanzado: sem('juegos de playa', 'yoga', 'skate'),
       Federados: {horario:'9:00 a 14:00', dias:[{dia:'Lunes', que:'Surf + entrenamiento'}, {dia:'Miércoles', que:'Surf + yoga'}, {dia:'Viernes', que:'Surf + video análisis'}]}};
     const quienes = [['Celeste','Kids'],['Emerson','Iniciante'],['Diego','Federados'],['Recepción','']];
