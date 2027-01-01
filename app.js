@@ -88,9 +88,10 @@
   }
   async function activar() {
     quitar();
-    if (!OS) return;
-    try { await OS.Notifications.requestPermission(); } catch (_) {}
+    // Se pide dentro del mismo toque (el iPhone lo exige). Sin OneSignal cargado, se pide directo; al cargar, OneSignal suscribe solo (autoResubscribe).
+    try { if (OS) await OS.Notifications.requestPermission(); else await Notification.requestPermission(); } catch (_) {}
     permiso = Notification.permission;
+    if (permiso === 'granted') { ultimo = null; sincronizar(); }
     if (permiso === 'granted') {
       ls.set('storm-push-ok', '1');
       mostrar(`<span class="st-bell">${svg.check}</span><p><b>¡Listo!</b>Te avisaremos aquí cuando Storm mande un mensaje.</p><button class="st-go">OK</button><button class="st-x" aria-label="Cerrar">×</button>`, quitar);
@@ -165,7 +166,8 @@
     const ps = OS && OS.User && OS.User.PushSubscription;
     const apagada = permiso === 'granted' && ps && !ps.optedIn;
     const dA = demoAvisos();
-    const puede = dA || (a && OS && pushPosible() && !avisosCerrados);
+    // No espera a que cargue OneSignal: si tarda o falla, la tarjeta igual sale y el botón pide el permiso directo al celular.
+    const puede = dA || (a && pushPosible() && !avisosCerrados);
     const titulo = ls.get('storm-push-visto') ? 'Recuerda activar los avisos' : 'Activa los avisos';
     const cerrar = () => { avisosCerrados = true; ls.set('storm-push-visto', '1'); quitarTop(); };
     if (puede && (dA === 'no' || (!dA && (permiso === 'default' || apagada)))) {
