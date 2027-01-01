@@ -80,7 +80,8 @@
   .rn-st>div{border:1.5px solid var(--line);border-radius:16px;padding:10px;display:flex;align-items:center;gap:8px}
   .rn-st>div.on{border-color:#0f6e74;background:#E3F1F1}
   .rn-st i{color:#0f6e74;display:flex}.rn-st i svg{width:26px;height:26px}
-  .rn-st span{flex:1;font-weight:600;font-size:1.45rem}
+  .rn-st span{flex:1;font-weight:600;font-size:1.45rem}.rn-st span small{display:block;font-weight:400;font-size:1.15rem;color:#6d6c68;margin-top:1px}
+  .rn-st>div.agot{opacity:.55}.rn-st button:disabled{opacity:.35;cursor:default}
   .rn-st button{width:44px;height:44px;border-radius:50%;border:1.5px solid var(--line);background:#fff;font:inherit;font-size:2rem;line-height:1;color:#0f6e74;cursor:pointer;display:grid;place-items:center;padding:0}
   .rn-st b{min-width:20px;text-align:center;font-size:1.8rem}
   .rn-dias{margin-top:8px}.rn-vu{margin:8px 4px 0;font-size:1.3rem;color:#0f6e74;font-weight:600}.rn-dias span{padding-left:6px}
@@ -438,9 +439,16 @@
   const rHay = n => n.tablas + n.fibras + (n.bodys || 0) + n.trajes > 0;
   const rMonto = n => n.montoAMano ? Number(n.monto) || 0 : (n.tiempo && rHay(n) ? diasDe(n) * ['tablas', 'fibras', 'bodys', 'trajes'].reduce((t, k) => t + (n[k] || 0) * ((rPR()[k] || {})[n.tiempo] || 0), 0) : 0);
   const rQue = n => [n.tablas ? n.tablas + ' soft' : '', n.fibras ? n.fibras + ' fibra' : '', n.bodys ? n.bodys + ' body' : '', n.trajes ? n.trajes + (n.trajes === 1 ? ' traje' : ' trajes') : ''].filter(Boolean).join(' · ') + (diasDe(n) > 1 ? ' · ' + n.dias + ' días' : '');
+  // Isidora (1-1-2027): no se puede rentar más de lo que hay adentro (inventario − lo que está afuera − lo ya puesto en este cobro).
+  // Al editar una renta, lo que ya se lleva cuenta como disponible para ella.
+  const EQK = { tablas: 'tablas', fibras: 'fibras', bodys: 'body', trajes: 'trajes' };
+  let pendCarro = [];
+  const quedan = (k, n) => { const s = stock(); let q = s[EQK[k]].adentro;
+    if (n.id && R) { const x = R.rentas.find(y => y.id === n.id); if (x && !x.devuelta) q += x[k] || 0; }
+    pendCarro.forEach(p => { if (p !== n) q -= p[k] || 0; }); return Math.max(0, q); };
   const rVacia = () => ({ tablas: 0, fibras: 0, bodys: 0, trajes: 0, tiempo: '', dias: 1, pago: '', nombre: '', telefono: '', nota: '', monto: '', montoAMano: false, editar: false });
   const rArriba = n => `<p class='rn-q' style='margin-top:4px'>¿Qué se lleva?</p>
-        <div class='rn-st'>${[['tablas', 'Tabla soft', ICO.tabla], ['fibras', 'Tabla de fibra', ICO.tabla], ['bodys', 'Bodyboard', ICO.body], ['trajes', 'Traje', ICO.traje]].map(([k, t, ic]) => `<div class='${n[k] ? 'on' : ''}'><i>${ic}</i><span>${t}</span><button data-m='${k}' aria-label='Menos'>−</button><b>${n[k]}</b><button data-p='${k}' aria-label='Más'>+</button></div>`).join('')}</div>
+        <div class='rn-st'>${[['tablas', 'Tabla soft', ICO.tabla], ['fibras', 'Tabla de fibra', ICO.tabla], ['bodys', 'Bodyboard', ICO.body], ['trajes', 'Traje', ICO.traje]].map(([k, t, ic]) => (q => `<div class='${n[k] ? 'on' : ''}${!q ? ' agot' : ''}'><i>${ic}</i><span>${t}<small>${!q ? 'No hay adentro' : n[k] >= q ? 'No quedan más adentro' : q + ' adentro'}</small></span><button data-m='${k}' aria-label='Menos'>−</button><b>${n[k]}</b><button data-p='${k}' aria-label='Más' ${n[k] >= q ? 'disabled' : ''}>+</button></div>`)(quedan(k, n))).join('')}</div>
         <p class='rn-q'>¿Cuánto tiempo?</p>
         <div class='rn-ch dos'>${[['medio', 'Medio día'], ['dia', 'Día completo']].map(([k, t]) => `<button class='${n.tiempo === k ? 'on' : ''}' data-t='${k}'>${t}</button>`).join('')}</div>
         ${n.tiempo === 'dia' ? `<div class='rn-st rn-dias'><div class='on'><span>¿Cuántos días?</span><button data-dm aria-label='Menos'>−</button><b>${n.dias}</b><button data-dp aria-label='Más'>+</button></div></div><p class='rn-vu'>${n.id ? 'Salió ' + (n.fecha === hoy() ? 'hoy' : fechaC(n.fecha)) + ' ' + esc(n.hora) : 'Sale hoy ' + ahoraH()} · vuelve ${vuelveT(n.id ? vuelve(n.fecha, n.hora, n) : vuelve(hoy(), ahoraH(), n))}</p>` : ''}`;
@@ -469,7 +477,7 @@
   /** Toques del formulario de renta (cantidades, tiempo, días, cambiar monto). true si lo atendió. */
   function rToque(w, n, b, repintar) {
     if (b.dataset.dm !== undefined || b.dataset.dp !== undefined) { rLeer(w, n); n.dias = Math.max(1, Math.min(14, (n.dias || 1) + (b.dataset.dm !== undefined ? -1 : 1))); if (!n.editar) n.montoAMano = false; repintar(); return true; }
-    if (b.dataset.m || b.dataset.p) { rLeer(w, n); const k = b.dataset.m || b.dataset.p; n[k] = Math.max(0, Math.min(20, n[k] + (b.dataset.m ? -1 : 1))); if (!n.editar) n.montoAMano = false; repintar(); return true; }
+    if (b.dataset.m || b.dataset.p) { rLeer(w, n); const k = b.dataset.m || b.dataset.p; if (b.dataset.p && n[k] >= quedan(k, n)) return true; n[k] = Math.max(0, Math.min(20, n[k] + (b.dataset.m ? -1 : 1))); if (!n.editar) n.montoAMano = false; repintar(); return true; }
     if (b.dataset.t) { rLeer(w, n); n.tiempo = b.dataset.t; if (!n.editar) n.montoAMano = false; repintar(); return true; }
     if (b.dataset.reditar !== undefined) { rLeer(w, n); n.monto = String(rMonto(n) || ''); n.montoAMano = true; n.editar = true; repintar(); const mm = w.querySelector('#rn-monto'); if (mm) { mm.focus(); mm.select(); } return true; }
     return false;
@@ -479,6 +487,7 @@
   // Isidora (30-11): Editar renta usa este mismo formulario, con los datos de la renta. Si ya pagó y el total sube, se elige cómo paga la diferencia.
   function abrirNueva(id) {
     const x = typeof id === 'string' && R && R.rentas.find(y => y.id === id); if (typeof id === 'string' && !x) return;
+    pendCarro = [];
     const ya = x ? x.monto + (x.aparte || 0) : 0, debia = !x || debe(x);
     nueva = x ? Object.assign(rVacia(), { id: x.id, fecha: x.fecha, hora: x.hora, tablas: x.tablas, fibras: x.fibras || 0, bodys: x.bodys || 0, trajes: x.trajes, tiempo: x.tiempo, dias: diasDe(x), nombre: x.nombre, telefono: x.telefono || '', nota: x.nota || '', pago: debia ? x.pago : '' }) : rVacia();
     if (x && ya !== rMonto(nueva)) { nueva.monto = String(ya); nueva.montoAMano = true; }
@@ -636,6 +645,7 @@
   function abrirTienda(opt) {
     opt = opt || {};
     const v = { cant: {}, sel: new Set(opt.sel || []), ops: null, nr: [], rn: null, paso: 'carro', otro: false, dano: false, q: '', od: '', om: '' };
+    pendCarro = v.nr; // lo que ya está en este cobro no queda adentro
     const w = document.createElement('div'); w.className = 'rn-f'; document.body.appendChild(w);
     const num = t => Number(String(t || '').replace(/\D/g, '')) || 0;
     const sinT = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
