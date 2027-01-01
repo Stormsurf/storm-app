@@ -19,7 +19,7 @@
 <link rel="stylesheet" href="/panel/panel.css?v=29">
 <script>window.STORM_SHELL = true;</script>
 <script src="/agenda/gift/gift.js?v=3"></script>
-<script src="/agenda/escuela.js?v=58"></script>
+<script src="/agenda/escuela.js?v=62"></script>
 <style>
 .pn-go{background:#0f6e74}.pn-in:focus{border-color:#0f6e74}
 .ap-top{display:none}
@@ -230,9 +230,9 @@ button.sp-fr{width:100%;border:0;text-align:left;font:inherit;color:inherit;curs
 <section class='storm-section color-scheme-1 gradient'>
   <div class='storm-wrap pn'><div id='st'><div class='pn-skel'></div><div class='pn-skel'></div></div></div>
 </section>
-<script src="/panel/panel.js?v=73"></script>
-<script src="/renta/hoja.js?v=7"></script>
-<script src="/storm/rentas-notas.js?v=36"></script>
+<script src="/panel/panel.js?v=74"></script>
+<script src="/renta/hoja.js?v=8"></script>
+<script src="/storm/rentas-notas.js?v=38"></script>
 <script src="/storm/dudas.js?v=4"></script>
 <script src="/storm/checklist.js?v=5"></script>
 <script src="/storm/ventas.js?v=3"></script>
@@ -267,6 +267,7 @@ button.sp-fr{width:100%;border:0;text-align:left;font:inherit;color:inherit;curs
     flecha: sv("<path d='m9 6 6 6-6 6'/>"),
     ok: sv("<path d='m5 12.5 4.5 4.5L19 7.5'/>"),
     lupa: sv("<circle cx='11' cy='11' r='6.5'/><path d='m20 20-4-4'/>"),
+    tabla: sv("<path d='M12 2.5c3.5 3 4.5 9 3 14.5-.6 2.2-1.6 3.8-3 4.5-1.4-.7-2.4-2.3-3-4.5-1.5-5.5-.5-11.5 3-14.5Z'/><path d='M12 7v10'/>"),
     renta: sv("<path d='M9 3h6l1 3 3 2-1 5-2-1v9H8v-9l-2 1-1-5 3-2 1-3Z'/>"),
     duda: sv("<path d='M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-4.5 4v-4h0A1.5 1.5 0 0 1 4 14.5z'/><path d='M10 8.2a2 2 0 1 1 2.6 1.9c-.4.1-.6.5-.6.9v.4M12 13.2v.01'/>"),
     nota: sv("<path d='M5 4h14v12l-4 4H5z'/><path d='M15 20v-4h4M8.5 9h7M8.5 12.5h5'/>"),
@@ -404,6 +405,10 @@ button.sp-fr{width:100%;border:0;text-align:left;font:inherit;color:inherit;curs
     if(DEMO && /[?&]vista=ventas/.test(location.search)){ sessionStorage.setItem('storm-demo', '1'); root.innerHTML = `<div style='max-width:760px;margin:0 auto;padding:18px 14px 40px'><h1 style='font-size:2.2rem;margin:0 0 12px'>Plata · Cada día</h1><div class='vd-w'></div></div>`; StormVentas.demo(root.querySelector('.vd-w')); return; }
     // Vista previa del bono a favor en rentas y tienda (Isidora 25-12): ?demo=1&vista=bono. Clientes de ejemplo, no guarda nada.
     if(DEMO && /[?&]vista=verano-cupos/.test(location.search)){ sessionStorage.setItem('storm-demo', '1'); window.STORM_DEMO_LLENAS = ['verano|s1', 'federados|s1']; root.innerHTML = `<div style='max-width:620px;margin:0 auto;padding:18px 14px 40px'><h1 style='font-size:2.2rem;margin:0 0 6px'>Tienda · vista previa</h1><p style='font-size:1.35rem;color:#6d6c68;margin:0 0 14px'>Ejemplo con la Semana 1 llena. Toca Inscribir en Verano.</p><div data-a='rentas'></div></div>`; StormRN.demoBono(root.querySelector('[data-a="rentas"]')); return; }
+    if(DEMO && /[?&]vista=tablas/.test(location.search)){ sessionStorage.setItem('storm-demo', '1');
+      // Vista previa (1-1): son las 10:15, hay una clase de 3 personas en el agua (10:00), otra de 5 a las 11:00 y dos rentas afuera.
+      window.StormUsos = () => ({ ahora: [{ t: '10:00 · clase de Familia Ejemplo', sub: '3 personas · vuelve 11:30', tablas: 3, trajes: 3 }], luego: [{ t: '11:00 · clase de Grupo Ejemplo', sub: '5 tablas · sale a las 11:00', tablas: 5, trajes: 5 }] });
+      root.innerHTML = `<div style='max-width:620px;margin:0 auto;padding:18px 14px 40px'><h1 style='font-size:2.2rem;margin:0 0 6px'>Tienda · vista previa</h1><p style='font-size:1.35rem;color:#6d6c68;margin:0 0 14px'>Ejemplo: dos rentas afuera y una clase de 3 personas en el agua. Toca la línea de Tablas.</p><div data-a='rentas'></div></div>`; StormRN.demoBono(root.querySelector('[data-a="rentas"]'), 'tablas'); return; }
     if(DEMO && /[?&]vista=bono/.test(location.search)){ sessionStorage.setItem('storm-demo', '1'); root.innerHTML = `<div style='max-width:620px;margin:0 auto;padding:18px 14px 40px'><h1 style='font-size:2.2rem;margin:0 0 6px'>Tienda · vista previa</h1><p style='font-size:1.35rem;color:#6d6c68;margin:0 0 14px'>Antonio Ejemplo tiene $15.000 a favor y Camila Ejemplo $25.000. Prueba Nueva renta o Cobrar con ellos.</p><div data-a='rentas'></div></div>`; StormRN.demoBono(root.querySelector('[data-a="rentas"]')); return; }
     // Vista previa de responder una nota (Isidora 17-12): ?demo=1&vista=notas. Datos de ejemplo, no guarda nada.
     if(DEMO && /[?&]vista=notas/.test(location.search)){ sessionStorage.setItem('storm-demo', '1'); root.innerHTML = `<div style='max-width:620px;margin:0 auto;padding:18px 14px 40px'><h1 style='font-size:2.2rem;margin:0 0 10px'>Notas · vista previa</h1><div data-a='notas'></div></div>`; StormRN.demoNotas(root.querySelector('[data-a="notas"]')); return; }
@@ -614,10 +619,47 @@ button.sp-fr{width:100%;border:0;text-align:left;font:inherit;color:inherit;curs
   const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'], MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
   const hoyLargo = () => { const d = new Date(); return DIAS[d.getDay()].replace(/^./, c => c.toUpperCase()) + ' ' + d.getDate() + ' de ' + MESES[d.getMonth()]; };
 
-  let aduPedido = false;
+  // ---------- Tablas en uso (Isidora 1-1-2027) ----------
+  // Para el stock de la recepción: una tabla y un traje por persona en cada clase particular mientras está en el agua (hora + duración),
+  // y los niños del Verano que arriendan tabla o traje esa semana, mientras dura la clase de su nivel. "luego": lo que sale en las próximas 2 horas.
+  const INI_V = {s1:'2027-01-04', s2:'2027-01-11', s3:'2027-01-18', s4:'2027-01-25', s5:'2027-02-01', s6:'2027-02-08', s7:'2027-02-15', s8:'2027-02-22'};
+  const DIA_V = ['domingo', 'lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado'];
+  const sinT = x => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+  const aMinH = h => { const m = String(h || '').match(/(\d{1,2})[:.](\d{2})/); return m ? +m[1] * 60 + +m[2] : null; };
+  const rangoH = t => { const l = String(t || '').match(/\d{1,2}[:.]\d{2}/g) || []; return l.length >= 2 ? [aMinH(l[0]), aMinH(l[1])] : null; };
+  const chileAhora = () => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santiago', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(Date.now() + (window.STORM_DEMO_DESFASE || 0))).map(x => [x.type, x.value]));
+    return { f: p.year + '-' + p.month + '-' + p.day, m: +p.hour * 60 + +p.minute }; };
+  window.StormUsos = () => {
+    const E = StormEscuela.datos(), V = veranoVisible() && StormPanel.verano(), c = chileAhora(), ahora = [], luego = [];
+    const hh = m => Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0');
+    if(E && E.hoy === c.f) E.reservas.filter(r => r.fecha === c.f && r.estado !== 'cancelada').forEach(r => {
+      const ini = aMinH(r.hora), fin = ini + (Number(r.duracion) || Number(E.duracion) || 90), n = Number(r.personas) || 0; if(ini == null || !n) return;
+      const x = { t: r.hora + ' · clase de ' + r.nombre, sub: nTxtH(n, 'persona', 'personas') + ' · vuelve ' + hh(fin), tablas: n, trajes: n };
+      if(c.m >= ini && c.m < fin) ahora.push(x); else if(ini > c.m && ini - c.m <= 120) luego.push(Object.assign(x, { sub: nTxtH(n, 'tabla', 'tablas') + ' · sale a las ' + r.hora }));
+    });
+    if(V && V.alumnos && V.semanaTipo){
+      const d = new Date(c.f + 'T12:00:00Z'), sem = Object.keys(INI_V).find(k => { const x = (d - new Date(INI_V[k] + 'T12:00:00Z')) / 864e5; return x >= 0 && x < 5; });
+      if(sem){
+        const dia = DIA_V[d.getUTCDay()], conTabla = a => a.tablaSem ? a.tablaSem.includes(sem) : !!a.tabla && (a.semanas || []).includes(sem), conTraje = a => a.trajeSem ? a.trajeSem.includes(sem) : !!a.traje && (a.semanas || []).includes(sem);
+        const grupos = {};
+        Object.keys(V.semanaTipo).forEach(n => { const st = V.semanaTipo[n] || {}, x = (st.dias || []).find(z => sinT(z.dia) === dia), r = rangoH(st.horario);
+          if(!x || !x.que || /^sin\b/.test(sinT(x.que)) || !r) return;
+          const al = V.alumnos.filter(a => a.nivel === n), t = al.filter(conTabla).length, j = al.filter(conTraje).length; if(!t && !j) return;
+          const k = r.join('-'); (grupos[k] = grupos[k] || { r, tablas: 0, trajes: 0 }); grupos[k].tablas += t; grupos[k].trajes += j; });
+        Object.values(grupos).forEach(g => { const x = { t: 'Academia de Verano · ' + hh(g.r[0]) + ' a ' + hh(g.r[1]), sub: [g.tablas ? nTxtH(g.tablas, 'niño con tabla', 'niños con tabla') : '', g.trajes ? nTxtH(g.trajes, 'con traje', 'con traje') : ''].filter(Boolean).join(' · '), tablas: g.tablas, trajes: g.trajes };
+          if(c.m >= g.r[0] && c.m < g.r[1]) ahora.push(x); else if(g.r[0] > c.m && g.r[0] - c.m <= 120) luego.push(Object.assign(x, { sub: nTxtH(g.tablas, 'tabla', 'tablas') + ' · sale a las ' + hh(g.r[0]) })); });
+      }
+    }
+    return { ahora, luego };
+  };
+  const nTxtH = (n, a, b) => n + ' ' + (n === 1 ? a : b);
+
+  let aduPedido = false, verPedido = false;
   function pintarHoy(){
     const el = root.querySelector('[data-a="hoy"]'); if(!el) return;
     const verAdu = adultosVisible();
+    // tablas en uso (1-1): los niños del Verano con tabla cuentan mientras están en el agua
+    if(!verPedido && veranoVisible() && !StormPanel.verano() && StormPanel.cargarVerano && (esAdmin() || esRecep())){ verPedido = true; StormPanel.cargarVerano().then(() => { if(area === 'hoy') pintarHoy(); }).catch(() => {}); }
     if(verAdu && !aduPedido && StormPanel.cargarAdultos){ aduPedido = true; StormPanel.cargarAdultos().then(() => { if(area === 'hoy') pintarHoy(); }); }
     const ADU = StormPanel.adultos ? StormPanel.adultos() : null;
     const aduDe = f => verAdu && ADU && ADU.clases ? ADU.clases.filter(c => c.fecha === f) : [];
@@ -646,6 +688,7 @@ button.sp-fr{width:100%;border:0;text-align:left;font:inherit;color:inherit;curs
       ${adm ? tile(espera.length + atras.length ? 'warn' : 'ok', I.pago, espera.length + atras.length, 'particulares sin pagar', atras.length ? atras.length + (atras.length === 1 ? ' ya pasó' : ' ya pasaron') : '', atras.length ? 'sin-pagar' : 'part-pago') : ''}
       ${adm && avisos && anualVisible() ? tile('warn', I.grupo, avisos, 'avisos de la Anual', 'alumnos sin grupo o pagos', 'anual:avisos') : ''}
       ${equipo && StormRN.listo() ? tile(StormRN.tarde() ? 'warn' : '', I.renta, StormRN.afuera(), StormRN.afuera() === 1 ? 'renta afuera' : 'rentas afuera', StormRN.tarde() ? StormRN.tarde() + ' no ha vuelto de otro día' : 'tablas y trajes', 'rentas') : ''}
+      ${equipo && StormRN.listo() ? (s => tile(s.revisar ? 'warn' : '', I.tabla, s.tablas.adentro + s.fibras.adentro, 'tablas adentro', (s.tablas.afuera + s.fibras.afuera ? (s.tablas.afuera + s.fibras.afuera) + ' afuera' : 'ninguna afuera') + (s.revisar ? ' · contar inventario' : ''), 'stock'))(StormRN.stock()) : ''}
       ${(() => { const d0 = new Date(), fm = new Date(d0.getFullYear(), d0.getMonth() + 1, 0).getDate() - d0.getDate() < 3; return adm && (fm || [5, 6, 0].includes(d0.getDay())) ? tile('', I.pago, '$', fm ? 'revisar sueldos del mes' : 'revisar sueldos de la semana', 'instructores', fm ? 'sueldos' : 'particulares:pagos') : ''; })()}
     </div>`;
     // avisos del equipo: una franja delgada, solo si hay
@@ -685,6 +728,7 @@ button.sp-fr{width:100%;border:0;text-align:left;font:inherit;color:inherit;curs
     el.querySelectorAll('[data-acl]').forEach(b => b.onclick = () => { if(rec) return; ir('anual'); setTimeout(() => StormPanel.verClase(b.dataset.acl), 60); });
     el.querySelectorAll('[data-go]').forEach(b => b.onclick = () => {
       const [a, s] = b.dataset.go.split(':');
+      if(a === 'stock') return StormRN.abrirStock();
       if(a === 'hoy-lista') return document.getElementById('hoy-lista').scrollIntoView({ behavior: 'smooth' });
       if(a === 'sin-pagar') return document.getElementById('sin-pagar').scrollIntoView({ behavior: 'smooth' });
       if(a === 'part-pago'){ ir('particulares'); return StormEscuela.lista('Sin pagar', espera.map(r => r.ref)); }

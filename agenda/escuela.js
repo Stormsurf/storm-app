@@ -172,6 +172,7 @@
   .es-s small{display:block;font-size:1rem;font-weight:500;opacity:.8;max-width:90px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .es-s.no{border-color:var(--line);background:#fff;color:#a5a39f;text-decoration:line-through}
   .es-s.res{border-color:#0f6e74;background:#0f6e74;color:#fff;cursor:default;text-decoration:none}
+  .es-s.apag{border-color:var(--line);background:#fff;color:#6b6a67}
   .es-s.pas{opacity:.45;cursor:default}
   .es-ley{display:flex;flex-wrap:wrap;gap:10px;font-size:1.15rem;opacity:.75;margin-top:8px}
   .es-ley i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px}
@@ -364,7 +365,20 @@
   }
 
   // ---------- disponibilidad (igual que en el servidor) ----------
+  // "Estoy disponible" (Isidora 31-12): horas que el instructor se activó él mismo ese día
+  const activ = (inst, fecha) => ((E.activados || {})[fecha] || {})[inst] || [];
+  const rangoH = l => l.length ? l[0] + (l.length > 1 ? ' a ' + l[l.length - 1] : '') : '';
+  // ¿Esa hora ya le toca por su horario? (sin lo activado, sin al llamado y sin la emergencia de Diego)
+  function deTurno(inst, fecha, hora) {
+    if (emergenciaV(inst, fecha)) return false;
+    const ex = E.excepciones, h = ex.find(e => e.instructor === inst && e.fecha === fecha && e.hora === hora); if (h) return h.libre;
+    const d = ex.find(e => e.instructor === inst && e.fecha === fecha && e.hora === ''); if (d) return d.libre;
+    if (veranoSolo(inst, fecha, hora)) return true;
+    const sv = semanaVerano(inst, fecha); if (sv) return sv.includes(hora);
+    const s = E.semana.find(s => s.instructor === inst && s.dia === dsem(fecha)); return !!(s && s.horas.includes(hora));
+  }
   function dispo(inst, fecha, hora) {
+    if (activ(inst, fecha).includes(hora)) return true;
     const ex = E.excepciones;
     const h = ex.find(e => e.instructor === inst && e.fecha === fecha && e.hora === hora); if (h) return h.libre;
     const d = ex.find(e => e.instructor === inst && e.fecha === fecha && e.hora === ''); if (d) return d.libre;
@@ -1056,6 +1070,27 @@
     cola = cola.then(() => post(Object.assign({ ligero: 1 }, body))).catch(x => { msg = 'No se guardó: ' + x.message; accion({ accion: 'escuela' }); });
   }
 
+  // "Estoy disponible" (Isidora 31-12): el instructor elige un día y las horas en que puede venir aunque no le toque.
+  // La web le da clases esas horas como a los de turno. Lo que tiene clase no se puede quitar; la academia y sus otros compromisos igual mandan.
+  let actDia = '', actSel = null;
+  function estoyDisponible(inst) {
+    if (!actDia || actDia < E.hoy) actDia = E.hoy;
+    const ya = activ(inst, actDia), sel = actSel || ya.slice(), gris = `class='es-s pas' style='background:#F3F1EC;border-color:#e3e0da;color:#6b6a67'`;
+    let h = `<div class='pn-card'><h3>Estoy disponible</h3><p class='pn-sub'>Elige el día, toca las horas en que puedes venir y guarda. Tiene prioridad quien está de turno.</p>
+      <div class='es-f'><label>Día<input type='date' id='es-ad' min='${E.hoy}' value='${actDia}'></label></div><div class='es-slots' style='margin:8px 0'>`;
+    E.horarios.filter(x => x >= '08:00').forEach(x => {
+      const r = reservaEn(inst, actDia, x), oc = otraCosa(inst, actDia, x);
+      if (r) h += `<span class='es-s res'>${x}<small>clase</small></span>`;
+      else if (oc) h += `<span ${gris}>${x}<small>${esc(oc.replace('Academia Anual · ', 'Anual '))}</small></span>`;
+      else if (!ya.includes(x) && deTurno(inst, actDia, x)) h += `<span ${gris}>${x}<small>ya te toca</small></span>`;
+      else h += `<button class='es-s${sel.includes(x) ? '' : ' apag'}' data-act='${x}'>${x}${sel.includes(x) ? '<small>disponible</small>' : ''}</button>`;
+    });
+    const cambio = !!actSel && actSel.slice().sort().join() !== ya.slice().sort().join();
+    h += `</div><div class='es-acc'><button class='es-btn' data-actgo${cambio ? '' : ' disabled style="opacity:.45"'}>Guardar</button></div><p class='es-err vivo'></p>`;
+    const mias = Object.keys(E.activados || {}).filter(f => f >= E.hoy && activ(inst, f).length).sort();
+    if (mias.length) h += `<p class='es-nota' style='margin-top:10px'><b>Ya activado</b></p>` + mias.map(f => `<div class='es-cd'><div class='es-cdh'><span>${esc(fcorta(f))} · ${esc(activ(inst, f).join(', '))}</span><button data-actver='${f}'>Cambiar</button></div></div>`).join('');
+    return h + `</div>`;
+  }
   function calendario(admin) {
     const activos = E.instructores.filter(i => i.activo).map(i => i.nombre);
     const inst = admin ? (activos.includes(calIns) ? calIns : (calIns = activos[0] || '')) : E.yo;
@@ -1063,6 +1098,7 @@
     let h = '';
     if (admin) h += `<div class='es-chips' style='display:flex;flex-wrap:wrap;gap:6px 16px'>${activos.map(n => `<button class='es-chip${inst === n ? ' on' : ''}' data-ci='${esc(n)}'>${esc(n)}</button>`).join('')}</div>`;
     if (!inst) return h + `<div class='pn-card'><p class='pn-empty'>Agrega instructores en Ajustes.</p></div>`;
+    if (!admin) h += estoyDisponible(inst);
     h += `<div class='es-2c'><div class='pn-card'><h3>${admin ? 'Calendario de ' + esc(inst) : 'Mi calendario'}</h3><p class='pn-sub'>Elige rápido Todo, Mañana, Tarde o No, o toca una hora para cambiarla sola. Se guarda al instante. Las clases reservadas salen en azul.</p>
       <div class='es-ley'><span><i style='background:#effaf3;border:1.5px solid #bfe0cc'></i>Disponible</span><span><i style='background:#fff;border:1.5px solid #ddd'></i>No disponible</span><span><i style='background:#0f6e74'></i>Clase reservada</span><span><i style='background:#F3F1EC;border:1.5px solid #e3e0da'></i>Academia Anual u otra cosa</span></div>
       <div class='es-wk'><button data-wk='-7'${calDesde <= E.hoy ? ' disabled style="opacity:.3"' : ''}>‹ Antes</button><b style='font-size:1.35rem'>${fcorta(calDesde)} – ${fcorta(sumar(calDesde, 6))}</b><button data-wk='7'>Después ›</button></div><div class='es-cal'>`;
@@ -1162,7 +1198,7 @@
     h += `<div></div>` + activos.map(n => {
       const nRes = E.reservas.filter(r => r.fecha === f && va(r, n)).length;
       const libre = E.horarios.some(x => dispo(n, f, x) && !otraCosa(n, f, x) && !reservaEn(n, f, x));
-      return `<div class='es-dh'><span class='es-av'>${esc(n.slice(0, 2).toUpperCase())}</span><b>${esc(n)}</b><small>${nRes ? nRes + ' clase' + (nRes === 1 ? '' : 's') : ''}${nRes && libre ? ' · ' : ''}${libre ? (soloLlamado(n, f) ? '<i style="color:#a46a00;font-style:normal">al llamado</i>' : emergenciaV(n, f) ? '<i style="color:#a46a00;font-style:normal">solo emergencia</i>' : '<i style="color:#2f7a4d;font-style:normal">disponible</i>') : nRes ? '' : 'no disponible'}${libre && soloNinosV(n) && semanaVerano(n, f) ? ' · solo niños' : ''}</small></div>`; }).join('');
+      return `<div class='es-dh'><span class='es-av'>${esc(n.slice(0, 2).toUpperCase())}</span><b>${esc(n)}</b><small>${nRes ? nRes + ' clase' + (nRes === 1 ? '' : 's') : ''}${nRes && libre ? ' · ' : ''}${libre ? (activ(n, f).length ? `<i style="color:#2f7a4d;font-style:normal">se activó ${esc(rangoH(activ(n, f)))}</i>` : soloLlamado(n, f) ? '<i style="color:#a46a00;font-style:normal">al llamado</i>' : emergenciaV(n, f) ? '<i style="color:#a46a00;font-style:normal">solo emergencia</i>' : '<i style="color:#2f7a4d;font-style:normal">disponible</i>') : nRes ? '' : 'no disponible'}${libre && soloNinosV(n) && semanaVerano(n, f) ? ' · solo niños' : ''}</small></div>`; }).join('');
     // columna de horas
     let horas = `<div class='es-dcol es-dhoras' style='height:${top(D_FIN)}px'>`;
     for (let m = Math.ceil(D_INI / 60) * 60; m < D_FIN; m += 60) horas += `<span style='top:${top(m)}px'>${deMin(m)}</span>`;
@@ -1267,7 +1303,7 @@
         <label>Se puede reservar con hasta… días de anticipación<input id='es-dias' type='number' min='1' value='${a.diasAdelante}'></label>
         <label class='w'>Horas en que parten las clases (separadas por coma)<input id='es-hor' value='${esc(a.horarios.join(', '))}'></label>
         <label class='w'>Lugar (sale en el comprobante)<input id='es-lugar' value='${esc(a.lugar)}'></label></div>
-        <div class='es-op'><b>Temporada alta</b><p>En estas fechas siempre hay alguien en la escuela: las clases que parten antes de las ${esc(MD().manana || '12:30')} se reservan hasta las ${esc(a.cierreNoche)} del día anterior (no se agendan en la noche para la mañana siguiente). Desde las ${esc(MD().manana || '12:30')}, hasta ${a.minHoras} horas antes.</p>
+        <div class='es-op'><b>Temporada alta</b><p>En estas fechas siempre hay alguien en la escuela: las clases que parten antes de las ${esc(MD().manana || '11:00')} se reservan hasta las ${esc(a.cierreNoche)} del día anterior (no se agendan en la noche para la mañana siguiente). Desde las ${esc(MD().manana || '11:00')}, hasta ${a.minHoras} horas antes.</p>
           <label class='es-sw' style='color:var(--ink);margin-top:10px'><input type='checkbox' id='es-mdt'${MD().desde ? ' checked' : ''}><span class='es-tg'></span>Temporada alta</label>
           <div class='es-f es-mdt'${MD().desde ? '' : " style='display:none'"}><label>Desde<input type='date' id='es-mdd' value='${esc(MD().desde || E.hoy)}'></label><label>Hasta<input type='date' id='es-mdh' value='${esc(MD().hasta || '')}'></label></div></div>
         <div class='es-op'><b>Instructor en la escuela</b><p>Cuando un instructor está en la escuela, se prende en la Agenda (Hoy). Mientras esté prendido, la web deja reservar con él hasta… (la hora justo después de una clase pagada se abre sola, hasta ${+ESC().minPegada || 2} horas antes).</p>
@@ -1285,7 +1321,7 @@
         <div class='es-acc'><button class='es-btn' data-aj='reglas'>Guardar</button></div><p class='es-err vivo'></p></div>
         <div class='pn-card es-como'><h3>Así funciona hoy</h3><ul>
           <li>${MD().dias.length ? diasTxt(MD().dias) + ' se reserva hasta ' + a.minHoras + ' horas antes. Los otros días, hasta' : 'Las clases se reservan hasta'} las ${esc(a.cierreNoche)} del día anterior.</li>
-          ${MD().desde ? `<li>Temporada alta (${fechaCorta(MD().desde)} al ${fechaCorta(MD().hasta)}): las clases que parten antes de las ${esc(MD().manana || '12:30')} se reservan hasta las ${esc(a.cierreNoche)} del día anterior; desde las ${esc(MD().manana || '12:30')}, hasta ${a.minHoras} horas antes.</li>` : ''}
+          ${MD().desde ? `<li>Temporada alta (${fechaCorta(MD().desde)} al ${fechaCorta(MD().hasta)}): las clases que parten antes de las ${esc(MD().manana || '11:00')} se reservan hasta las ${esc(a.cierreNoche)} del día anterior; desde las ${esc(MD().manana || '11:00')}, hasta ${a.minHoras} horas antes.</li>` : ''}
           <li>Si un instructor está prendido como "en la escuela", con él se reserva hasta ${+ESC().minHoras === 0.5 ? '30 minutos' : ESC().minHoras + (+ESC().minHoras === 1 ? ' hora' : ' horas')} antes.</li>
           <li>Si un instructor ya tiene una clase pagada ese día, la hora justo después se puede reservar con él hasta ${+ESC().minPegada || 2} horas antes (sin prender nada; en el agua no sabe que tendrá otra clase).</li>
           <li>En el Verano, sábados y domingos también hay clase a las 8:00, solo para 2 personas o más.</li>
@@ -1523,6 +1559,14 @@
       if (!v.nombre) { c.querySelector('.es-err').textContent = 'Elige o crea el cliente.'; return; }
       accion(body, mg).then(ok => { if (ok) { manualOn = false; vista = null; pila = []; const pm = E.packMas; msg = E.nuevoLink ? '' : (pm ? (pm.ok + 1) + ' clases de ' + v.nombre + ' guardadas' : 'Clase de ' + v.nombre + ' guardada') + (v.pack === 'nuevo' ? ' y pack vendido' : v.pack ? ' con su pack' : '') + '.' + (pm && pm.fallas.length ? ' No se pudo agendar: ' + pm.fallas.join(', ') + ' (ese horario se tomó). Agéndala aparte.' : ''); c._mas = []; linkNuevo = E.nuevoLink || null; sub = 'reservas'; pintar(); window.scrollTo({ top: 0, behavior: 'smooth' }); } });
     };
+    // Estoy disponible
+    const ad = $('#es-ad'); if (ad) ad.onchange = () => { actDia = ad.value || E.hoy; actSel = null; pintar(); };
+    $$('[data-act]').forEach(b => b.onclick = () => { const x = b.dataset.act, l = actSel || activ(E.yo, actDia).slice(); actSel = l.includes(x) ? l.filter(y => y !== x) : l.concat(x).sort(); pintar(); });
+    $$('[data-actver]').forEach(b => b.onclick = () => { actDia = b.dataset.actver; actSel = null; pintar(); });
+    const ag = $('[data-actgo]');
+    if (ag) ag.onclick = () => { const horas = (actSel || []).slice().sort(), f = actDia, txt = horas.length ? 'Listo: el ' + flarga(f) + ' quedas disponible ' + horas.join(', ') + '.' : 'Listo: el ' + flarga(f) + ' ya no quedas disponible.';
+      if (E.demo) { E.activados = Object.assign({}, E.activados); const d = E.activados[f] = Object.assign({}, E.activados[f]); if (horas.length) d[E.yo] = horas; else delete d[E.yo]; actSel = null; msg = txt + ' (vista previa: no se guarda)'; pintar(); return; }
+      accion({ accion: 'activarme', fecha: f, horas }, ag).then(ok => { if (ok) { actSel = null; msg = E.aviso || txt; pintar(); } }); };
     // calendario
     $$('[data-ci]').forEach(b => b.onclick = () => { calIns = b.dataset.ci; pintar(); });
     $$('[data-wk]').forEach(b => b.onclick = () => { calDesde = sumar(calDesde, +b.dataset.wk); if (calDesde < E.hoy) calDesde = E.hoy; pintar(); });
@@ -1643,5 +1687,6 @@
     // Varias clases a la vez (Hoy > particulares sin pagar): una sola abre esa clase; varias, Reservas con solo esas
     lista: (t, refs) => { if (!E) return; const l = E.reservas.filter(r => refs.includes(r.ref)); if (l.length) verSolo(t, l); else { sub = 'reservas'; solo = null; vista = null; if (pane) pintar(); } },
     dia: f => { sub = 'dia'; solo = null; diaVer = f; vista = null; if (pane) pintar(); },
+    activar: f => { sub = 'calendario'; actDia = f; actSel = null; vista = null; if (pane) pintar(); },
     linkListo: L => { linkNuevo = L; sub = 'dia'; vista = null; if (pane) pintar(); window.scrollTo({ top: 0 }); } }; // vista previa ?demo=1&vista=link
 })();

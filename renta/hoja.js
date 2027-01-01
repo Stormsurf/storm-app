@@ -53,6 +53,7 @@
       <p class='rh-t'>Equipo que recibo</p><ul class='rh-eq'>
         ${x.tablas ? `<li>${x.tablas} × Tabla soft</li>` : ''}
         ${x.fibras ? `<li>${x.fibras} × Tabla de fibra<div class='rh-ch'>${FIBRAS.map(t => `<button type='button' data-fib='${t}'>${t}</button>`).join('')}</div></li>` : ''}
+        ${x.bodys ? `<li>${x.bodys} × Bodyboard</li>` : ''}
         ${x.trajes ? `<li>${x.trajes} × Traje</li>` : ''}
         <li style='color:#6d6c68'>${esc(tiempoT(x))}</li></ul>
       <button type='button' class='rh-ck${f.carnet ? ' on' : ''}' data-carnet><i>✓</i>Dejo mi carnet u otro documento de identidad</button>
@@ -84,7 +85,7 @@
       else if (b.dataset.carnet !== undefined) { f.carnet = !f.carnet; b.classList.toggle('on', f.carnet); }
       else if (b.dataset.limpiar !== undefined) { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height); ctx.restore(); trazos = 0; fz.classList.remove('listo'); alCambiar(); }
     };
-    const equipo = () => [x.tablas ? x.tablas + ' × Tabla soft' : '', x.fibras ? x.fibras + ' × ' + (f.fib.length ? f.fib.join(', ') : 'Tabla de fibra') : '', x.trajes ? x.trajes + ' × Traje' : ''].filter(Boolean);
+    const equipo = () => [x.tablas ? x.tablas + ' × Tabla soft' : '', x.fibras ? x.fibras + ' × ' + (f.fib.length ? f.fib.join(', ') : 'Tabla de fibra') : '', x.bodys ? x.bodys + ' × Bodyboard' : '', x.trajes ? x.trajes + ' × Traje' : ''].filter(Boolean);
     return {
       falta: () => f.doc.replace(/[^0-9a-z]/gi, '').length < 5 ? 'Escribe tu RUT o pasaporte' : x.fibras && !f.fib.length ? 'Elige qué tabla de fibra' : !trazos ? 'Firma con el dedo al final' : '',
       empezada: () => !!(trazos || f.doc.trim() !== (x.rut || '')),
