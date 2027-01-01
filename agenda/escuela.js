@@ -20,6 +20,8 @@
   const deMin = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
   const fin = (h, dur) => deMin(aMin(h) + (dur || (E ? E.duracion : 90)));
   // Isidora (1-1-2027): en Clases, las que ya terminaron (hora de término pasada, hora de Chile) se van a "Ver clases anteriores"
+  // Desde las 19:00 (hora de Chile) la Agenda abre en el día siguiente, mientras nadie haya elegido otro día
+  const diaInicio = () => minChile() >= 19 * 60 ? sumar(E.hoy, 1) : E.hoy;
   const minChile = () => { const [h, m] = new Intl.DateTimeFormat('es-CL', { timeZone: 'America/Santiago', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date()).split(':').map(Number); return h * 60 + m; };
   let hechasVistas = ''; // qué clases estaban terminadas la última vez que se pintó Clases
   const hecha = r => r.fecha < E.hoy || (r.fecha === E.hoy && aMin(r.hora) + (r.duracion || E.duracion || 90) <= minChile());
@@ -351,7 +353,7 @@
   `;
 
   let mesVer = '';
-  let linkNuevo = null, E = null, auth = null, pane = null, sub = 'dia', diaVer = '', manualPre = null, filtroIns = '', verPasadas = false, abierta = '', modo = '', sel = [], forz = [], armado = '', sumarIns = false, msg = '', calIns = '', calDesde = '', manualOn = false, ajTab = '', vista = null, pila = [], cobroLink = null, solo = null; // solo = { t, refs }: Reservas muestra solo esas clases (las que faltan ficha o pago)
+  let linkNuevo = null, E = null, auth = null, pane = null, sub = 'dia', diaVer = '', diaAuto = true, manualPre = null, filtroIns = '', verPasadas = false, abierta = '', modo = '', sel = [], forz = [], armado = '', sumarIns = false, msg = '', calIns = '', calDesde = '', manualOn = false, ajTab = '', vista = null, pila = [], cobroLink = null, solo = null; // solo = { t, refs }: Reservas muestra solo esas clases (las que faltan ficha o pago)
   const KEY = 'storm-agenda-datos';
 
   async function post(body) {
@@ -1184,7 +1186,7 @@
     if (pane) pintar(); window.scrollTo({ top: 0 });
   }
   function diaVista(admin) {
-    if (!diaVer) diaVer = E.hoy;
+    if (!diaVer || diaAuto) { diaVer = diaInicio(); diaAuto = true; }
     const f = diaVer, activos = E.instructores.filter(i => i.activo).map(i => i.nombre).filter(n => admin || n === E.yo);
     const top = m => (m - D_INI) / 30 * D_ROW, alto = min => min / 30 * D_ROW;
     const mias = E.reservas.filter(r => r.estado !== 'cancelada' && (admin || va(r, E.yo)));
@@ -1379,13 +1381,13 @@
     if (!hueco || !E) return;
     if (!matchMedia('(min-width:1000px)').matches) { hueco.innerHTML = ''; return; }
     const m = pane.querySelector('.es-mes'); if (m) m.remove();
-    if (!diaVer) diaVer = E.hoy;
+    if (!diaVer || diaAuto) { diaVer = diaInicio(); diaAuto = true; }
     const admin = E.rol === 'admin' || E.rol === 'recepcion';
     hueco.innerHTML = mesCal(E.reservas.filter(r => r.estado !== 'cancelada' && (admin || va(r, E.yo))));
   }
   function bindMes() {
     const $$ = s => document.querySelectorAll('.es-mes ' + s);
-    $$('[data-mesd]').forEach(b => b.onclick = () => { diaVer = b.dataset.mesd; mesVer = ''; sub = 'dia'; vista = null; pila = []; manualOn = false; msg = '';
+    $$('[data-mesd]').forEach(b => b.onclick = () => { diaVer = b.dataset.mesd; diaAuto = false; mesVer = ''; sub = 'dia'; vista = null; pila = []; manualOn = false; msg = '';
       const area = pane.closest('.sp-area'), ir = area && area.hidden && document.querySelector('.sp-nav [data-area="particulares"]');
       if (ir) ir.click(); pintar(); if (!b.closest('.sp-cal')) { const w = pane.querySelector('.es-wk'); if (w) w.scrollIntoView({ block: 'start' }); } });
     $$('[data-mesm]').forEach(b => b.onclick = () => { const [y, m] = (mesVer || diaVer.slice(0, 7)).split('-').map(Number); mesVer = new Date(Date.UTC(y, m - 1 + Number(b.dataset.mesm), 1)).toISOString().slice(0, 7); pintar(); });
@@ -1517,7 +1519,7 @@
       pintaOc(); const n = card.querySelectorAll('[data-mi].on').length, ni = card.querySelector('[name=nInstructores]'); if (ni && n > +ni.value) ni.value = n; if (card._re) card._re(); });
     const nomIn = $('[name=nombre][list=es-clientes]');
     if (nomIn) nomIn.onchange = () => { const c = (E.clientes || []).find(x => x.nombre.toLowerCase() === nomIn.value.trim().toLowerCase()); if (!c) return; const f = nomIn.closest('.pn-card, .es-gcv'); if (!f) return; const t = f.querySelector('[name=telefono]'), m = f.querySelector('[name=correo]'); if (t && !t.value) t.value = c.telefono; if (m && !m.value) m.value = c.correo; };
-    $$('[data-dv]').forEach(b => b.onclick = () => { diaVer = b.dataset.dv === 'hoy' ? E.hoy : sumar(diaVer, +b.dataset.dv); mesVer = ''; pintar(); });
+    $$('[data-dv]').forEach(b => b.onclick = () => { diaVer = b.dataset.dv === 'hoy' ? E.hoy : sumar(diaVer, +b.dataset.dv); diaAuto = false; mesVer = ''; pintar(); });
     bindMes();
     $$('[data-dr]').forEach(b => b.onclick = () => abrir({ t: 'clase', ref: b.dataset.dr }));
     $$('[data-dn]').forEach(b => b.onclick = () => { if (b.classList.contains('no') && !confirm(b.dataset.dn + ' no marcó disponible a esa hora. ¿Anotar igual?')) return; manualPre = { fecha: diaVer, hora: b.dataset.dh, ins: b.dataset.dn }; manualOn = true; pintar(); });
@@ -1656,7 +1658,7 @@
   }
 
   // Lo guardado en el teléfono puede ser de otro día: si se estaba viendo ese "hoy" viejo, se pasa al hoy de verdad
-  function alDiaDe(d) { if (E && d && d.hoy && E.hoy !== d.hoy && (!diaVer || diaVer === E.hoy)) { diaVer = d.hoy; mesVer = ''; } }
+  function alDiaDe(d) { if (E && d && d.hoy && E.hoy !== d.hoy && (!diaVer || diaAuto || diaVer === E.hoy)) { diaVer = d.hoy; diaAuto = true; mesVer = ''; } }
   let salir = null;
   async function cargar(p, a, alSalir) {
     pane = p; auth = a; salir = alSalir || null;
@@ -1694,7 +1696,7 @@
   window.StormEscuela = { cargar, refrescar, datos: () => E, ir: x => { sub = x; solo = null; msg = ''; vista = null; pila = []; manualOn = false; if (x === 'ajustes') ajTab = ''; if (pane) pintar(); }, nueva: () => { manualOn = true; msg = ''; if (pane) pintar(); }, clase: ref => { vista = { t: 'clase', ref }; pila = []; manualOn = false; msg = ''; if (pane) pintar(); window.scrollTo({ top: 0 }); },
     // Varias clases a la vez (Hoy > particulares sin pagar): una sola abre esa clase; varias, Reservas con solo esas
     lista: (t, refs) => { if (!E) return; const l = E.reservas.filter(r => refs.includes(r.ref)); if (l.length) verSolo(t, l); else { sub = 'reservas'; solo = null; vista = null; if (pane) pintar(); } },
-    dia: f => { sub = 'dia'; solo = null; diaVer = f; vista = null; if (pane) pintar(); },
+    dia: f => { sub = 'dia'; solo = null; diaVer = f; diaAuto = false; vista = null; if (pane) pintar(); },
     activar: f => { sub = 'calendario'; actDia = f; actSel = null; vista = null; if (pane) pintar(); },
     linkListo: L => { linkNuevo = L; sub = 'dia'; vista = null; if (pane) pintar(); window.scrollTo({ top: 0 }); } }; // vista previa ?demo=1&vista=link
 })();
