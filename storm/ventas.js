@@ -3,7 +3,7 @@
    el total de cada día del mes, por tipo (clases, rentas, tienda, academias) y por forma de pago (online, POS, efectivo, transferencia).
    Al tocar un día se ve cosa por cosa. Solo administradores.
    Isidora (1-1-2027): la venta del día = lo que se hizo ese día (cada clase el día de la clase, no el día en que entró la plata),
-   comparada con el mismo día de la semana del año anterior. "Día del pago" sigue disponible arriba. */
+   comparada con la misma fecha del año anterior. "Día del pago" sigue disponible arriba. */
 (() => {
   const API = '/api/reservas';
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -137,7 +137,7 @@
         <div class='vd-det'>${x.lista.length ? `<p class='vd-sub'>Cosa por cosa</p>${x.lista.map(item).join('')}` : ''}${x.aparteLista.length ? `<p class='vd-sub'>Academias · aparte</p>${x.aparteLista.map(itemAp).join('')}` : ''}</div></div>`
       : `<div class='vd-dia cero'><div class='vd-top'><span>${esc(diaTxt(x.fecha, hoy))}</span><b>Sin ventas</b></div>${compara(0, x.antes, x.antes ? 'Año pasado (' + esc(fCorta(x.antes.fecha)) + '):' : '')}</div>`).join('');
     el.innerHTML = `<div class='vd'>${demo ? `<div class='vd-demo'>Vista previa · datos de ejemplo, no se guarda nada.</div>` : ''}${cab}${resumen}<div class='vd-dias'>${dias || `<div class='vd-vacio'>Todavía no hay ventas este mes.</div>`}</div>
-      <p class='vd-nota'>Cuenta lo que se hizo cada día: cada clase particular el día de la clase (aunque se haya pagado antes o falte pagar; la de un pack vale el pack dividido por sus clases), cada renta el día que salió y la tienda el día de la venta. Las academias no tienen clase del día: van aparte con lo que pagaron. Se compara con el mismo día de la semana del año pasado (clases, rentas y tienda de la planilla 2026, que tiene cada día de enero a junio; de julio a noviembre no hay días para comparar).${mes === PRIMER_MES ? ' Noviembre parte el 24, cuando todo empezó a anotarse en el Panel.' : ''}</p></div>`;
+      <p class='vd-nota'>Cuenta lo que se hizo cada día: cada clase particular el día de la clase (aunque se haya pagado antes o falte pagar; la de un pack vale el pack dividido por sus clases), cada renta el día que salió y la tienda el día de la venta. Las academias no tienen clase del día: van aparte con lo que pagaron. Se compara con la misma fecha del año pasado (clases, rentas y tienda de la planilla 2026, que tiene cada día de enero a junio; de julio a noviembre no hay días para comparar).${mes === PRIMER_MES ? ' Noviembre parte el 24, cuando todo empezó a anotarse en el Panel.' : ''}</p></div>`;
     enlazar();
   }
   function enlazar() {
@@ -173,7 +173,7 @@
   // Vista previa "Día de la clase": los mismos ejemplos, con la academia aparte y el año pasado inventado.
   function demoHecho(p) {
     const COMO = { online: 'Online', pos: 'POS', efectivo: 'Efectivo', transferencia: 'Transferencia' }, ej = [954390, 388000, 0, 312500, 176000];
-    const menos = f => new Date(Date.UTC(...f.split('-').map((x, i) => i === 1 ? x - 1 : +x)) - 364 * 86400000).toISOString().slice(0, 10);
+    const menos = f => (+f.slice(0, 4) - 1) + f.slice(4);
     const dias = []; for (let f = p.hoy; f >= p.desde; f = new Date(Date.UTC(...f.split('-').map((x, i) => i === 1 ? x - 1 : +x)) - 86400000).toISOString().slice(0, 10)) {
       const x = p.dias.find(y => y.fecha === f), i = dias.length;
       const lista = x ? x.lista.map(y => Object.assign({}, y, { que: y.que.replace(/ \(\d\d\/\d\d\)/, '').replace(/^Pack /, 'Clase ') , como: /^Pack|Clase Javiera/.test(y.que) ? 'Pack' : COMO[y.medio] || '' })) : [];

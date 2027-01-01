@@ -2574,7 +2574,7 @@ async function ventasDias(env, mes) {
  *  Lo hecho cada día: cada clase particular en el día de la clase (con su valor completo, aunque se haya pagado antes o falte pagar;
  *  la de un pack vale el pack dividido por sus clases), cada renta el día que salió y la tienda el día de la venta.
  *  Las academias (Anual, Adultos, Verano) no tienen "clase del día": van aparte con lo que pagaron ese día.
- *  Cada día se compara con el mismo día de la semana del año anterior (364 días antes). */
+ *  Cada día se compara con la misma fecha del año anterior (Isidora 1-1-2027: el 1 de enero con el 1 de enero). */
 const HECHO_TIPO = m => m === 'Pack' ? 'Pack' : m === 'Gift card' ? 'Gift card' : m === 'Bono' ? 'Bono a favor' : m === 'Por pagar' || m === 'Falta pagar' || m === 'Link de pago' ? 'Falta pagar' : ({ pos: 'POS', efectivo: 'Efectivo', transferencia: 'Transferencia', online: 'Online' })[VD_GRUPO(m)] || '';
 const HECHO_VACIO = f => ({ fecha: f, total: 0, tipos: {}, lista: [], aparte: 0, aparteTipos: {}, aparteLista: [] });
 /** Clases, rentas y tienda de cada día del mes (hasta hoy), en el día en que se hicieron. */
@@ -2609,17 +2609,18 @@ async function hechoDias(env, mes) {
   // Academias: lo que pagaron ese día (mismo cálculo que "por día del pago").
   pagos.dias.forEach(d => d.lista.filter(i => i.tipo === 'anual' || i.tipo === 'adultos').concat(d.veranoLista).forEach(i => { const x = dia(d.fecha);
     x.aparte += i.monto; x.aparteTipos[i.tipo] = (x.aparteTipos[i.tipo] || 0) + i.monto; x.aparteLista.push(i); }));
-  // El año anterior: mismo día de la semana (364 días antes). Antes del Panel, de la planilla "Ventas Diarias 2026" (enero a junio, día por día).
-  const refs = diasEntre(desde, hasta).map(f => sumarDias(f, -364));
+  // El año anterior: la misma fecha (un 29 de febrero no tiene con qué). Antes del Panel, de la planilla "Ventas Diarias 2026" (enero a junio, día por día).
+  const refs = diasEntre(desde, hasta).map(anioAntes).filter(Boolean);
   const antes = await totalesHechos(env, refs);
   const lista = diasEntre(desde, hasta).filter(f => f >= PANEL_DESDE).map(f => { const x = dias[f] || HECHO_VACIO(f);
-    const r = sumarDias(f, -364); x.antes = r in antes ? { fecha: r, total: antes[r] } : null;
+    const r = anioAntes(f); x.antes = r && r in antes ? { fecha: r, total: antes[r] } : null;
     x.lista.sort((a, b) => (a.hora || '').localeCompare(b.hora || '') || b.monto - a.monto); return x; }).reverse();
   const sumar = k => lista.reduce((o, x) => { Object.keys(x[k]).forEach(t => o[t] = (o[t] || 0) + x[k][t]); return o; }, {});
   const conAntes = lista.every(x => x.antes);
   return { mes, hoy, desde: PANEL_DESDE, total: lista.reduce((t, x) => t + x.total, 0), tipos: sumar('tipos'), aparte: sumar('aparteTipos'),
     antes: conAntes && lista.length ? { total: lista.reduce((t, x) => t + x.antes.total, 0), desde: lista[lista.length - 1].antes.fecha, hasta: lista[0].antes.fecha } : null, dias: lista };
 }
+const anioAntes = f => f.slice(5) === '02-29' ? '' : (+f.slice(0, 4) - 1) + f.slice(4);
 const diasEntre = (a, b) => { const o = []; for (let f = a; f <= b; f = sumarDias(f, 1)) o.push(f); return o; };
 /** Total hecho (clases + rentas + tienda) de cada día pedido, del Panel o de la planilla 2026. Sin dato: el día no aparece. */
 async function totalesHechos(env, fechas) {
