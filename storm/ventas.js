@@ -67,7 +67,7 @@
   .vd-modo button{flex:1;border:0;background:none;border-radius:999px;padding:8px 10px;font:inherit;font-size:1.35rem;font-weight:600;color:#6d6c68;cursor:pointer}
   .vd-modo button.on{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.08)}
   .vd-ant{font-size:1.3rem;color:#6d6c68;margin-top:4px}
-  .vd-ant b{font-weight:700}.vd-ant .up{color:#1d7a46}.vd-ant .dn{color:#a6402c}
+  .vd-ant b{font-weight:700;white-space:nowrap}.vd-ant .up{color:#1d7a46}.vd-ant .dn{color:#a6402c}
   .vd-res .vd-ant{font-size:1.4rem;margin-top:6px}
   .vd-demo{background:#E3F1F1;color:#0b4f53;border-radius:14px;padding:10px 14px;font-size:1.35rem;margin-bottom:12px}`;
   let el = null, auth = null, mes = '', datos = {}, abiertos = new Set(), demo = false, pide = 0, modo = 'hecho';
