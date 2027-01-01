@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
-<title>Mi clase · Storm Academia Anual</title>
+<title>Mi clase · Storm</title>
 <meta name="theme-color" content="#EFECE8">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icons/storm-app-192.png">
@@ -374,7 +374,7 @@ body:has(.mc-hero--login) .ap-top{display:none}
       <img class='mc-storm' src='/img/storm-logo.png' alt='Storm Surf Academy' width='400' height='216'>
       <img class='mc-alogo' id='mc-alogo' alt='' hidden>
       <h1>Mi clase</h1>
-      <div class='mc-lead'><p>Tus clases en Storm: Academia Anual, Academia de Verano y Academia de Adultos.</p></div>
+      <div class='mc-lead'><p>Tus clases en Storm.</p></div>
     </div>
     <div id='mc-app'><div class='mc-skel'></div></div>
   </div>
@@ -513,7 +513,7 @@ body:has(.mc-hero--login) .ap-top{display:none}
            <button class='mc-go' id='mc-ok'>Recibir código</button>`}
       ${err ? `<div class='mc-msg mc-msg--err' style='text-align:left'>${esc(err)}</div>` : ''}
     </div>
-    <p class='mc-note'>¿Todavía no tienes inscripción? <a href='${esc(PAY)}' target='_blank' rel='noopener'>Academia Anual</a> · <a href='${esc(PAY.replace(/mensualidad-academia-anual.*$/, 'academia-de-verano-2027'))}' target='_blank' rel='noopener'>Academia de Verano</a> · <a href='/adultos/'>Academia de Adultos</a></p>`;
+    <p class='mc-note'>¿Todavía no tienes inscripción? ${anualOculta() ? '' : `<a href='${esc(PAY)}' target='_blank' rel='noopener'>Academia Anual</a> · `}<a href='${esc(PAY.replace(/mensualidad-academia-anual.*$/, 'academia-de-verano-2027'))}' target='_blank' rel='noopener'>Academia de Verano</a> · <a href='/adultos/'>Academia de Adultos</a></p>`;
     const ok = document.getElementById('mc-ok');
     const input = document.getElementById(paso==='codigo' ? 'mc-code' : 'mc-email');
     input.focus();
@@ -738,7 +738,7 @@ body:has(.mc-hero--login) .ap-top{display:none}
     const al = document.getElementById('mc-alogo');
     if(al){ al.hidden = !auth || !vista || vista === 'adultos'; if(auth && vista && vista !== 'adultos'){ al.src = v ? LOGO_VERANO : LOGO_ANUAL; al.alt = v ? 'Academia de Verano Storm' : 'Academia Anual Storm'; } }
     const lead = box.querySelector('.mc-lead');
-    if(lead){ lead.innerHTML = !auth ? '<p>Tus clases en Storm: Academia Anual, Academia de Verano y Academia de Adultos.</p>' : vista === 'adultos' ? '<p>Academia de Adultos: tus clases, cuántas te quedan y tus pagos.</p>' : v ? '<p>Revisa en qué grupo está tu hijo, qué hace cada día y qué traer.</p>' : '<p>Revisa las clases de tus hijos, sus días y lo que tienes pagado.</p>'; }
+    if(lead){ lead.innerHTML = !auth ? (anualOculta() ? '<p>Tus clases en Storm: Academia de Verano y Academia de Adultos.</p>' : '<p>Tus clases en Storm: Academia Anual, Academia de Verano y Academia de Adultos.</p>') : vista === 'adultos' ? '<p>Academia de Adultos: tus clases, cuántas te quedan y tus pagos.</p>' : v ? '<p>Revisa en qué grupo está tu hijo, qué hace cada día y qué traer.</p>' : '<p>Revisa las clases de tus hijos, sus días y lo que tienes pagado.</p>'; }
   }
   function bindSw(){
     app.querySelectorAll('[data-vista]').forEach(b => b.onclick = () => { vista = b.dataset.vista; try{ localStorage.setItem(VISTA, vista); }catch(_){} mostrar(); window.scrollTo({top:0, behavior:'smooth'}); });
