@@ -4,7 +4,17 @@
   const ua = navigator.userAgent;
   const ios = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const movil = ios || /Android/i.test(ua);
-  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  // App de App Store / Google Play (app-tiendas/): abre esta misma web y trae sus propios avisos (StormAvisos).
+  // Ahí no hay avisos de navegador: Notification y OneSignal se reemplazan por los del celular, y no se pide instalar.
+  const cap = window.Capacitor, nativa = !!(cap && cap.isNativePlatform && cap.isNativePlatform());
+  const AV = nativa && cap.Plugins && cap.Plugins.StormAvisos ? cap.Plugins.StormAvisos : null;
+  const standalone = nativa || matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  if (AV) {
+    const N = { permission: 'default', requestPermission: async () => { try { N.permission = (await AV.pedirPermiso()).permiso; } catch (_) {} return N.permission; } };
+    try { window.Notification = N; } catch (_) {}
+    const est = () => AV.estado().then(r => { if (r.permiso !== N.permission) { N.permission = r.permiso; if (typeof decidir === 'function') decidir(); } }).catch(() => {});
+    est(); addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') est(); });
+  }
   const ls = {
     get: k => { try { return localStorage.getItem(k); } catch (_) { return null; } },
     set: (k, v) => { try { localStorage.setItem(k, v); } catch (_) {} }
@@ -61,11 +71,23 @@
   // Si no cargó en 12 s, se intenta una vez más.
   const SDK = 'https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js';
   const cargarSDK = extra => { const s = document.createElement('script'); s.src = SDK + (extra || ''); s.async = true; document.head.appendChild(s); };
-  if (C.appId && !document.querySelector('script[src^="' + SDK + '"]')) {
+  if (AV) {
+    // Mismo uso que OneSignal web, pero por el celular: mismo OneSignal, mismo correo, mismos avisos.
+    let tipo = null;
+    OS = { nativo: true,
+      Notifications: { requestPermission: () => Notification.requestPermission(), addEventListener() {} },
+      User: { externalId: null, onesignalId: 'nativo',
+        addTag: (k, v) => { if (k === 'tipo') { tipo = v; if (OS.User.externalId) AV.entrar({ id: OS.User.externalId, tipo }).catch(() => {}); } },
+        PushSubscription: { get optedIn() { return Notification.permission === 'granted'; }, get id() { return Notification.permission === 'granted' ? 'nativo' : null; }, optIn: async () => {}, addEventListener() {} } },
+      login: async id => { await AV.entrar(tipo ? { id, tipo } : { id }); OS.User.externalId = id; },
+      logout: async () => { await AV.salir(); OS.User.externalId = null; } };
+    osEstado = 'app de tiendas';
+  }
+  if (C.appId && !AV && !document.querySelector('script[src^="' + SDK + '"]')) {
     cargarSDK();
     setTimeout(() => { if (!OS && osEstado === 'no empezó') { osEstado = 'reintento'; cargarSDK('?r=' + Date.now()); } }, 12000);
   }
-  if (C.appId) {
+  if (C.appId && !AV) {
     window.OneSignalDeferred = window.OneSignalDeferred || [];
     OneSignalDeferred.push(async OneSignal => {
       osEstado = 'cargando';
@@ -183,7 +205,7 @@
     const confirmada = !!(ps && ps.optedIn && ps.id);
     const dA = demoAvisos();
     const app = standalone || !movil; // en el celular solo la app instalada recibe avisos (sin instalar sale la tarjeta de instalar)
-    const sinSoporte = typeof Notification === 'undefined' || !('PushManager' in window) || !('serviceWorker' in navigator);
+    const sinSoporte = !AV && typeof Notification === 'undefined' || !('PushManager' in window) || !('serviceWorker' in navigator);
     const puede = dA || (a && C.appId && app && !confirmada && !avisosCerrados);
     const titulo = ls.get('storm-push-visto') ? 'Recuerda activar los avisos' : 'Activa los avisos';
     const cerrar = () => { avisosCerrados = true; ls.set('storm-push-visto', '1'); quitarTop(); };

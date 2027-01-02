@@ -1,0 +1,9 @@
+{
+  "name": "storm-avisos",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Avisos de Storm (OneSignal) para la app de tiendas. Lo usa app.js de app.stormsurf.cl vía Capacitor.Plugins.StormAvisos.",
+  "files": ["android/src/main/", "android/build.gradle", "ios/Sources", "Package.swift"],
+  "capacitor": { "ios": { "src": "ios" }, "android": { "src": "android" } },
+  "peerDependencies": { "@capacitor/core": "^9.0.0" }
+}

@@ -1,0 +1,23 @@
+{
+  "name": "storm-app-tiendas",
+  "private": true,
+  "version": "1.0.0",
+  "description": "App Storm para App Store y Google Play: abre app.stormsurf.cl en vivo, con avisos nativos.",
+  "scripts": {
+    "sync": "cap sync",
+    "android": "cap open android",
+    "ios": "cap open ios"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.1.1",
+    "@capacitor/core": "^9.1.1",
+    "@capacitor/ios": "^9.1.1",
+    "@capacitor/splash-screen": "^9.0.2",
+    "@capacitor/status-bar": "^9.0.2",
+    "storm-avisos": "file:storm-avisos"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "^4.0.0",
+    "@capacitor/cli": "^9.1.1"
+  }
+}
