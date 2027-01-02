@@ -74,7 +74,7 @@ main .pn{max-width:1440px}
 .sp-marea>div{display:flex;flex-wrap:wrap;gap:2px 9px}
 .sp-marea span{white-space:nowrap}.sp-marea b{font-weight:600;color:var(--ink);margin-left:2px}
 .sp-marea i{font-style:normal;font-size:.8em}.sp-marea .al i{color:#0f6e74}.sp-marea .pas{opacity:.4}
-.sp-vto{width:28px;height:28px;vertical-align:middle;margin:-7px 0 -7px 3px;fill:#2C2C2B}.sp-vto text{fill:#fff;font-size:10.5px;font-weight:700;font-family:inherit}
+.sp-vto{width:28px;height:28px;vertical-align:middle;margin:-7px 0 -7px 3px}.sp-vto text{fill:#fff;font-size:10.5px;font-weight:700;font-family:inherit}
 .sp-vacio{background:#fff;border:1px dashed var(--line);border-radius:14px;padding:18px;text-align:center;color:#8a8986;font-size:1.35rem;margin-top:8px}
 .sp-pronto{background:#fff;border-radius:18px;padding:22px;border:1px solid var(--line)}
 .sp-pronto h3{margin:0 0 6px}.sp-pronto p{margin:0;font-size:1.4rem;color:#55544f;line-height:1.5}
@@ -696,7 +696,7 @@ button.sp-fr{width:100%;border:0;text-align:left;font:inherit;color:inherit;curs
     if(Date.now() - marPedido < 30 * 60000) return; marPedido = Date.now();
     fetch('/api/mar').then(r => r.json()).then(d => {
       if(!d || !d.ok || !Array.isArray(d.dias)) return;
-      mar = { t: Date.now(), ahora: d.ahora && d.ahora.swell && d.ahora.swell.altura != null ? { h: d.ahora.swell.altura, t: d.ahora.swell.periodo } : null, dias: d.dias.map(x => ({ fecha: x.fecha, mareas: x.mareas || [], ola: x.swell && x.swell.altura != null ? { h: x.swell.altura, t: x.swell.periodo } : null, vi: x.viento && x.viento.kmh != null ? { k: x.viento.kmh, g: x.viento.grados, d: x.viento.direccion || '' } : null })) };
+      mar = { t: Date.now(), ahora: d.ahora && d.ahora.swell && d.ahora.swell.altura != null ? { h: d.ahora.swell.altura, t: d.ahora.swell.periodo, g: d.ahora.swell.grados } : null, dias: d.dias.map(x => ({ fecha: x.fecha, mareas: x.mareas || [], ola: x.swell && x.swell.altura != null ? { h: x.swell.altura, t: x.swell.periodo, g: x.swell.grados } : null, vi: x.viento && x.viento.kmh != null ? { k: x.viento.kmh, g: x.viento.grados, d: x.viento.direccion || '' } : null })) };
       try{ localStorage.setItem('storm-marea', JSON.stringify(mar)); }catch(_){}
       if(area === 'hoy') pintarHoy();
     }).catch(() => {});
@@ -709,15 +709,17 @@ button.sp-fr{width:100%;border:0;text-align:left;font:inherit;color:inherit;curs
       return `<em>${t}</em><div>${ms.map(m => `<span class='${m.tipo === 'alta' ? 'al' : 'ba'}${f === f0 && aMinH(m.hora) < ch.m ? ' pas' : ''}' title='Marea ${m.tipo === 'alta' ? 'alta' : 'baja'}'><i>${m.tipo === 'alta' ? '▲' : '▼'}</i><b>${esc(String(m.hora).replace(/^0/, ''))}</b></span>`).join('')}</div>`; };
     const a = fila('Hoy', f0), b = fila('Mañana', sumar(f0, 1));
     // Olas (Isidora 2-1-2027): solo altura y periodo del día, de hoy y mañana
+    // Isidora 2-1: circulito con el número adentro y flechita hacia donde va (viento del NO → apunta al SE). Mismo dibujo para olas y viento.
+    const flecha = (num, g, fondo, letra) => `<svg class='sp-vto' viewBox='0 0 30 30' aria-hidden='true' style='fill:${fondo}'>${g != null ? `<path transform='rotate(${(Math.round(g) + 180) % 360} 15 15)' d='M15 0 20.5 6 9.5 6Z'/>` : ''}<circle cx='15' cy='15.5' r='8.8'/><text x='15' y='15' dy='.35em' text-anchor='middle' style='fill:${letra}'>${num}</text></svg>`;
+    // Azul más oscuro mientras más grande el mar: <0,8 m · 0,8-1,5 · 1,5-2,5 · 2,5 m o más
+    const azul = h => h < 0.8 ? ['#A9D3EE', '#0E3A5C'] : h < 1.5 ? ['#5AA2D6', '#fff'] : h < 2.5 ? ['#2166AC', '#fff'] : ['#0B3366', '#fff'];
     // Olas de ahora = lo mismo que muestra la web (/mar); si el dato guardado tiene más de 3 h, las del día
-    const ola = (t, f) => { const o = f === f0 && mar.ahora && Date.now() - (mar.t || 0) < 3 * 3600000 ? mar.ahora : (mar.dias.find(d => d.fecha === f) || {}).ola; if(f === f0 && o === mar.ahora) t = 'ahora'; return o ? `<span>${t}<b>${String(o.h).replace('.', ',')} m${o.t ? ' · ' + o.t + ' s' : ''}</b></span>` : ''; };
+    const ola = (t, f) => { const o = f === f0 && mar.ahora && Date.now() - (mar.t || 0) < 3 * 3600000 ? mar.ahora : (mar.dias.find(d => d.fecha === f) || {}).ola; if(f === f0 && o === mar.ahora) t = 'ahora'; if(!o) return ''; const c = azul(o.h); return `<span>${t}${flecha(String(o.h).replace('.', ','), o.g, c[0], c[1])}<b>${o.t ? o.t + ' s' : ''}</b></span>`; };
     const ol = ola('hoy', f0) + ola('mañana', sumar(f0, 1));
     // Viento (Isidora 2-1-2027): el más fuerte del día entre 9:00 y 19:00, solo el dato
-    // Isidora 2-1: circulito con los km/h adentro y flechita hacia donde va el viento (viene del NO → apunta al SE)
-    const flecha = v => `<svg class='sp-vto' viewBox='0 0 30 30' aria-hidden='true'>${v.g != null ? `<path transform='rotate(${(Math.round(v.g) + 180) % 360} 15 15)' d='M15 0 21.5 8 17 8 17 10 13 10 13 8 8.5 8Z'/>` : ''}<circle cx='15' cy='15' r='9.5'/><text x='15' y='15' dy='.35em' text-anchor='middle'>${Math.round(v.k)}</text></svg>`;
-    const vie = (t, f) => { const v = (mar.dias.find(d => d.fecha === f) || {}).vi; return v && v.k != null ? `<span>${t}${flecha(v)}<b>${v.d ? esc(v.d) : ''}</b></span>` : ''; };
+    const vie = (t, f) => { const v = (mar.dias.find(d => d.fecha === f) || {}).vi; return v && v.k != null ? `<span>${t}${flecha(Math.round(v.k), v.g, '#2C2C2B', '#fff')}<b>${v.d ? esc(v.d) : ''}</b></span>` : ''; };
     const vi = vie('hoy', f0) + vie('mañana', sumar(f0, 1));
-    return a || b ? `<div class='sp-marea'><strong>Marea</strong><small style='font-size:1.1rem'><span class='al'><i>▲</i> alta</span> · <i>▼</i> baja</small>${a}${b}${ol ? `<em>Olas</em><div>${ol}</div>` : ''}${vi ? `<em>Viento</em><div title='El más fuerte entre 9 y 19 h'>${vi}<small style='font-size:1.05rem;align-self:center'>km/h</small></div>` : ''}</div>` : '';
+    return a || b ? `<div class='sp-marea'><strong>Marea</strong><small style='font-size:1.1rem'><span class='al'><i>▲</i> alta</span> · <i>▼</i> baja</small>${a}${b}${ol ? `<em>Olas</em><div>${ol}<small style='font-size:1.05rem;align-self:center'>m</small></div>` : ''}${vi ? `<em>Viento</em><div title='El más fuerte entre 9 y 19 h'>${vi}<small style='font-size:1.05rem;align-self:center'>km/h</small></div>` : ''}</div>` : '';
   }
   function pintarHoy(){
     const el = root.querySelector('[data-a="hoy"]'); if(!el) return;
