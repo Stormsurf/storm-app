@@ -430,11 +430,11 @@ button.pn-chip{border:0;font:inherit;font-size:1.35rem;color:inherit;cursor:poin
 .pn-vfn b span{font-weight:400;opacity:.55}
 .pn-vcargo{margin:-4px 0 10px;font-size:1.3rem;opacity:.6}
 .pn-vbus{width:100%;box-sizing:border-box;margin:0 0 8px;padding:10px 14px;border:1px solid var(--line);border-radius:999px;font:inherit;font-size:1.4rem;background:#faf9f6}
-.pn-vav[data-niv='Kids']{background:#FCE4EC;color:#9C3D63}
-.pn-vav[data-niv='Iniciante']{background:#DDF2EF;color:#0f6e74}
-.pn-vav[data-niv='Progress']{background:#E1ECF7;color:#2d6e94}
-.pn-vav[data-niv='Intermedio']{background:#ECE5F5;color:#6a4c93}
-.pn-vav[data-niv='Avanzado']{background:#FBE7D6;color:#a6582c}
+.pn-vav[data-niv='Kids']{background:#FCE1DE;color:#B3261E}
+.pn-vav[data-niv='Iniciante']{background:#DDF0DF;color:#1E6B2B}
+.pn-vav[data-niv='Progress']{background:#FDE2EE;color:#A8336B}
+.pn-vav[data-niv='Intermedio']{background:#FDE8D2;color:#A3520E}
+.pn-vav[data-niv='Avanzado']{background:#fff;color:#2C2C2B;box-shadow:inset 0 0 0 1.5px #CFCBC3}
 .pn-vav[data-niv='Federados']{background:#2C2C2B;color:#FFDE59}
 
 /* Verano arriba (5-12): resumen, semana con números y nivel con color */
@@ -454,8 +454,8 @@ button.pn-chip{border:0;font:inherit;font-size:1.35rem;color:inherit;cursor:poin
 .pn-vniv button small{opacity:.5;font-size:1.15rem}
 .pn-vniv button.on{background:#FADF70;border-color:#FADF70;color:#3B2610;font-weight:600}
 .pn-vniv i,.pn-veql i{flex:none;width:10px;height:10px;border-radius:50%;background:#ccc}
-.pn-vniv i[data-niv='Kids'],.pn-veql i[data-niv='Kids']{background:#E58AAE}.pn-vniv i[data-niv='Iniciante'],.pn-veql i[data-niv='Iniciante']{background:#2fa3a8}.pn-vniv i[data-niv='Progress'],.pn-veql i[data-niv='Progress']{background:#5a9bd0}
-.pn-vniv i[data-niv='Intermedio'],.pn-veql i[data-niv='Intermedio']{background:#9b7bc7}.pn-vniv i[data-niv='Avanzado'],.pn-veql i[data-niv='Avanzado']{background:#e0894d}.pn-vniv i[data-niv='Federados'],.pn-veql i[data-niv='Federados']{background:#2C2C2B}
+.pn-vniv i[data-niv='Kids'],.pn-veql i[data-niv='Kids']{background:#E0382D}.pn-vniv i[data-niv='Iniciante'],.pn-veql i[data-niv='Iniciante']{background:#2E9E45}.pn-vniv i[data-niv='Progress'],.pn-veql i[data-niv='Progress']{background:#EC6FA6}
+.pn-vniv i[data-niv='Intermedio'],.pn-veql i[data-niv='Intermedio']{background:#F08A24}.pn-vniv i[data-niv='Avanzado'],.pn-veql i[data-niv='Avanzado']{background:#fff;box-shadow:inset 0 0 0 1.5px #B5B1A8}.pn-vniv i[data-niv='Federados'],.pn-veql i[data-niv='Federados']{background:#2C2C2B}
 /* fila: avisos debajo del nombre (no le quitan espacio al nombre) */
 .pn-vfa{justify-content:flex-start;margin-top:5px}
 .pn-vfa:empty{display:none}
@@ -522,5 +522,5 @@ button.pn-chip{border:0;font:inherit;font-size:1.35rem;color:inherit;cursor:poin
 .pn-hoyv__g i{display:block;width:12px;height:12px;border-radius:50%;background:#999}
 .pn-hoyv__g b{display:block;font-size:1.6rem;font-weight:600}
 .pn-hoyv__g small{display:block;font-size:1.25rem;opacity:.65;margin-top:2px}
-.pn-hoyv__g i[data-niv='Kids']{background:#E58AAE}.pn-hoyv__g i[data-niv='Iniciante']{background:#2fa3a8}.pn-hoyv__g i[data-niv='Progress']{background:#5a9bd0}
-.pn-hoyv__g i[data-niv='Intermedio']{background:#9b7bc7}.pn-hoyv__g i[data-niv='Avanzado']{background:#e0894d}.pn-hoyv__g i[data-niv='Federados']{background:#2C2C2B}
+.pn-hoyv__g i[data-niv='Kids']{background:#E0382D}.pn-hoyv__g i[data-niv='Iniciante']{background:#2E9E45}.pn-hoyv__g i[data-niv='Progress']{background:#EC6FA6}
+.pn-hoyv__g i[data-niv='Intermedio']{background:#F08A24}.pn-hoyv__g i[data-niv='Avanzado']{background:#fff;box-shadow:inset 0 0 0 1.5px #B5B1A8}.pn-hoyv__g i[data-niv='Federados']{background:#2C2C2B}

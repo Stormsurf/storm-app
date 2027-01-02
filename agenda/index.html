@@ -17,7 +17,7 @@
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/app.css?v=2">
 <script src="/agenda/gift/gift.js?v=3"></script>
-<script src="/agenda/escuela.js?v=64"></script>
+<script src="/agenda/escuela.js?v=65"></script>
 </head>
 <body>
 <header class="ap-top"><a href="https://www.stormsurf.cl" target="_blank" rel="noopener" aria-label="Storm"><img src="/img/storm-logo.png" alt="Storm" width="96" height="52"></a></header>
@@ -326,6 +326,18 @@
     ];
     StormEscuela.ir('reservas');
   }
+  // ?demo=1&vista=ficha (Isidora 2-1-2027): en la Agenda del día, abajo del círculo de pagado, el de la ficha (verde hecha, naranjo falta). Clases de ejemplo, no se guarda nada.
+  function demoFicha(){
+    const E = StormEscuela.datos(); if(!E) return;
+    const base = { estado: 'pagada', medio: 'POS', total: 70000, personas: 2, menores: 0, ayudantes: [], duracion: 90, telefono: '+56911112222', importante: [] };
+    E.rol = 'admin';
+    E.reservas = [
+      Object.assign({}, base, { ref: 'DEMO-FI1', fecha: E.hoy, hora: '09:30', nombre: 'Pagada y con fichas', instructores: ['Diego'], fichas: ['Camila Pérez', 'Tomás Pérez'] }),
+      Object.assign({}, base, { ref: 'DEMO-FI2', fecha: E.hoy, hora: '11:00', nombre: 'Pagada, falta 1 ficha', instructores: ['Emerson'], fichas: ['Ana Soto'] }),
+      Object.assign({}, base, { ref: 'DEMO-FI3', fecha: E.hoy, hora: '12:30', nombre: 'Sin pagar, sin fichas', instructores: ['Diego'], medio: 'Por pagar', fichas: [] }),
+      Object.assign({}, base, { ref: 'DEMO-FI4', fecha: E.hoy, hora: '14:00', nombre: 'Fichas en papel', instructores: ['Emerson'], personas: 1, total: 35000, fichas: [], fichasPapel: true })];
+    StormEscuela.ir('dia'); StormEscuela.dia(E.hoy);
+  }
   // ?demo=1&vista=terminos (Isidora 31-12): clase de ejemplo sin pagar, para cobrarla en la escuela.
   function demoTerminos(){
     const E = StormEscuela.datos(); if(!E) return;
@@ -350,7 +362,7 @@
     if(DEMO){ const vista = (/[?&]vista=([a-z]+)/.exec(location.search) || [])[1] || ''; // ?demo=1&vista=bono: bono a favor con clientes de ejemplo (Isidora 19-12)
       app.innerHTML = `<div class='pn-head'><div><h1>Agenda Storm</h1><p>Vista previa · ${vista === 'bono' ? 'bono a favor con clientes de ejemplo · no se guarda nada' : vista === 'fichas' || vista === 'link' || vista === 'terminos' ? 'clases de ejemplo · no se guarda nada' : vista === 'importante' ? 'como la ve Diego · clases de ejemplo · no se guarda nada' : vista === 'disponible' ? 'lunes 4 de enero de ejemplo · no se guarda nada' : vista === 'activarme' ? 'como lo ve Jean Marie · no se guarda nada' : 'solo mirar'}</p></div></div><div class='pn-escuela'></div>`;
       const dia = (/[?&]dia=(\d{4}-\d{2}-\d{2})/.exec(location.search) || [])[1]; // ?demo=1&dia=2027-01-04: abre ese día (horario de Verano)
-      StormEscuela.cargar(app.querySelector('.pn-escuela'), {email:'vista-previa', demo:'1', vista}).then(() => { if(vista === 'bono') StormEscuela.clase('DEMO-JAVIERA'); if(vista === 'fichas') demoFichas(); if(vista === 'link') demoLink(); if(vista === 'importante') demoImportante(); if(vista === 'terminos') demoTerminos(); if(vista === 'clases') demoClases(); if(vista === 'disponible' || vista === 'activarme') demoDisponible(vista === 'activarme'); if(dia) StormEscuela.dia(dia); }); return; }
+      StormEscuela.cargar(app.querySelector('.pn-escuela'), {email:'vista-previa', demo:'1', vista}).then(() => { if(vista === 'bono') StormEscuela.clase('DEMO-JAVIERA'); if(vista === 'fichas') demoFichas(); if(vista === 'link') demoLink(); if(vista === 'importante') demoImportante(); if(vista === 'terminos') demoTerminos(); if(vista === 'clases') demoClases(); if(vista === 'ficha') demoFicha(); if(vista === 'disponible' || vista === 'activarme') demoDisponible(vista === 'activarme'); if(dia) StormEscuela.dia(dia); }); return; }
     if(!auth) return login();
     app.innerHTML = `<div class='pn-head'><div><h1>Agenda Storm</h1><p>Clases particulares</p></div><button class='pn-link' id='pn-out'>Salir</button></div><div class='pn-escuela'></div>`;
     document.getElementById('pn-out').onclick = () => { borrar(); auth = null; login(); };
