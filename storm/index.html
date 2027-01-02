@@ -431,6 +431,21 @@ button.sp-fr{width:100%;border:0;text-align:left;font:inherit;color:inherit;curs
     if(DEMO && /[?&]vista=autorizaciones/.test(location.search)){ sessionStorage.setItem('storm-demo', '1'); root.innerHTML = `<div class='sp-panel' style='max-width:680px;margin:0 auto;padding:18px 14px 40px'><h1 style='font-size:2.2rem;margin:0 0 10px'>Academia de Verano</h1><div class='sp-pn'></div></div>`; window.StormPanel.demoAut(root.querySelector('.sp-pn')); return; }
     // Vista previa de qué toca hoy en el Verano (Isidora 30-12): ?demo=1&vista=hoy. Niños de ejemplo, no guarda nada.
     if(DEMO && /[?&]vista=hoy/.test(location.search)){ sessionStorage.setItem('storm-demo', '1'); root.innerHTML = `<div class='sp-panel' style='max-width:680px;margin:0 auto;padding:18px 14px 40px'><h1 style='font-size:2.2rem;margin:0 0 10px'>Academia de Verano</h1><div class='sp-pn'></div></div>`; window.StormPanel.demoHoy(root.querySelector('.sp-pn')); return; }
+    // ?demo=1&vista=inicio (Isidora 1-1-2027): pestaña Hoy con clases de ejemplo; desde las 19:00 muestra mañana. &hora=18:30 para ver otra hora.
+    if(DEMO && /[?&]vista=inicio/.test(location.search)){ sessionStorage.setItem('storm-demo', '1');
+      const hq = (location.search.match(/[?&]hora=(\d{1,2}):?(\d{2})/) || []);
+      if(hq.length){ const c0 = chileAhora(); window.STORM_DEMO_DESFASE = ((+hq[1]) * 60 + (+hq[2]) - c0.m) * 60000; }
+      const c = chileAhora(), f0 = c.f, f1 = sumar(f0, 1), fa = sumar(f0, -2);
+      const base = { estado: 'pagada', medio: 'POS', personas: 2, total: 60000, instructores: ['Diego'], saldos: [], importante: [] };
+      const E = { demo: true, rol: 'admin', yo: 'Isidora', hoy: f0, duracion: 90, instructores: [], reservas: [
+        Object.assign({}, base, { ref: 'D1', fecha: f0, hora: '11:00', nombre: 'Familia Pérez (ejemplo)' }),
+        Object.assign({}, base, { ref: 'D2', fecha: f0, hora: '17:00', nombre: 'Ana Soto (ejemplo)', personas: 1, instructores: ['Emerson'] }),
+        Object.assign({}, base, { ref: 'D3', fecha: f1, hora: '09:30', nombre: 'Luis Rojas (ejemplo)', personas: 1, instructores: ['Francisco'], importante: [{ nombre: 'Luis Rojas', items: [{ t: 'Asma', d: 'usa inhalador' }] }] }),
+        Object.assign({}, base, { ref: 'D4', fecha: f1, hora: '12:30', nombre: 'Familia Rivas (ejemplo)', personas: 3, instructores: ['Diego'] }),
+        Object.assign({}, base, { ref: 'D5', fecha: fa, hora: '15:30', nombre: 'Clase sin pagar (ejemplo)', estado: 'pendiente', medio: 'Por pagar', personas: 1, total: 35000, instructores: ['Emerson'] })] };
+      StormEscuela.datos = () => E; StormPanel.datos = () => null; StormPanel.verano = () => null; StormPanel.cargarVerano = null; StormPanel.cargarAdultos = null; StormPanel.adultos = () => null;
+      root.innerHTML = `<div style='max-width:680px;margin:0 auto;padding:18px 14px 40px'><h1 style='font-size:2.2rem;margin:0 0 4px'>Hoy · vista previa</h1><p style='font-size:1.3rem;color:#6d6c68;margin:0 0 14px'>Hora de ejemplo: ${Math.floor(c.m / 60)}:${String(c.m % 60).padStart(2, '0')}. Clases de ejemplo.</p><div data-a='hoy'></div></div>`;
+      area = 'hoy'; pintarHoy(); return; }
     if(DEMO && /[?&]vista=/.test(location.search)) sessionStorage.removeItem('storm-demo-vista');
     if(DEMO){ sessionStorage.setItem('storm-demo', '1'); root.innerHTML = `<div style='max-width:760px;margin:0 auto;padding:18px 14px 40px'><div data-a='dudas'></div></div>`; StormDudas.montar(root.querySelector('[data-a="dudas"]'), {email:'vista-previa', demo:'1'}); StormDudas.abrir(); return; }
     if(!auth) return login();
@@ -682,6 +697,9 @@ button.sp-fr{width:100%;border:0;text-align:left;font:inherit;color:inherit;curs
     const part = E ? E.reservas.filter(r => r.estado !== 'cancelada' && (equipo || r.instructores.includes(yo))) : [];
     const hoyF = E ? E.hoy : '';
     const partHoy = part.filter(r => r.fecha === hoyF);
+    // Isidora (1-1-2027): desde las 19:00 el día ya terminó; Hoy muestra primero lo que pasa mañana.
+    // Lo pendiente (sin pagar, rentas afuera, avisos) sigue igual.
+    const ch = chileAhora(), tarde = ch.m >= 19 * 60 && (!hoyF || hoyF === ch.f);
     // Isidora (31-12): lo importante de la ficha (alergias, medicamentos, operaciones…) se ve sin abrir la clase
     const impHoy = r => (r.importante || []).length ? `<small style='display:block;color:#a6402c;font-weight:700;margin-top:2px'>⚠️ ${r.importante.map(x => esc(x.nombre.split(' ')[0]) + ': ' + x.items.map(i => esc(i.t) + (i.d ? ' ' + esc(i.d) : '')).join(', ')).join(' · ')}</small>` : '';
     const falta = r => (r.saldos || []).some(x => !x.medio);
@@ -692,9 +710,13 @@ button.sp-fr{width:100%;border:0;text-align:left;font:inherit;color:inherit;curs
     const aduHoy = aduDe(hoyF || (ADU && ADU.hoy) || '');
     const faltan = P && P.actual ? P.actual.faltan.reduce((t, f) => t + f.alumnos.length, 0) : 0;
     const avisos = P && P.sinGrupo ? P.sinGrupo.length + (P.revisar || []).length : 0;
+    const man = E ? part.filter(r => r.fecha === sumar(hoyF, 1)) : [];
+    const acadMan = P && anualVisible() ? (P.clases || []).filter(c => c.cuando === 'Mañana') : [];
+    const aduMan = hoyF ? aduDe(sumar(hoyF, 1)) : [];
     const tile = (cls, ico, n, t, s, go) => `<button class='sp-tile ${cls}' data-go='${go}'><i>${ico}</i><b>${n}</b><span>${t}</span>${s ? `<small>${s}</small>` : ''}</button>`;
     let h = `<div class='sp-tiles'>
-      ${tile('', I.hoy, partHoy.length + acadHoy.filter(c => !c.cancelada).length + aduHoy.filter(c => !c.cancelada).length, 'clases hoy', partHoy.length ? partHoy.length + ' particular' + (partHoy.length === 1 ? '' : 'es') : '', 'hoy-lista')}
+      ${tarde ? tile('', I.hoy, man.length + acadMan.filter(c => !c.cancelada).length + aduMan.filter(c => !c.cancelada).length, 'clases mañana', man.length ? man.length + ' particular' + (man.length === 1 ? '' : 'es') : '', 'hoy-lista')
+        : tile('', I.hoy, partHoy.length + acadHoy.filter(c => !c.cancelada).length + aduHoy.filter(c => !c.cancelada).length, 'clases hoy', partHoy.length ? partHoy.length + ' particular' + (partHoy.length === 1 ? '' : 'es') : '', 'hoy-lista')}
       ${adm && anualVisible() ? tile(faltan ? 'warn' : 'ok', I.pago, faltan, 'faltan por pagar', 'Academia Anual', 'anual:pagos') : ''}
       ${adm ? tile(espera.length + atras.length ? 'warn' : 'ok', I.pago, espera.length + atras.length, 'particulares sin pagar', atras.length ? atras.length + (atras.length === 1 ? ' ya pasó' : ' ya pasaron') : '', atras.length ? 'sin-pagar' : 'part-pago') : ''}
       ${adm && avisos && anualVisible() ? tile('warn', I.grupo, avisos, 'avisos de la Anual', 'alumnos sin grupo o pagos', 'anual:avisos') : ''}
@@ -715,7 +737,12 @@ button.sp-fr{width:100%;border:0;text-align:left;font:inherit;color:inherit;curs
     acadHoy.forEach(c => lineas.push({ h: String(c.horario || '').slice(0, 5), html: `<button class='sp-line anual${c.cancelada ? ' cancel' : ''}' data-acl='${esc(StormPanel.clave(c))}'><span class='h'>${esc(String(c.horario || '').replace(/\s*hrs?\.?$/i, ''))}</span><span><b>${esc(c.clase)}</b><small>${c.cancelada ? 'Cancelada' : (c.van || 0) + ' alumnos'}</small></span><span class='tag'>Anual</span></button>` }));
     aduHoy.forEach(c => lineas.push({ h: String(c.hora || c.horario || '').slice(0, 5).padStart(5, '0'), html: aduLinea(c) }));
     lineas.sort((a, b) => a.h < b.h ? -1 : 1);
-    h += `<p class='sp-h3' id='hoy-lista'>El día de hoy</p>` + (lineas.length ? lineas.map(l => l.html).join('') : `<div class='sp-vacio'>Hoy no hay clases. 🌊</div>`);
+    if(tarde){
+      const mf = sumar(hoyF || ch.f, 1), [my, mm, md] = mf.split('-').map(Number), mdw = new Date(my, mm - 1, md).getDay();
+      const quedan = lineas.filter(l => aMinH(l.h) != null && aMinH(l.h) + 90 > ch.m); // lo de hoy que todavía no termina
+      h += `<p class='sp-h3' id='hoy-lista'>Mañana · ${DIAS[mdw]} ${md} de ${MESES[mm - 1]}</p>` + (man.length || acadMan.length || aduMan.length ? manHTML() : `<div class='sp-vacio'>Mañana no hay clases. 🌊</div>`);
+      if(quedan.length) h += `<p class='sp-h3'>Todavía hoy</p>` + quedan.map(l => l.html).join('');
+    } else h += `<p class='sp-h3' id='hoy-lista'>El día de hoy</p>` + (lineas.length ? lineas.map(l => l.html).join('') : `<div class='sp-vacio'>Hoy no hay clases. 🌊</div>`);
     // clases pasadas sin pagar
     if(atras.length){
       const fc = f => { const [y, m, d] = f.split('-'); return DIAS[new Date(+y, m - 1, +d).getDay()].slice(0, 3) + ' ' + (+d) + '/' + (+m); };
@@ -724,14 +751,10 @@ button.sp-fr{width:100%;border:0;text-align:left;font:inherit;color:inherit;curs
       h += `<p class='sp-h3' id='sin-pagar' style='color:#b5662b'>Ya pasaron y no se han pagado${tot ? ' · ' + clpS(tot) : ''}</p>` + atras.map(r => `<button class='sp-line debe' data-clase='${esc(r.ref)}'><span class='h'>${esc(fc(r.fecha))}<small>${esc(r.hora)}</small></span><span><b>${esc(r.nombre)}</b><small>${r.personas} persona${r.personas === 1 ? '' : 's'} · ${r.instructores.map(esc).join(' y ')}${debe(r) ? ' · ' + clpS(debe(r)) : ''}</small></span><span class='tag'>Cobrar</span></button>`).join('');
     }
     // lo que viene mañana
-    const man = E ? part.filter(r => r.fecha === sumar(hoyF, 1)) : [];
-    const acadMan = P && anualVisible() ? (P.clases || []).filter(c => c.cuando === 'Mañana') : [];
-    const aduMan = hoyF ? aduDe(sumar(hoyF, 1)) : [];
-    if(man.length || acadMan.length || aduMan.length){
-      h += `<p class='sp-h3'>Mañana</p>` + man.map(r => `<button class='sp-line' data-clase='${esc(r.ref)}'><span class='h'>${esc(r.hora)}</span><span><b>${esc(r.nombre)}</b><small>${r.personas} persona${r.personas === 1 ? '' : 's'} · ${r.instructores.map(esc).join(' y ')}</small>${impHoy(r)}</span><span class='tag'>Particular</span></button>`).join('')
+    function manHTML(){ return man.map(r => `<button class='sp-line' data-clase='${esc(r.ref)}'><span class='h'>${esc(r.hora)}</span><span><b>${esc(r.nombre)}</b><small>${r.personas} persona${r.personas === 1 ? '' : 's'} · ${r.instructores.map(esc).join(' y ')}</small>${impHoy(r)}</span><span class='tag'>Particular</span></button>`).join('')
         + acadMan.map(c => `<button class='sp-line anual${c.cancelada ? ' cancel' : ''}' data-acl='${esc(StormPanel.clave(c))}'><span class='h'>${esc(String(c.horario || '').replace(/\s*hrs?\.?$/i, ''))}</span><span><b>${esc(c.clase)}</b><small>${c.cancelada ? 'Cancelada' : (c.van || 0) + ' alumnos'}</small></span><span class='tag'>Anual</span></button>`).join('')
-        + aduMan.map(aduLinea).join('');
-    }
+        + aduMan.map(aduLinea).join(''); }
+    if(!tarde && (man.length || acadMan.length || aduMan.length)) h += `<p class='sp-h3'>Mañana</p>` + manHTML();
     el.innerHTML = h;
     if(rec && window.StormCheck) StormCheck.activar(el, pintarHoy);
     el.querySelectorAll('[data-clase]').forEach(b => b.onclick = () => { ir('particulares'); StormEscuela.clase(b.dataset.clase); });
