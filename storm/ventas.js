@@ -76,6 +76,7 @@
   .vd-t td{padding:5px 0 5px 8px;text-align:right;white-space:nowrap;border-top:1px solid #f0eeea}
   .vd-t td:first-child{text-align:left;padding-left:0;white-space:normal;color:#55544f}
   .vd-t tr.q td{font-weight:700;color:var(--ink)}
+  .vd-t tr.t td{color:#6d6c68;font-size:1.25rem}
   .vd-t tr.s td{border-top:0;padding-top:2px;padding-bottom:2px;color:#6d6c68;font-size:1.25rem}.vd-t tr.s td:first-child{padding-left:12px;color:#8a8986}
   .vd-t td.p{font-size:1.2rem;font-weight:700}.vd-t td.p.up{color:#1d7a46}.vd-t td.p.dn{color:#a6402c}
   .vd-t th small{display:block;font-size:1.05rem;font-weight:500;margin-top:1px}
@@ -90,7 +91,9 @@
   const Fc = f => { const t = fCorta(f); return t[0].toUpperCase() + t.slice(1); };
   // Isidora (1-1): que se entienda cómo se llega de la venta a cada número. Venta − instructores = queda (el total verde de su planilla 2026).
   // Isidora (1-1): simple. Venta y Ganancia (= venta − instructores, el total verde de su planilla 2026) y de dónde viene la ganancia.
-  const FILAS = [['Venta', x => x.total, ''], ['Ganancia', x => x.total - (x.instructores || 0), 'q'], ['Clases', x => x.ganancia || 0, 's'], ['Rentas', x => (x.tipos ? x.tipos.rentas : x.rentas) || 0, 's'], ['Tienda', x => (x.tipos ? x.tipos.tienda : x.tienda) || 0, 's']];
+  // Isidora (2-1): la tienda se achicó a la mitad: se ve aparte pero no suma en la ganancia. Ganancia = clases (sin instructores) + rentas.
+  const tiendaDe = x => (x.tipos ? x.tipos.tienda : x.tienda) || 0, rentasDe = x => (x.tipos ? x.tipos.rentas : x.rentas) || 0, ganDe = x => (x.ganancia || 0) + rentasDe(x);
+  const FILAS = [['Venta', x => x.total, ''], ['Ganancia', ganDe, 'q'], ['Clases', x => x.ganancia || 0, 's'], ['Rentas', rentasDe, 's'], ['Tienda · aparte', tiendaDe, 't']];
   const tabla = cols => `<table class='vd-t${cols.length > 2 ? ' c3' : ''}'><tr><th></th>${cols.map(([t]) => { const m = / (\d{4})$/.exec(t); return `<th>${esc(m ? t.slice(0, -5) : t)}${m ? `<small>${m[1]}</small>` : ''}</th>`; }).join('')}</tr>${FILAS.map(([n, f, c]) => `<tr class='${c}'><td>${n}</td>${cols.map(([, x]) => `<td>${clp(f(x))}</td>`).join('')}</tr>`).join('')}</table>`;
   const AP = { anual: 'Academia Anual', adultos: 'Academia Adultos', verano: 'Academia de Verano' };
   const hoyChile = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santiago' }).format(new Date());
@@ -146,11 +149,11 @@
     const dias = d.dias.map(x => x.total || x.aparte ? `<div class='vd-dia${abiertos.has(x.fecha) ? ' on' : ''}' data-vdd='${x.fecha}' role='button' tabindex='0' aria-expanded='${abiertos.has(x.fecha)}'>
         <div class='vd-top'><span><i>›</i>${esc(diaTxt(x.fecha, hoy))}</span><b>${clp(x.total)}</b></div>
         <div class='vd-bar'><em style='width:${Math.max(2, Math.round(x.total / max * 100))}%'></em></div>
-        <div class='vd-lin'>${x.total ? `Ganancia <b>${clp(x.total - x.instructores)}</b>` : ''}${x.aparte ? `<span class='vd-vl'>Aparte: ${esc(apTxt(x.aparteTipos))}</span>` : ''}</div>
+        <div class='vd-lin'>${x.total ? `Ganancia <b>${clp(ganDe(x))}</b>` : ''}${x.aparte ? `<span class='vd-vl'>Aparte: ${esc(apTxt(x.aparteTipos))}</span>` : ''}</div>
         <div class='vd-det'>${tabla([[x.fecha === hoy ? 'Hoy' : 'Este día', x]].concat(x.antes ? [[Fc(x.antes.fecha), x.antes]] : [], x.mismaFecha ? [[Fc(x.mismaFecha.fecha), x.mismaFecha]] : []))}${x.lista.length ? `<p class='vd-sub'>Cosa por cosa</p>${x.lista.map(item).join('')}` : ''}${x.aparteLista.length ? `<p class='vd-sub'>Academias · aparte</p>${x.aparteLista.map(itemAp).join('')}` : ''}</div></div>`
       : `<div class='vd-dia cero'><div class='vd-top'><span>${esc(diaTxt(x.fecha, hoy))}</span><b>Sin ventas</b></div>${x.antes ? `<div class='vd-ant'>${esc(Fc(x.antes.fecha))}: venta <b>${clp(x.antes.total)}</b></div>` : ''}</div>`).join('');
     el.innerHTML = `<div class='vd'>${demo ? `<div class='vd-demo'>Vista previa · datos de ejemplo, no se guarda nada.</div>` : ''}${cab}${resumen}<div class='vd-dias'>${dias || `<div class='vd-vacio'>Todavía no hay ventas este mes.</div>`}</div>
-      <p class='vd-nota'>Cuenta lo que se hizo cada día: cada clase particular el día de la clase (aunque se haya pagado antes o falte pagar; la de un pack vale el pack dividido por sus clases), cada renta el día que salió y la tienda el día de la venta. Las academias no tienen clase del día: van aparte con lo que pagaron. Ganancia = venta menos lo que se paga a los instructores (igual que el total verde de la planilla 2026): clases ya sin instructores, más rentas y tienda (a la tienda no se le descuenta lo que costaron los productos). Al abrir el día se compara con el mismo día de la semana y con la misma fecha del año pasado (de la planilla 2026, que tiene cada día de enero a junio; de julio a noviembre no hay días para comparar).${mes === PRIMER_MES ? ' Noviembre parte el 24, cuando todo empezó a anotarse en el Panel.' : ''}</p></div>`;
+      <p class='vd-nota'>Cuenta lo que se hizo cada día: cada clase particular el día de la clase (aunque se haya pagado antes o falte pagar; la de un pack vale el pack dividido por sus clases), cada renta el día que salió y la tienda el día de la venta. Las academias no tienen clase del día: van aparte con lo que pagaron. Ganancia = clases ya sin lo que se paga a los instructores, más rentas. La tienda se muestra aparte y no suma en la ganancia (este año es más chica que el año pasado). En la planilla 2026 la renta venía dentro de Tienda: aquí ya está separada. Al abrir el día se compara con el mismo día de la semana y con la misma fecha del año pasado (de la planilla 2026, que tiene cada día de enero a junio; de julio a noviembre no hay días para comparar).${mes === PRIMER_MES ? ' Noviembre parte el 24, cuando todo empezó a anotarse en el Panel.' : ''}</p></div>`;
     enlazar();
   }
   function enlazar() {
