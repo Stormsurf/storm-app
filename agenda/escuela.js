@@ -646,10 +646,10 @@
   // Isidora (31-12): lo importante de la ficha (alergias, medicamentos, operaciones, embarazo, otros) a la vista del instructor
   const impTxt = x => x.items.map(i => esc(i.t) + (i.d ? ': ' + esc(i.d) : '')).join(' · ');
   const impLinea = r => (r.importante || []).length ? `<p class='es-imp'>⚠️ ${r.importante.map(x => `<b>${esc(x.nombre.split(' ')[0])}</b> ${impTxt(x)}`).join('<br>⚠️ ')}</p>` : '';
-  // Isidora (2-1-2027): en la Agenda, abajo del círculo de pagado va uno chico de la ficha (verde hecha, naranjo falta)
+  // Isidora (2-1-2027): en la Agenda, abajo del círculo de pagado va uno chico naranjo de la ficha, solo si falta alguna
   const fichaOk = r => r.fichasPapel || (r.fichas || []).length >= r.personas;
   const dbIcos = r => { const pg = r.medio ? `<i class='es-dbp${estadoDe(r).c === 'ok' ? '' : ' no'}' title='${esc(estadoDe(r).t)}'>$</i>` : '';
-    const fi = r.estado !== 'pendiente' ? `<i class='es-dbp es-dbfi${fichaOk(r) ? '' : ' no'}' title='${r.fichasPapel ? 'Fichas en papel' : 'Fichas ' + (r.fichas || []).length + ' de ' + r.personas}'>${ICO_S.ficha}</i>` : '';
+    const fi = r.estado !== 'pendiente' && !fichaOk(r) ? `<i class='es-dbp es-dbfi no' title='Faltan fichas: ${(r.fichas || []).length} de ${r.personas}'>${ICO_S.ficha}</i>` : '';
     return pg || fi ? `<span class='es-dbic'>${pg}${fi}</span>` : ''; };
   const gentes = r => `${r.personas} persona${r.personas === 1 ? '' : 's'}${r.menores ? ' · ' + r.menores + ' menor' + (r.menores === 1 ? '' : 'es') + ' de 8' : ''}${r.ninos ? ' · ' + r.ninos + ' de 8 a 11' : ''}${r.nivel === 'intermedio' ? ' · Intermedio' : ''}`;
   // tarjeta de la lista: se toca y abre la clase
