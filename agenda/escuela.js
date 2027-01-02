@@ -62,6 +62,7 @@
   .es-f label{min-width:0}
   .es-dbp{float:right;font-style:normal;width:18px;height:18px;border-radius:50%;background:#2f9a6a;color:#fff;font-size:1.1rem;font-weight:800;display:grid;place-items:center;margin-left:4px}
   .es-dbp.no{background:#e0a03a}
+  .es-dbic{float:right;display:flex;flex-direction:column;gap:3px;margin-left:4px}.es-dbic .es-dbp{float:none;margin:0}.es-dbfi svg{width:12px;height:12px}
   .es-db.pend{background:#E3F1F1;color:#0f6e74;border:1.5px dashed #0f6e74}
   .es-db.otra{background:#F3F1EC;color:#6b6a67;border:1.5px dashed #c9c5bd;cursor:default;z-index:1}
   @media (min-width:1000px){.es-db{font-size:1.25rem}.es-db b{font-size:1.4rem}.es-dbh{font-size:1.2rem}} /* computador: letras de las clases levemente más grandes, mismo tamaño de calendario (Isidora 16-11) */
@@ -645,6 +646,11 @@
   // Isidora (31-12): lo importante de la ficha (alergias, medicamentos, operaciones, embarazo, otros) a la vista del instructor
   const impTxt = x => x.items.map(i => esc(i.t) + (i.d ? ': ' + esc(i.d) : '')).join(' · ');
   const impLinea = r => (r.importante || []).length ? `<p class='es-imp'>⚠️ ${r.importante.map(x => `<b>${esc(x.nombre.split(' ')[0])}</b> ${impTxt(x)}`).join('<br>⚠️ ')}</p>` : '';
+  // Isidora (2-1-2027): en la Agenda, abajo del círculo de pagado va uno chico de la ficha (verde hecha, naranjo falta)
+  const fichaOk = r => r.fichasPapel || (r.fichas || []).length >= r.personas;
+  const dbIcos = r => { const pg = r.medio ? `<i class='es-dbp${estadoDe(r).c === 'ok' ? '' : ' no'}' title='${esc(estadoDe(r).t)}'>$</i>` : '';
+    const fi = r.estado !== 'pendiente' ? `<i class='es-dbp es-dbfi${fichaOk(r) ? '' : ' no'}' title='${r.fichasPapel ? 'Fichas en papel' : 'Fichas ' + (r.fichas || []).length + ' de ' + r.personas}'>${ICO_S.ficha}</i>` : '';
+    return pg || fi ? `<span class='es-dbic'>${pg}${fi}</span>` : ''; };
   const gentes = r => `${r.personas} persona${r.personas === 1 ? '' : 's'}${r.menores ? ' · ' + r.menores + ' menor' + (r.menores === 1 ? '' : 'es') + ' de 8' : ''}${r.ninos ? ' · ' + r.ninos + ' de 8 a 11' : ''}${r.nivel === 'intermedio' ? ' · Intermedio' : ''}`;
   // tarjeta de la lista: se toca y abre la clase
   function tarjeta(r, admin) {
@@ -1223,7 +1229,7 @@
       });
       E.reservas.filter(r => r.fecha === f && va(r, n)).forEach(r => {
         const a = aMin(r.hora);
-        col += `<button class='es-db${r.estado === 'pendiente' ? ' pend' : ''}' data-dr='${esc(r.ref)}' style='top:${top(a)}px;height:${alto(r.duracion || E.duracion) - 2}px'>${r.medio ? `<i class='es-dbp${estadoDe(r).c === 'ok' ? '' : ' no'}'>$</i>` : ''}<em class='es-dbh'>${esc(r.hora)}<span class='es-dbf'>–${esc(fin(r.hora, r.duracion))}</span></em><b>${esc(r.nombre)}</b><small>${r.personas} pers.${r.nivel === 'intermedio' ? ' · Interm.' : ''}${r.menores ? ' · ' + r.menores + ' niños' : ''}${r.estado === 'pendiente' ? ' · esperando pago' : ''}${r.instructores.includes(n) ? '' : ' · ayudante'}</small>${(r.importante || []).length ? `<small class='es-dbi'>⚠️ ${r.importante.map(x => esc(x.items.map(i => i.t).join(', '))).join(' · ')}</small>` : ''}</button>`;
+        col += `<button class='es-db${r.estado === 'pendiente' ? ' pend' : ''}' data-dr='${esc(r.ref)}' style='top:${top(a)}px;height:${alto(r.duracion || E.duracion) - 2}px'>${dbIcos(r)}<em class='es-dbh'>${esc(r.hora)}<span class='es-dbf'>–${esc(fin(r.hora, r.duracion))}</span></em><b>${esc(r.nombre)}</b><small>${r.personas} pers.${r.nivel === 'intermedio' ? ' · Interm.' : ''}${r.menores ? ' · ' + r.menores + ' niños' : ''}${r.estado === 'pendiente' ? ' · esperando pago' : ''}${r.instructores.includes(n) ? '' : ' · ayudante'}</small>${(r.importante || []).length ? `<small class='es-dbi'>⚠️ ${r.importante.map(x => esc(x.items.map(i => i.t).join(', '))).join(' · ')}</small>` : ''}</button>`;
       });
       if (f === E.hoy) { const ahora = new Date(), m = ahora.getHours() * 60 + ahora.getMinutes(); if (m > D_INI && m < D_FIN) col += `<div class='es-ahora' style='top:${top(m)}px'></div>`; }
       h += col + `</div>`;
