@@ -129,7 +129,7 @@ body{font-family:'DM Sans',system-ui,sans-serif;-webkit-font-smoothing:antialias
       '<div class="tags"><span>' + dec(x.altura) + ' m</span><span>' + flecha(x.grados) + (x.direccion || '') + '</span><span>' + (x.periodo == null ? '–' : x.periodo) + ' s</span></div></div>'; }).join('') + '</div>';
     h += '<p class="sm-nota">Cada día muestra el momento de más energía entre las 8:00 y las 20:00.</p>';
     h += '<div class="sm-cta"><a href="' + RESERVAR + '">Reserva tu clase</a></div>';
-    h += '<p class="sm-nota" style="margin-top:28px">Estimaciones con datos de <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>. La marea viene de un modelo: sirve para saber a qué hora sube o baja, no para navegar.</p>';
+    h += '<p class="sm-nota" style="margin-top:28px">Mareas calculadas por Storm con el mareógrafo de Valparaíso, ajustadas a la tabla de San Antonio. Olas: pronóstico NOAA WaveWatch III. Son estimaciones: no sirven para navegar.</p>';
     body.innerHTML = h;
     requestAnimationFrame(function(){ setTimeout(function(){ body.querySelectorAll('.bar i').forEach(function(b){ b.style.width = b.getAttribute('data-w') + '%'; }); }, 60); });
   }
