@@ -49,7 +49,7 @@
   <div class="ad-pay" id="planes">
     <button class="ad-opt on" data-plan="4 clases"><small>4 clases · 6 semanas</small><b>$60.000</b><small>Sale $15.000 la clase</small></button>
     <button class="ad-opt" data-plan="8 clases"><small>8 clases · 6 semanas</small><b>$100.000</b><small>Sale $12.500 la clase</small></button>
-    <button class="ad-opt" data-plan="Suelta" style="grid-column:1/-1"><small>Clase suelta</small><b>$18.000</b><small>Con un plan te ahorras hasta $5.500 por clase</small></button>
+    <button class="ad-opt" data-plan="Suelta" id="suelta" style="grid-column:1/-1"><small>Clase suelta</small><b>$18.000</b><small>Con un plan te ahorras hasta $5.500 por clase</small></button>
   </div>
   <h2 class="ad-h2">Tus datos</h2>
   <div class="ad-card">
@@ -66,6 +66,9 @@
 (() => {
   const API = "https://script.google.com/macros/s/AKfycbyFZiJBhEoWR3-mekjXfea3O0BbDItazLHQRUkCpWOUZOwJ4612kgiGsg4ocWpGBgO3/exec";
   let plan = '4 clases';
+  // Enero y febrero (Verano): sin clase suelta, solo planes.
+  const mes = +new Intl.DateTimeFormat('en-US', {timeZone:'America/Santiago', month:'numeric'}).format(new Date());
+  if(mes === 1 || mes === 2) document.getElementById('suelta').remove();
   const $ = s => document.querySelector(s);
   document.querySelectorAll('[data-plan]').forEach(b => b.onclick = () => { plan = b.dataset.plan; document.querySelectorAll('[data-plan]').forEach(x => x.classList.toggle('on', x === b)); });
   const err = t => { $('#err').innerHTML = t ? `<div class="ad-err">${t.replace(/[<>&]/g, '')}</div>` : ''; };

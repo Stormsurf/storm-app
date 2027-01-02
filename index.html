@@ -459,6 +459,11 @@ body:has(.mc-hero--login) .ap-top{display:none}
         'Skate': pl(49000, ['lunes'], {surfskate:15000}, {}, false)}}],
         alumnos:[{alumno:'Martina Soto', beca:null, pendientes:[]}, {alumno:'Tomás Soto', beca:null, pendientes:[]}]},
       'calendario': {ok:true, clases, canceladas:[]}, 'uso': {ok:true},
+      // Academia de Adultos de ejemplo (?demo=1&vista=adultos)
+      'adultos-mi': {ok:true, alumno:{nombre:'Carla Soto'}, clase:18000, cuenta:{plan:'4 clases', pagadas:4, fue:['2027-01-02'], quedan:3, vence:'2027-02-12', debe:0, debeClases:0},
+        planes:{'4 clases':{monto:60000, clases:4, semanas:6}, '8 clases':{monto:100000, clases:8, semanas:6}, 'Suelta':{monto:18000, clases:1}},
+        pasadas:[{fecha:'2027-01-02', texto:'sábado 2 de enero', horario:'9:00 a 11:00', fui:true}],
+        proximas:[{fecha:'2027-01-06', texto:'miércoles 6 de enero', horario:'9:00 a 11:00', voy:false}, {fecha:'2027-01-09', texto:'sábado 9 de enero', horario:'9:00 a 11:00', voy:false}]},
       // Academia de Verano de ejemplo con avisos del equipo y fotos (Isidora 13-12)
       'mi-verano': {ok:true, email:'ejemplo@storm.cl', traer:'Traje, toalla, bloqueador, agua y colación.', aviso:{titulo:'Mañana en Storm 🌊', texto:'Nos vemos mañana a las 9:00 con traje puesto. Martina entrena a las 9:00. Te avisamos dónde vamos a surfear.'},
         mensajes:[{cuando:'Para mañana', de:'Diego', grupo:'Federados', enviado:'hoy 19:05', mensaje:'Mañana nos juntamos 8:30 en la escuela y vamos a surfear a Punta de Lobos. Traigan colación, agua y bloqueador. ¡Se viene buen mar!', fotos:[fotoDemo(0), fotoDemo(1)]},
@@ -1239,6 +1244,8 @@ body:has(.mc-hero--login) .ap-top{display:none}
     { url:'/familias/respira-como-surfista.html', icono:'🌬️', titulo:'Respira como surfista', texto:'Respiración y calma para entrenar fuera del agua.' },
     { url:'/familias/surf-desde-cero.html', icono:'🏄', titulo:'Surf desde cero', texto:'Las partes de tu tabla y si eres regular o goofy.' }
   ];
+  // Enero y febrero (Verano): no se vende clase suelta de Adultos, solo planes. "Pagar lo que debo" sigue.
+  const adSinSuelta = () => [0, 1].includes(mesHoy());
   const adFecha = iso => { const d = new Date(iso + 'T12:00'); return d.getDate() + ' de ' + MESES[d.getMonth()]; };
   function renderAdultos(d){
     const c = d.cuenta || {}, P = d.planes || {}, t = new Date();
@@ -1265,7 +1272,7 @@ body:has(.mc-hero--login) .ap-top{display:none}
     const p4 = P['4 clases'] || {}, p8 = P['8 clases'] || {}, ps = P['Suelta'] || {};
     h += `<div class='ad-pay'><button class='ad-opt best' data-adpay='4 clases'><small>4 clases · ${p4.semanas} semanas</small><b>${clp(p4.monto)}</b><small>Sale ${clp(p4.monto/p4.clases)} la clase</small></button>
       <button class='ad-opt' data-adpay='8 clases'><small>8 clases · ${p8.semanas} semanas</small><b>${clp(p8.monto)}</b><small>Sale ${clp(p8.monto/p8.clases)} la clase</small></button>
-      <button class='ad-opt' data-adpay='Suelta' style='grid-column:1/-1'><small>Clase suelta</small><b>${clp(ps.monto)}</b><small>Con un plan te ahorras hasta ${clp(ps.monto - p8.monto/p8.clases)} por clase</small></button></div>
+      ${adSinSuelta() ? '' : `<button class='ad-opt' data-adpay='Suelta' style='grid-column:1/-1'><small>Clase suelta</small><b>${clp(ps.monto)}</b><small>Con un plan te ahorras hasta ${clp(ps.monto - p8.monto/p8.clases)} por clase</small></button>`}</div>
       <p class='mc-note'>Pagas en línea y queda anotado solo.</p>`;
     h += `<div class='mc-card mc-cta'><p><b>¿Tienes dudas?</b>Escríbenos y te ayudamos.</p><a class='mc-go mc-go--sm mc-wa' href='https://wa.me/56966392504' target='_blank' rel='noopener'>WhatsApp</a></div></div>`;
     app.innerHTML = h;
