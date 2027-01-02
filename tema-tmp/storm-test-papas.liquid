@@ -77,7 +77,7 @@
       <div class="stq__step"><span data-stq-count></span><button type="button" class="stq__back" data-stq-back>← {{ section.settings.back_label }}</button></div>
       <div class="stq__panel" data-stq-qpanel aria-live="polite">
         <h2 class="stq__q" data-stq-q tabindex="-1"></h2>
-        <div class="stq__opts" data-stq-opts role="list"></div>
+        <div class="stq__opts" data-stq-opts></div>
       </div>
     </div>
 
@@ -168,7 +168,7 @@
     opts.innerHTML='';
     q.o.forEach(function(label,k){
       if(!label)return;
-      var b=document.createElement('button');b.type='button';b.className='stq__opt'+(A[q.id]===k?' is-on':'');b.setAttribute('role','listitem');
+      var b=document.createElement('button');b.type='button';b.className='stq__opt'+(A[q.id]===k?' is-on':'');
       var n=document.createElement('b');n.textContent=String.fromCharCode(65+k);n.setAttribute('aria-hidden','true');
       var s=document.createElement('span');s.textContent=label;
       b.appendChild(n);b.appendChild(s);
@@ -192,10 +192,10 @@
     var adv=(A.mar>=3);
     $('[data-r-stage]').textContent=st.n;
     $('[data-r-stage-text]').textContent=st.t;
-    var seen=false;
+    
     root.querySelectorAll('[data-r-route] span').forEach(function(s){
       var on=s.getAttribute('data-key')===sk;
-      s.className=on?'is-on':(!seen&&ORDER.indexOf(s.getAttribute('data-key'))<ORDER.indexOf(sk)?'is-past':'');
+      s.className=on?'is-on':(ORDER.indexOf(s.getAttribute('data-key'))<ORDER.indexOf(sk)?'is-past':'');
     });
     root.querySelectorAll('[data-program]').forEach(function(c){
       var me=c.getAttribute('data-program')===pk;c.hidden=!me;
