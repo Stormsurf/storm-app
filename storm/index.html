@@ -69,11 +69,11 @@ main .pn{max-width:1440px}
 .sp-line.anual{border-left-color:#61A1C8}.sp-line.anual .tag{background:#E6F1F8;color:#2d6e94}
 .sp-line.verano{border-left-color:#e0b43a}.sp-line.verano .tag{background:#FFF4CC;color:#7a5a00}
 .sp-line.cancel{opacity:.55}
-.sp-marea{display:flex;flex-direction:column;gap:4px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:8px 12px;margin-bottom:10px;font-size:1.25rem;color:#8a8986}
-.sp-marea>div{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 12px}
-.sp-marea em{font-style:normal;font-weight:700;color:#0f6e74;min-width:76px}
-.sp-marea b{font-weight:600;color:var(--ink);margin-left:3px}
-.sp-marea .pas{opacity:.45}
+.sp-marea{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;align-items:baseline;background:#fff;border:1px solid var(--line);border-radius:14px;padding:8px 12px;margin-bottom:10px;font-size:1.25rem;color:#8a8986}
+.sp-marea em{font-style:normal;font-weight:600;color:#55544f;white-space:nowrap}.sp-marea strong{font-weight:700;color:#0f6e74}
+.sp-marea>div{display:flex;flex-wrap:wrap;gap:2px 9px}
+.sp-marea span{white-space:nowrap}.sp-marea b{font-weight:600;color:var(--ink);margin-left:2px}
+.sp-marea i{font-style:normal;font-size:.8em}.sp-marea .al i{color:#0f6e74}.sp-marea .pas{opacity:.4}
 .sp-vacio{background:#fff;border:1px dashed var(--line);border-radius:14px;padding:18px;text-align:center;color:#8a8986;font-size:1.35rem;margin-top:8px}
 .sp-pronto{background:#fff;border-radius:18px;padding:22px;border:1px solid var(--line)}
 .sp-pronto h3{margin:0 0 6px}.sp-pronto p{margin:0;font-size:1.4rem;color:#55544f;line-height:1.5}
@@ -705,9 +705,9 @@ button.sp-fr{width:100%;border:0;text-align:left;font:inherit;color:inherit;curs
     if(!mar) return '';
     const ch = chileAhora(), f0 = ch.f;
     const fila = (t, f) => { const ms = (mar.dias.find(d => d.fecha === f) || {}).mareas || []; if(!ms.length) return '';
-      return `<div><em>${t}</em>${ms.map(m => `<span${f === f0 && aMinH(m.hora) < ch.m ? " class='pas'" : ''}>${m.tipo === 'alta' ? 'alta' : 'baja'}<b>${esc(String(m.hora).replace(/^0/, ''))}</b></span>`).join('')}</div>`; };
-    const a = fila('Marea hoy', f0), b = fila(a ? 'Mañana' : 'Marea mañana', sumar(f0, 1));
-    return a || b ? `<div class='sp-marea'>${a}${b}</div>` : '';
+      return `<em>${t}</em><div>${ms.map(m => `<span class='${m.tipo === 'alta' ? 'al' : 'ba'}${f === f0 && aMinH(m.hora) < ch.m ? ' pas' : ''}' title='Marea ${m.tipo === 'alta' ? 'alta' : 'baja'}'><i>${m.tipo === 'alta' ? '▲' : '▼'}</i><b>${esc(String(m.hora).replace(/^0/, ''))}</b></span>`).join('')}</div>`; };
+    const a = fila('Hoy', f0), b = fila('Mañana', sumar(f0, 1));
+    return a || b ? `<div class='sp-marea'><strong>Marea</strong><small style='font-size:1.1rem'><span class='al'><i>▲</i> alta</span> · <i>▼</i> baja</small>${a}${b}</div>` : '';
   }
   function pintarHoy(){
     const el = root.querySelector('[data-a="hoy"]'); if(!el) return;
