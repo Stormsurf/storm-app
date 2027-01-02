@@ -48,7 +48,7 @@
 .stq__why:empty{display:none}
 .stq__acts{display:flex;flex-wrap:wrap;align-items:center;gap:14px 20px}
 .stq__link{color:var(--ink);font-weight:600;font-size:1.55rem;text-decoration:underline;text-underline-offset:3px}
-.stq__tip{display:flex;gap:12px;align-items:flex-start;padding:16px 18px;border-radius:16px;background:var(--y);margin-bottom:14px;font-size:1.55rem;line-height:1.45}
+.stq__tip{display:block;padding:16px 18px;border-radius:16px;background:var(--y);margin-bottom:14px;font-size:1.55rem;line-height:1.45}
 .stq__tip[hidden]{display:none}
 .stq__tip a{color:var(--ink);font-weight:700}
 .stq__foot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;margin-top:22px;font-size:1.45rem}
@@ -195,7 +195,7 @@
     
     root.querySelectorAll('[data-r-route] span').forEach(function(s){
       var on=s.getAttribute('data-key')===sk;
-      s.className=on?'is-on':(ORDER.indexOf(s.getAttribute('data-key'))<ORDER.indexOf(sk)?'is-past':'');
+      s.className=on?'is-on':(s.getAttribute('data-key')!=='kids'&&ORDER.indexOf(s.getAttribute('data-key'))<ORDER.indexOf(sk)?'is-past':'');
     });
     root.querySelectorAll('[data-program]').forEach(function(c){
       var me=c.getAttribute('data-program')===pk;c.hidden=!me;
