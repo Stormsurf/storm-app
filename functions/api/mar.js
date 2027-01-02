@@ -64,7 +64,7 @@ async function olas(desde, hasta) {
   return out;
 }
 
-/** Viento de GFS cada 3 h: [{ ms, kmh, dir (de dónde viene, grados) }] */
+/** Viento de GFS cada 3 h (nudos calculados desde m/s, no desde km/h): [{ ms, kmh, nudos, dir (de dónde viene, grados) }] */
 async function vientos(desde, hasta) {
   const iso = ms => new Date(ms).toISOString().slice(0, 13) + ':00:00Z';
   const rango = `[(${iso(desde)}):1:(${iso(hasta)})][(${LAT})][(${LON})]`;
@@ -73,7 +73,7 @@ async function vientos(desde, hasta) {
   const d = await r.json();
   const c = d.table.columnNames, I = n => c.indexOf(n);
   return d.table.rows.map(f => { const u = f[I('ugrd10m')], v = f[I('vgrd10m')];
-    return u == null || v == null || isNaN(u) || isNaN(v) ? null : { ms: Date.parse(f[I('time')]), kmh: Math.round(Math.hypot(u, v) * 3.6), dir: (Math.atan2(-u, -v) * 180 / Math.PI + 360) % 360 }; }).filter(Boolean);
+    return u == null || v == null || isNaN(u) || isNaN(v) ? null : { ms: Date.parse(f[I('time')]), kmh: Math.round(Math.hypot(u, v) * 3.6), nudos: Math.round(Math.hypot(u, v) * 1.943844), dir: (Math.atan2(-u, -v) * 180 / Math.PI + 360) % 360 }; }).filter(Boolean);
 }
 
 async function armar() {
@@ -91,7 +91,7 @@ async function armar() {
     olas(Math.max(ini, ahoraMs - 3 * 3600000), fin).catch(() => null),
     vientos(Math.max(ini, ahoraMs - 3 * 3600000), fin).catch(() => null),
   ]);
-  const vientoDe = x => x ? { kmh: x.kmh, direccion: punto(x.dir), grados: Math.round(x.dir) } : null;
+  const vientoDe = x => x ? { kmh: x.kmh, nudos: x.nudos, direccion: punto(x.dir), grados: Math.round(x.dir) } : null;
   const vAhora = V && V.length ? V.reduce((a, b) => Math.abs(b.ms - ahoraMs) < Math.abs(a.ms - ahoraMs) ? b : a) : null;
   const swellDe = o => { if (!o) return null; const e = energia(o.h, o.t); return { altura: r1(o.h), periodo: o.t == null ? null : Math.round(o.t), direccion: punto(o.dir), grados: o.dir == null ? null : Math.round(o.dir), energia: e }; };
   // Olas de ahora: la hora más cercana que haya (WW3 viene cada 1 h o cada 3 h)
