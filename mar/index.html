@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>El mar en Matanzas · Storm</title>
+<meta name="description" content="Olas, viento y mareas de hoy en Matanzas, y los mejores horarios para tu clase de surf con Storm.">
+<link rel="icon" href="/icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@300;400;500;600&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600&display=swap" rel="stylesheet">
+<style>
+html,body{margin:0;background:#fff}
+body{font-family:'DM Sans',system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+</style>
+</head>
+<body>
+<!-- ============ STORM · El mar en Matanzas (la misma sección va en el inicio de stormsurf.cl) ============ -->
+<section id="storm-mar" class="sm" data-api="/api/mar" data-reservar="https://app.stormsurf.cl/reservar/">
+<style>
+.sm{--ink:#2C2C2B;--mute:#6b6a67;--ac:#61A1C8;--ac-dk:#2d6e94;--soft:#E6F1F8;--sand:#F5F1EA;--line:rgba(44,44,43,.1);color:var(--ink);font-family:'DM Sans',system-ui,sans-serif;max-width:720px;margin:0 auto;padding:48px 20px 56px;box-sizing:border-box}
+.sm *{box-sizing:border-box}
+.sm h2,.sm h3,.sm .n{font-family:'Barlow Condensed',sans-serif;font-weight:400;letter-spacing:.005em}
+.sm h2{font-size:44px;line-height:1;margin:0;text-align:center;font-weight:300}
+.sm .sub{text-align:center;color:var(--mute);font-size:15px;margin:10px 0 0}
+.sm .sub b{color:var(--ink);font-weight:500}
+.sm h3{font-size:28px;margin:44px 0 6px;text-align:center;font-weight:400}
+.sm .exp{text-align:center;color:var(--mute);font-size:14.5px;margin:0 auto 18px;max-width:460px;line-height:1.45}
+.sm .n{font-weight:500;line-height:1}
+.sm .cap{font-size:12px;letter-spacing:.09em;text-transform:uppercase;font-weight:600;color:var(--mute)}
+/* Mareas */
+.sm-prox{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:28px}
+.sm-prox>div{border-radius:18px;padding:18px 14px 16px;text-align:center;background:var(--soft)}
+.sm-prox>div.al{background:var(--ink);color:#fff}.sm-prox>div.al .cap{color:rgba(255,255,255,.7)}
+.sm-prox .n{font-size:54px;margin:8px 0 4px}
+.sm-prox small{font-size:13.5px;opacity:.8}
+.sm-curva{margin:14px 0 0;background:var(--sand);border-radius:18px;padding:14px 14px 8px}
+.sm-curva svg{display:block;width:100%;height:auto;overflow:visible}
+.sm-curva .cap{display:flex;justify-content:space-between}
+.sm-hoy{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:10px}
+.sm-hoy span{background:#fff;border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:14px}
+.sm-hoy span b{font-weight:600}
+/* Horarios */
+.sm-clases{display:grid;gap:10px}
+.sm-clase{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px;border-radius:16px;background:var(--sand)}
+.sm-clase .n{font-size:32px;margin-top:3px}
+.sm-clase small{display:block;color:var(--ac-dk);font-size:13.5px;font-weight:500;margin-top:3px}
+.sm-clase a{flex:none;background:var(--ink);color:#fff;text-decoration:none;border-radius:999px;padding:11px 18px;font-size:14.5px;font-weight:600}
+.sm-clase a:active{transform:scale(.97)}
+.sm-clase.no{background:#fff;border:1px dashed var(--line)}
+.sm-clase.no p{margin:4px 0 0;color:var(--mute);font-size:14px}
+/* Olas y viento */
+.sm-ahora{background:var(--ink);color:#fff;border-radius:20px;padding:20px 16px 18px;display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center}
+.sm-ahora .cap{color:rgba(255,255,255,.65);display:block}
+.sm-ahora .n{font-size:40px;margin-top:6px}.sm-ahora .n i{font-style:normal;font-size:18px;opacity:.75;margin-left:2px}
+.sm-ahora small{display:block;font-size:12.5px;opacity:.7;margin-top:4px}
+.sm-ahora .en{grid-column:1/-1;border-top:1px solid rgba(255,255,255,.15);margin-top:10px;padding-top:14px}
+.sm-ahora .en .n{font-size:46px}
+.sm-ahora .en b{display:block;color:var(--ac);font-size:13px;letter-spacing:.09em;text-transform:uppercase;margin-top:4px}
+.sm-flecha{display:inline-block;transition:transform .6s;font-size:.7em;margin-right:4px;vertical-align:.08em}
+.sm-dias{display:grid;gap:8px;margin-top:10px}
+.sm-dia{border-radius:14px;background:#F4F5F6;padding:12px 14px}
+.sm-dia .top{display:flex;align-items:center;gap:12px}
+.sm-dia .top .cap{width:72px;flex:none;color:var(--ink)}
+.sm-dia .bar{flex:1;height:8px;border-radius:9px;background:#fff;overflow:hidden}
+.sm-dia .bar i{display:block;height:100%;border-radius:9px;background:var(--ac);width:0;transition:width 1s cubic-bezier(.2,.8,.2,1)}
+.sm-dia .top .n{font-size:26px;min-width:64px;text-align:right}.sm-dia .top .n i{font-style:normal;font-size:13px;opacity:.6;margin-left:2px}
+.sm-dia .tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;align-items:center}
+.sm-dia .tags span{background:#fff;border-radius:8px;padding:4px 9px;font-size:13.5px;font-weight:500}
+.sm-dia .tags em{font-style:normal;color:var(--mute);font-size:13.5px;margin-left:2px}
+.sm-nota{color:var(--mute);font-size:12.5px;text-align:center;margin:12px auto 0;line-height:1.45;max-width:520px}
+.sm-nota a{color:inherit}
+.sm-err{text-align:center;color:var(--mute);padding:30px 0}
+.sm-carga{height:120px;border-radius:18px;background:linear-gradient(90deg,#f3f3f1 25%,#eaeae7 50%,#f3f3f1 75%);background-size:200% 100%;animation:smc 1.2s infinite;margin-top:24px}
+@keyframes smc{to{background-position:-200% 0}}
+@media(min-width:720px){.sm h2{font-size:56px}.sm-prox .n{font-size:64px}}
+</style>
+<h2>el mar en Matanzas</h2>
+<p class="sub" id="sm-sub">&nbsp;</p>
+<div id="sm-body"><div class="sm-carga"></div><div class="sm-carga"></div></div>
+<script>
+(function(){
+  var root = document.getElementById('storm-mar'), body = document.getElementById('sm-body'), sub = document.getElementById('sm-sub');
+  var API = root.getAttribute('data-api'), RESERVAR = root.getAttribute('data-reservar');
+  var DIAS = ['domingo','lunes','martes','miércoles','jueves','viernes','sábado'];
+  // Flecha hacia donde VA el agua o el viento (la dirección dice de dónde VIENE)
+  var flecha = function(g){ return g == null ? '' : '<span class="sm-flecha" style="transform:rotate(' + (g + 180) + 'deg)">↑</span>'; };
+  var dec = function(x){ return x == null ? '–' : String(x).replace('.', ','); };
+  var faltan = function(m){ if(m == null) return ''; var h = Math.floor(m / 60), mi = m % 60; return 'en ' + (h ? h + ' h ' : '') + mi + ' min'; };
+  var nombreDia = function(f, hoy, i){ if(i === 0 && f === hoy) return 'Hoy'; if(i === 1 || (i === 0 && f !== hoy)) { var d0 = new Date(hoy + 'T12:00:00'); d0.setDate(d0.getDate() + 1); if(d0.toISOString().slice(0,10) === f) return 'Mañana'; } var d = new Date(f + 'T12:00:00'); var s = DIAS[d.getDay()] + ' ' + d.getDate(); return s[0].toUpperCase() + s.slice(1); };
+
+  function curva(dia){
+    var v = dia.curva || [], W = 340, Hh = 90, pad = 6;
+    var ok = v.filter(function(x){ return x != null; }); if(ok.length < 4) return '';
+    var lo = Math.min.apply(null, ok), hi = Math.max.apply(null, ok), span = (hi - lo) || 1;
+    var X = function(i){ return pad + i * (W - 2 * pad) / 23; }, Y = function(x){ return pad + (hi - x) * (Hh - 2 * pad) / span; };
+    var d = '', first = true;
+    v.forEach(function(x, i){ if(x == null) return; d += (first ? 'M' : 'L') + X(i).toFixed(1) + ' ' + Y(x).toFixed(1) + ' '; first = false; });
+    var ahora = new Date(), hAhora = ahora.getHours() + ahora.getMinutes() / 60;
+    // Hora de Chile para la línea de "ahora"
+    try { var p = new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Santiago', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(ahora).split(':'); hAhora = +p[0] + p[1] / 60; } catch(_){}
+    var clase = '<rect x="' + X(9.5) + '" y="0" width="' + (X(20) - X(9.5)) + '" height="' + Hh + '" fill="#fff" opacity=".55" rx="6"/>';
+    var linea = '<line x1="' + X(hAhora) + '" x2="' + X(hAhora) + '" y1="0" y2="' + Hh + '" stroke="#2C2C2B" stroke-width="1.5" stroke-dasharray="3 3"/><circle cx="' + X(hAhora) + '" cy="' + Y(v[Math.min(23, Math.round(hAhora))] == null ? lo : v[Math.min(23, Math.round(hAhora))]) + '" r="4.5" fill="#2C2C2B"/>';
+    return '<div class="sm-curva"><svg viewBox="0 0 ' + W + ' ' + Hh + '" aria-label="Marea de hoy">' + clase +
+      '<path d="' + d + 'L' + X(23) + ' ' + Hh + ' L' + X(0) + ' ' + Hh + ' Z" fill="#61A1C8" opacity=".22"/><path d="' + d + '" fill="none" stroke="#61A1C8" stroke-width="2.5" stroke-linecap="round"/>' + linea + '</svg>' +
+      '<div class="cap" style="margin-top:6px"><span>0:00</span><span>horario de clases</span><span>23:00</span></div></div>';
+  }
+
+  function pintar(D){
+    var hoy = D.dias[0] || {}, a = D.ahora || {}, s = a.swell || {}, w = a.viento || {};
+    var act = new Date(D.actualizado);
+    sub.innerHTML = 'Marea <b>' + (a.marea || '–') + '</b> · actualizado ' + act.toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'America/Santiago' });
+    var h = '';
+    // 1. Mareas
+    var pb = D.proxima.baja, pa = D.proxima.alta;
+    h += '<div class="sm-prox">' +
+      '<div><span class="cap">▼ Próxima marea baja</span><div class="n">' + (pb ? pb.hora : '–') + '</div><small>' + (pb ? faltan(pb.faltan) : '') + '</small></div>' +
+      '<div class="al"><span class="cap">▲ Próxima marea alta</span><div class="n">' + (pa ? pa.hora : '–') + '</div><small>' + (pa ? faltan(pa.faltan) : '') + '</small></div></div>';
+    h += curva(hoy);
+    h += '<div class="sm-hoy">' + (hoy.mareas || []).map(function(m){ return '<span>' + (m.tipo === 'baja' ? '▼ baja ' : '▲ alta ') + '<b>' + m.hora + '</b></span>'; }).join('') + '</div>';
+    // 2. Horarios ideales
+    h += '<h3>mejores horarios para tu clase</h3><p class="exp">Con la marea baja el mar está más ordenado para aprender. Estos son los horarios de clase más cerca de la marea baja.</p><div class="sm-clases">';
+    D.dias.forEach(function(d, i){
+      var nom = nombreDia(d.fecha, D.hoy, i);
+      if(d.ideal) h += '<div class="sm-clase"><div><span class="cap">' + nom + '</span><div class="n">' + d.ideal.hora + '–' + d.ideal.fin + '</div><small>▼ marea baja ' + d.ideal.baja + '</small></div><a href="' + RESERVAR + '">Reservar</a></div>';
+      else h += '<div class="sm-clase no"><div><span class="cap">' + nom + '</span><p>La marea baja cae fuera del horario de clases. Cualquier horario sirve.</p></div><a href="' + RESERVAR + '">Reservar</a></div>';
+    });
+    h += '</div>';
+    // 3. Olas
+    var maxE = Math.max.apply(null, D.dias.map(function(d){ return (d.swell && d.swell.energia) || 0; }).concat([1]));
+    h += '<h3>olas</h3><p class="exp">El swell que llega a Matanzas, medido en mar abierto.</p>';
+    h += '<div class="sm-ahora"><div><span class="cap">Altura</span><div class="n">' + dec(s.altura) + '<i>m</i></div></div>' +
+      '<div><span class="cap">Dirección</span><div class="n">' + flecha(s.grados) + (s.direccion || '–') + '</div><small>' + (s.grados == null ? '' : s.grados + '°') + '</small></div>' +
+      '<div><span class="cap">Periodo</span><div class="n">' + (s.periodo == null ? '–' : s.periodo) + '<i>s</i></div></div>' +
+      '<div class="en"><div class="n">' + (s.energia == null ? '–' : s.energia) + '<i>kJ</i></div><b>Energía ' + (s.nivel || '').toLowerCase() + '</b></div></div>';
+    h += '<div class="sm-dias">' + D.dias.map(function(d, i){ var x = d.swell || {}; return '<div class="sm-dia"><div class="top"><span class="cap">' + nombreDia(d.fecha, D.hoy, i) + '</span><div class="bar"><i data-w="' + Math.round(100 * (x.energia || 0) / maxE) + '"></i></div><span class="n">' + (x.energia == null ? '–' : x.energia) + '<i>kJ</i></span></div>' +
+      '<div class="tags"><span>' + dec(x.altura) + ' m</span><span>' + flecha(x.grados) + (x.direccion || '') + '</span><span>' + (x.periodo == null ? '–' : x.periodo) + ' s</span><em>' + (x.nivel || '') + '</em></div></div>'; }).join('') + '</div>';
+    h += '<p class="sm-nota">Cada día muestra el momento de más energía entre las 8:00 y las 20:00.</p>';
+    // 4. Viento
+    h += '<h3>viento</h3>';
+    h += '<div class="sm-ahora"><div><span class="cap">Ahora</span><div class="n">' + (w.kmh == null ? '–' : w.kmh) + '<i>km/h</i></div><small>' + (w.nivel || '') + '</small></div>' +
+      '<div><span class="cap">Desde el</span><div class="n">' + flecha(w.grados) + (w.direccion || '–') + '</div><small>' + (w.grados == null ? '' : w.grados + '°') + '</small></div>' +
+      '<div><span class="cap">Rachas</span><div class="n">' + (w.rachas == null ? '–' : w.rachas) + '<i>km/h</i></div></div></div>';
+    h += '<div class="sm-dias">' + D.dias.map(function(d, i){ var v = d.viento || {}; return '<div class="sm-dia"><div class="top"><span class="cap">' + nombreDia(d.fecha, D.hoy, i) + '</span><div class="bar"><i data-w="' + Math.min(100, Math.round(100 * (v.promedio || 0) / 40)) + '"></i></div><span class="n">' + (v.promedio == null ? '–' : v.promedio) + '<i>km/h</i></span></div>' +
+      '<div class="tags"><span>' + flecha(v.grados) + (v.direccion || '') + '</span><span>máx ' + (v.kmh == null ? '–' : v.kmh) + ' km/h</span><em>' + (v.nivel || '') + '</em></div></div>'; }).join('') + '</div>';
+    h += '<p class="sm-nota">Promedio de 9:00 a 19:00 y la hora con más viento.</p>';
+    h += '<p class="sm-nota" style="margin-top:28px">Estimaciones con datos de <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>. La marea viene de un modelo: sirve para saber a qué hora sube o baja, no para navegar.</p>';
+    body.innerHTML = h;
+    requestAnimationFrame(function(){ setTimeout(function(){ body.querySelectorAll('.bar i').forEach(function(b){ b.style.width = b.getAttribute('data-w') + '%'; }); }, 60); });
+  }
+
+  fetch(API).then(function(r){ return r.json(); }).then(function(D){ if(!D || !D.ok) throw 0; pintar(D); })
+    .catch(function(){ body.innerHTML = '<p class="sm-err">No pudimos leer el mar ahora. Prueba en un rato.</p>'; });
+})();
+</script>
+</section>
+<!-- ============ fin STORM · El mar en Matanzas ============ -->
+</body>
+</html>
