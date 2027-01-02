@@ -76,8 +76,8 @@
   .vd-t td{padding:5px 0 5px 8px;text-align:right;white-space:nowrap;border-top:1px solid #f0eeea}
   .vd-t td:first-child{text-align:left;padding-left:0;white-space:normal;color:#55544f}
   .vd-t tr.q td{font-weight:700;color:var(--ink)}
-  .vd-t tr.t td,.vd-t tr.t td:first-child{color:#b07a2a}
   .vd-t tr.s td{border-top:0;padding-top:2px;padding-bottom:2px;color:#6d6c68;font-size:1.25rem}.vd-t tr.s td:first-child{padding-left:12px;color:#8a8986}
+  .vd-t tr.s.t td{border-top:1px solid #e4e1db;padding-top:4px}
   .vd-t td.p{font-size:1.2rem;font-weight:700}.vd-t td.p.up{color:#1d7a46}.vd-t td.p.dn{color:#a6402c}
   .vd-t th small{display:block;font-size:1.05rem;font-weight:500;margin-top:1px}
   .vd-t.c3{font-size:1.25rem}.vd-t.c3 td,.vd-t.c3 th{padding-left:4px}.vd-t.c3 tr.s td{font-size:1.15rem}
@@ -94,7 +94,7 @@
   // Isidora (2-1): la tienda se achicó a la mitad: se ve en su línea, en otro color, pero no suma ni en la venta ni en la ganancia.
   // Venta = clases + rentas. Ganancia = clases (sin instructores) + rentas.
   const tiendaDe = x => (x.tipos ? x.tipos.tienda : x.tienda) || 0, rentasDe = x => (x.tipos ? x.tipos.rentas : x.rentas) || 0, ganDe = x => (x.ganancia || 0) + rentasDe(x), ventaDe = x => (x.total || 0) - tiendaDe(x);
-  const FILAS = [['Venta', ventaDe, ''], ['Ganancia', ganDe, 'q'], ['Clases', x => x.ganancia || 0, 's'], ['Rentas', rentasDe, 's'], ['Tienda', tiendaDe, 't']];
+  const FILAS = [['Venta', ventaDe, ''], ['Ganancia', ganDe, 'q'], ['Clases', x => x.ganancia || 0, 's'], ['Rentas', rentasDe, 's'], ['Tienda', tiendaDe, 's t']];
   const tabla = cols => `<table class='vd-t${cols.length > 2 ? ' c3' : ''}'><tr><th></th>${cols.map(([t]) => { const m = / (\d{4})$/.exec(t); return `<th>${esc(m ? t.slice(0, -5) : t)}${m ? `<small>${m[1]}</small>` : ''}</th>`; }).join('')}</tr>${FILAS.map(([n, f, c]) => `<tr class='${c}'><td>${n}</td>${cols.map(([, x]) => `<td>${clp(f(x))}</td>`).join('')}</tr>`).join('')}</table>`;
   const AP = { anual: 'Academia Anual', adultos: 'Academia Adultos', verano: 'Academia de Verano' };
   const hoyChile = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santiago' }).format(new Date());
